@@ -12,6 +12,7 @@ namespace FoE {
     public bool BombSpent;
     public int Era {get{for(int i=5;i>0;i--)if(Known(Order[i])||Known(Order[i+6]))return i;return 0;}}
     public bool Available(int i){return Needs[i].All(Known);}
+    public int GunDelay {get{return Known(9)?24:32;}}
     public int TrainTime {get{return Known(10)?30:60;}}
     public int Seconds(int i){return (int)Math.Ceiling((Duration[i]-Science[i])/(Known(6)?15.0:10.0));}
     public void RestoreTech(){

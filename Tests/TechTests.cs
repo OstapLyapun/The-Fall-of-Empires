@@ -6,11 +6,18 @@ class TechTests {
  static void Run(Settlement s,int ticks){while(ticks-->0)s.Step();}
  static int Main(){
  try{
+ var ages=Settlement.New();
+ Test(ages.Era==0&&ages.GunDelay==32,"initial age and firearm timing");
+ for(int level=1;level<6;level++){
+    int tech=Settlement.Order[level];
+    ages.Science[tech]=Settlement.Duration[tech];
+    Test(ages.Era==level&&ages.GunDelay==32,Settlement.Ages[level]);
+ }
  var s=Settlement.New();s.Study(11);Test(s.Research<0,"locked bomb");
  s.Build(9,38,34);Run(s,150);s.Hire();Test(s.QueueSize==0,"powder required");
  s.Study(0);Run(s,35);s.Study(1);Run(s,200);Test(s.Science[0]==35&&s.Known(1),"switch");
  foreach(int i in new[]{2,5,7,9}){s.Study(i);Run(s,Settlement.Duration[i]);}
- s.Study(11);Test(s.Research<0&&s.Era==4,"two prerequisites");
+ s.Study(11);Test(s.Research<0&&s.Era==4&&s.GunDelay==24,"two prerequisites");
  s.Hire();Run(s,60);Test(s.Troops==1,"musket");
  foreach(int i in new[]{0,3,4,6,8,10,11}){s.Study(i);Run(s,s.Seconds(i)*10);Test(s.Known(i),Settlement.Tech[i]);}
  var t=s.Towns[0];Test(!s.Strike(t),"protected town");

@@ -12,11 +12,11 @@ public static class EmpiresBuild {
     }
     [MenuItem("Empires/Build Windows")]
     public static void Build(){
-        const string directory="Builds/Win08";
+        const string directory="Builds/Win09";
         Directory.CreateDirectory(directory);
         PlayerSettings.companyName="TheFallOfEmpires";
         PlayerSettings.productName="The Fall of Empires";
-        PlayerSettings.bundleVersion="0.8.0";
+        PlayerSettings.bundleVersion="0.9.0";
         PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
         PlayerSettings.defaultScreenWidth=1280;PlayerSettings.defaultScreenHeight=800;
         PlayerSettings.resizableWindow=true;

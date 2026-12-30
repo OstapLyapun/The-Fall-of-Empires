@@ -56,9 +56,17 @@ namespace FoE {
             }
             if(k<3||k>=9){
                 Town town=k==10?s.Towns.Find(t=>t.X==a.X&&t.Y==a.Y):null;
-                int key=town!=null?100+10*town.Level+(int)town.Status:k+(a.Ready?0:3);
+                int key=town!=null?100+10*town.Level+(int)town.Status:k==0&&a.Ready?200+s.Era:k+(a.Ready?0:3);
                 if(!library.ContainsKey(key)){
-                    var mesh=new Mesh();if((k==9||k==13)&&a.Ready)Barracks(mesh);else{if(town!=null)builder.Fortress(town.Level,Banner(town));else builder.House(k>=11?k-10:k,a.Ready);builder.Finish(mesh);}library.Add(key,mesh);
+                    var mesh=new Mesh();
+                    if(k==0&&a.Ready)LoadBuilding(mesh,"Hall"+s.Era);
+                    else if((k==9||k==13)&&a.Ready)LoadBuilding(mesh,"Barracks");
+                    else{
+                        if(town!=null)builder.Fortress(town.Level,Banner(town));
+                        else builder.House(k>=11?k-10:k,a.Ready);
+                        builder.Finish(mesh);
+                    }
+                    library.Add(key,mesh);
                 }
                 var obj=Attach(transform,Settlement.Names[k],library[key],craft).gameObject;
                 obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,k==0?15:-23,0);houses.Add(a,obj);
@@ -81,7 +89,8 @@ namespace FoE {
         shade.SetPixels32(pixels);shade.Apply(false);
     }
     void SyncModels(float dt){
-        int key=s.Sites.Count;
+        int era=s.Era;
+        int key=s.Sites.Count*7+era;
         foreach(var t in s.Towns)key=unchecked(key*31+t.Level*5+(int)t.Status);
         foreach(var a in s.Sites)key=unchecked(key*31+(a.Ready?1:0)+(s.Exists(a)?2:0));
         if(lastWorld!=s||key!=lastKey){if(lastWorld!=s)poses.Clear();lastWorld=s;lastKey=key;Scenery();}
@@ -102,7 +111,7 @@ namespace FoE {
             }
             float swing=u.Job>=0&&!walking&&u.Carry==0?.5f+.5f*Mathf.Sin((s.Tick+i)*.78f):0;
             V p=pose.pos;p.y=Height(p.x,-p.z);
-            builder.Actor(p,pose.angle,walking?Mathf.Sin(pose.cycle):0,swing,u.Soldier,u.Selected,u.Carry>0,i++);
+            builder.Actor(p,pose.angle,walking?Mathf.Sin(pose.cycle):0,swing,u.Soldier,u.Selected,u.Carry>0,i++,era,s.Known(5));
         }
         builder.Finish(actors);
     }

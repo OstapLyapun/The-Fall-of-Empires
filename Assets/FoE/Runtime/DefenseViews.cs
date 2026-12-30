@@ -5,8 +5,8 @@ using UnityEngine;
 using V=UnityEngine.Vector3;
 namespace FoE {
  public sealed partial class VillageScene {
-    static void Barracks(Mesh mesh){
-        var data=Resources.Load<TextAsset>("Barracks").bytes;
+    static void LoadBuilding(Mesh mesh,string resource){
+        var data=Resources.Load<TextAsset>(resource).bytes;
         int n=data.Length/15;
         var pts=new V[n];var rgb=new Color32[n];var ix=new int[n];
         using(var r=new BinaryReader(new MemoryStream(data)))for(int i=0;i<n;i++){
@@ -42,7 +42,8 @@ namespace FoE {
                 g.phase+=dt*s.Rate*(walk?1.3f:1);
             }
             g.root.rotation=Quaternion.Euler(0,(float)u.Angle,0);
-            rig.Animate(g.bones,walk,g.phase,walk?0:Mathf.Clamp01((u.Reload-(red?30:26))*.33f));
+            if(!red)rig.SetUniform(s.Known(9),s.Known(10));
+            rig.Animate(g.bones,walk,g.phase,walk?0:Mathf.Clamp01((u.Reload-((red?36:s.GunDelay)-6))*.33f));
         }
     }
     Vector2 GuardPoint(Villager u,float y){
@@ -55,8 +56,8 @@ namespace FoE {
             var p=GuardPoint(u,2.2f);
             Fill(new Rect(p.x-15,p.y,30,5),Color.black);
             Fill(new Rect(p.x-14,p.y+1,.28f*u.HP,3),red?new Color(1,.2f,.1f):new Color(.21f,.68f,1));
-            if(u.Selected)Fill(new Rect(p.x-14,p.y+6,28*(1-u.Reload/32f),3),Color.yellow);
-            if(u.Reload>=(red?34:30)){
+            if(u.Selected)Fill(new Rect(p.x-14,p.y+6,28*(Mathf.Clamp01(1-u.Reload/(float)s.GunDelay)),3),Color.yellow);
+            if(u.Reload>=(red?36:s.GunDelay)-2){
                 var m=eye.WorldToScreenPoint(pair.Value.root.TransformPoint(new V(-.2f,1.4f,1.41f)));
                 GUI.color=new Color(1,.68f,.13f);GUI.DrawTexture(new Rect(m.x-14,Screen.height-m.y-14,28,28),shadow);GUI.color=Color.white;
             }

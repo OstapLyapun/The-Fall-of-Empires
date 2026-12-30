@@ -52,6 +52,13 @@ namespace FoE {
             mats[i].SetColor("_Faction",i==0?new Color(.95f,1,1.15f):new Color(1.26f,.77f,.62f));
         }
     }
+    int uniform;
+    public void SetUniform(bool rifles,bool modern){
+        int next=rifles?(modern?2:1):0;
+        if(next==uniform)return;
+        uniform=next;
+        mats[0].SetFloat("_Uniform",next);
+    }
     public Transform[] Spawn(Transform body,int team){
         Transform[] bones=new Transform[parent.Length];
         for(int i=0;i<bones.Length;i++){

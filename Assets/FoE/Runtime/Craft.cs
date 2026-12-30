@@ -143,16 +143,20 @@ namespace FoE {
             }
         }
     }
-    public void Actor(V p,float angle,float stride,float swing,bool soldier,bool selected,bool loaded,int id){
+    public void Actor(V p,float angle,float stride,float swing,bool soldier,bool selected,bool loaded,int id,int era,bool steel){
         Quaternion q=Quaternion.Euler(0,angle,0);
         V x=q*right,z=q*fwd;
         int tunic=soldier?cloth:id%2==0?0xcab796:0x98704c,skin=0xc58960;
+        if(!soldier&&era>=4)tunic=id%2==0?0x465972:0x687066;
+        int metal=steel?0x9faab4:0xc4914b;
         V hips=p+up*(.72f+Mathf.Abs(stride)*.04f),neck=hips+up*.55f+z*swing*.12f;
         Beam(hips-up*.15f,hips+up*.15f,.236f,tunic,8,.167f);
-        Beam(hips+up*.13f,neck,.16f,tunic,8,.226f);
+        Beam(hips+up*.13f,neck,.16f,soldier&&steel?metal:tunic,8,.226f);
         Beam(hips+up*.09f,hips+up*.18f,.2f,soldier?bark:cloth,8);
         Beam(neck,neck+up*.315f,.114f,skin,8,.147f);
-        Beam(neck+up*.235f,neck+up*.39f,.167f,soldier?0xc4914b:0x563825,8,.097f);
+        Beam(neck+up*.235f,neck+up*.39f,.167f,soldier?metal:era>=4?0x31383c:0x563825,8,.097f);
+        if(soldier&&steel)Beam(neck+up*.23f,neck+up*.29f,.212f,0x495159,10);
+        if(!soldier&&era>=4)Beam(neck+up*.23f+z*.06f,neck+up*.27f+z*.06f,.181f,0x31383c,8);
         for(int i=-1;i<=1;i+=2){
             V foot=p+x*i*.106f+z*i*stride*.25f+up*(.09f+.125f*Mathf.Max(0,i*stride));
             V knee=(foot+hips)*.5f+z*.09f+x*i*.045f;
@@ -166,10 +170,10 @@ namespace FoE {
                 V axis=up*(1-swing*.58f)+z*swing*.7f;
                 V end=hand+axis*(soldier?1.36f:.45f);
                 Beam(hand-axis*(soldier?.74f:.16f),end,.025f,wood,5);
-                if(soldier)Beam(end,end+up*.26f,.07f,0xceb68e,5,.005f);
+                if(soldier)Beam(end,end+up*.26f,.07f,metal,5,.005f);
                 else Beam(end,end+z*.16f,.055f,0x777471,5,.101f);
             }else if(soldier){
-                Beam(hand,hand+z*.075f,.39f,oak,14);Beam(hand+z*.075f,hand+z*.1f,.342f,cloth,14);
+                Beam(hand,hand+z*.075f,.39f,steel?metal:oak,14);Beam(hand+z*.075f,hand+z*.1f,.342f,cloth,14);
                 Beam(hand+z*.1f,hand+z*.16f,.104f,0xe2b35b,8);
             }
         }

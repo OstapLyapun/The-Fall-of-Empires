@@ -209,7 +209,7 @@ namespace FoE {
             double r=u.Musket?(Known(9)?169:100):4;
             var t=u.Target>=0&&u.Target<Raiders.Count?Raiders[u.Target]:null;
             if(t==null||Range(u,t)>r)t=Raiders.OrderBy(z=>Range(u,z)).First();
-            if(Range(u,t)<=r)Fire(u,t,u.Musket?(Known(9)?55:37):(Known(5)?65:45),u.Musket?(Known(9)?24:32):9);
+            if(Range(u,t)<=r)Fire(u,t,u.Musket?(Known(9)?55:37):(Known(5)?65:45),u.Musket?GunDelay:9);
         }
         foreach(var e in Raiders){
             if(e.Reload>0)e.Reload--;
