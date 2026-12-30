@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "tin-ford",
+  "nameUk": "Олов’яний брід",
+  "rulesVersion": "prototype-0.1",
+  "ticksPerSecond": 10,
+  "map": {
+    "width": 128, "height": 96, "cellMeters": 2,
+    "riverXInclusive": [61,66],
+    "fordYInclusive": [[46,49],[80,81]],
+    "tinAccess": [[63,46],[64,46]],
+    "starts": [
+      {"id":1,"center":[16,48],"spawn":[19,48],"wood":[13,40],"food":[20,54],"stone":[24,39],"copper":[33,58]},
+      {"id":2,"center":[111,48],"spawn":[108,48],"wood":[114,40],"food":[107,54],"stone":[103,39],"copper":[94,58]}
+    ]
+  },
+  "initial": {"relation":"peace","residents":8,"housing":10,"food":100,"wood":120,"stone":40,"sciencePerSecond":1},
+  "timersSeconds": {"truce":180,"warningBeforeEnd":30,"captureCenter":90,"captureCivil":20,"captureBarracks":40,"bronzeBatch":30,"training":15},
+  "tech": [
+    {"id":"stone","cost":0,"initial":true},
+    {"id":"fire","cost":0,"initial":true},
+    {"id":"farming","cost":60,"all":["stone"]},
+    {"id":"mining","cost":60,"all":["stone"]},
+    {"id":"exchange","cost":40,"any":["farming","mining"]},
+    {"id":"casting","cost":100,"all":["fire","mining"]},
+    {"id":"bronzeTips","cost":60,"all":["casting"],"era":"bronze"}
+  ],
+  "bronzeEra": {"requires":"casting","event":"firstLocalBronzeBatch"},
+  "bronzeBatch": {"in":{"copperOre":2,"tinOre":1,"wood":1},"out":{"bronze":2}},
+  "checkpoints": {"truceStartTick":1200,"saveTick":1800,"expectedRemainingTicks":1200,"expectedWarningTick":2700,"expectedEndTick":3000}
+}
+

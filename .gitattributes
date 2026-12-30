@@ -1,2 +1,9 @@
-# Auto detect text files and perform LF normalization
 * text=auto
+*.cs text eol=lf
+*.unity text eol=lf
+*.meta text eol=lf
+*.png binary
+*.bytes binary
+*.glb binary
+*.blend binary
+*.zip binary

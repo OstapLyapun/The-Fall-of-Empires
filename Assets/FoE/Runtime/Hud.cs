@@ -1,0 +1,155 @@
+using UnityEngine;
+using System.Linq;
+namespace FoE {
+ public sealed partial class VillageScene {
+    static Color Hex(int v){return new Color32((byte)(v>>16),(byte)(v>>8),(byte)v,255);}
+    static readonly Color brass=Hex(0xc29553),ivory=Hex(0xffe8b7),iron=Hex(0x231914),muted=Hex(0xcbb593),mint=Hex(0x9fdb9e);
+    Texture2D timber,chart;
+    GUIStyle lettering;
+    float BarH {get{return Mathf.Clamp(Screen.height*.185f,130,182);}}
+    string hint;
+    void InitHud(){
+        timber=new Texture2D(256,128,TextureFormat.RGBA32,false);
+        for(int x=0;x<256;x++)for(int y=0;y<128;y++){
+            float g=Mathf.PerlinNoise(x*.014f,y*.43f+Mathf.Sin(x*.05f)*.5f);
+            float b=.4f+.34f*g+.19f*Mathf.PerlinNoise(x*.22f,y*.27f)+.18f*y/128;
+            timber.SetPixel(x,y,new Color(.34f*b,.195f*b,.102f*b));
+        }
+        timber.Apply();chart=new Texture2D(96,76,TextureFormat.RGBA32,false);chart.filterMode=FilterMode.Point;
+        for(int x=0;x<96;x++)for(int y=0;y<76;y++){
+            Color c=Settlement.Water(x,y)?Hex(0x447f94):Mathf.Abs(y-35)<2?Hex(0xbf985d):Color.Lerp(Hex(0x566033),Hex(0xaaa560),Mathf.PerlinNoise(x*.11f,y*.11f));
+            chart.SetPixel(x,75-y,c);
+        }
+        foreach(var a in s.Sites)if(a.K>=3&&a.K<=5)chart.SetPixel(a.X,75-a.Y,Hex(0x2d4426));
+        chart.Apply();
+    }
+    void Label(Rect r,string msg,int size,Color c,bool centerText=false,bool bold=false){
+        if(lettering==null)lettering=new GUIStyle(GUI.skin.label){padding=new RectOffset(1,1,0,0),clipping=TextClipping.Clip};
+        lettering.fontSize=size;lettering.fontStyle=bold?FontStyle.Bold:FontStyle.Normal;
+        lettering.alignment=centerText?TextAnchor.MiddleCenter:TextAnchor.MiddleLeft;
+        lettering.wordWrap=true;lettering.normal.textColor=c;GUI.Label(r,msg,lettering);
+    }
+    void Frame(Rect r,Color inner,bool wood=false){
+        Fill(r,Hex(0x100e0b));r=Inset(r,1);Fill(r,brass);r=Inset(r,1);Fill(r,Hex(0x644126));r=Inset(r,2);
+        if(wood)GUI.DrawTexture(r,timber);else Fill(r,inner);
+    }
+    static Rect Inset(Rect r,float n){return new Rect(r.x+n,r.y+n,r.width-2*n,r.height-2*n);}
+    bool Button(Rect r,string msg,bool active=false){
+        bool hover=r.Contains(Event.current.mousePosition);
+        Frame(r,active?Hex(0x37583e):hover?Hex(0x775034):Hex(0x39271e));
+        Label(Inset(r,3),msg,14,hover?Color.white:ivory,true,true);
+        return GUI.Button(r,GUIContent.none,GUIStyle.none);
+    }
+    void Person(Rect r,int kind){
+        GUI.DrawTextureWithTexCoords(r,people,new Rect((kind*543+69)/2172f,1-412/724f,410/2172f,412/724f));
+    }
+    void SiteIcon(Rect r,int id){
+        var a=atlas[id];GUI.DrawTextureWithTexCoords(r,village,new Rect(a.x/1254f,1-a.yMax/1254f,a.width/1254f,a.height/1254f));
+    }
+    void Line(Vector2 a,Vector2 b,float thickness,Color c){
+        var prev=GUI.matrix;Vector2 d=b-a;
+        GUIUtility.RotateAroundPivot(Mathf.Atan2(d.y,d.x)*Mathf.Rad2Deg,a);
+        Fill(new Rect(a.x,a.y-thickness*.5f,d.magnitude,thickness),c);GUI.matrix=prev;
+    }
+    void Insignia(Rect r,int id){
+        if(id==0||id==1||id==2||id==5){SiteIcon(r,id==5?0:id==2?8:id+1);return;}
+        if(id==3||id==7){Person(r,id==3?2:3);return;}
+        float q=r.width/100;float x=r.x,y=r.y;
+        if(id==4){
+            for(int i=0;i<2;i++){
+                var page=new Rect(x+q*(5+45*i),y+q*19,45*q,65*q);
+                Fill(page,Hex(0x9f5033));Fill(Inset(page,q*4),ivory);
+                for(int j=0;j<5;j++)Fill(new Rect(page.x+9*q,page.y+(13+j*9)*q,26*q,2*q),Hex(0x875e39));
+            }
+            Line(new Vector2(x+53*q,y+70*q),new Vector2(x+89*q,y+4*q),5*q,brass);
+        }else{
+            for(int i=0;i<2;i++){
+                Vector2 a=new Vector2(x+q*(13+74*i),y+83*q),b=new Vector2(x+q*(91-82*i),y+12*q);
+                Line(a,b,11*q,iron);Line(a,b,6*q,Hex(0xc3ced1));Line(a,Vector2.Lerp(a,b,.39f),12*q,Hex(0xb87236));
+                Line(a,Vector2.Lerp(a,b,.15f),16*q,brass);
+            }
+        }
+    }
+    void Map(Rect r){
+        Frame(r,iron);r=Inset(r,5);GUI.DrawTexture(r,chart);
+        float dx=r.width/96,dy=r.height/76;
+        foreach(var a in s.Sites)if(a.K<3||a.K==9)Fill(new Rect(r.x+a.X*dx-3,r.y+a.Y*dy-3,7,7),Hex(0x65caff));
+        foreach(var t in s.Towns){
+            var p=new Rect(r.x+t.X*dx-5,r.y+t.Y*dy-5,11,11);Fill(p,iron);Fill(Inset(p,2),Ink(t));
+        }
+        foreach(var u in s.People)if(u.Soldier)Fill(new Rect(r.x+(float)u.X*dx,r.y+(float)u.Y*dy,4,4),Color.cyan);
+        foreach(var u in s.Raiders)Fill(new Rect(r.x+(float)u.X*dx,r.y+(float)u.Y*dy,4,4),Color.red);
+        var p0=new Vector2(r.x+center.x*dx,r.y-center.z*dy);
+        var axis=new Vector2(Mathf.Cos(yaw*Mathf.Deg2Rad),Mathf.Sin(yaw*Mathf.Deg2Rad));
+        var right=axis*(dx*zoom*eye.aspect);var down=new Vector2(-axis.y,axis.x)*(dy*zoom*1.18f);
+        GUI.BeginGroup(r);p0-=r.position;
+        for(int j=-1;j<=1;j+=2){Line(p0+j*right-down,p0+j*right+down,1.5f,Color.white);Line(p0+j*down-right,p0+j*down+right,1.5f,Color.white);}
+        GUI.EndGroup();
+        var e=Event.current;var m=e.mousePosition;
+        if(r.Contains(m)&&e.button==0&&(e.type==EventType.MouseDown||e.type==EventType.MouseDrag)){
+            center=new Vector3((m.x-r.x)/dx,0,-(m.y-r.y)/dy);drag=false;e.Use();
+        }
+    }
+    static readonly string[] orders={"Житло","Склад","Поле","Списник","Наука","Казарма","Стрілець","Маневри"};
+    static readonly string[] tips={"Житло   •   25 деревини   •   +5 місць","Склад   •   35 деревини, 5 каменю","Поле   •   20 деревини   •   потрібне рільництво","Списник   •   10 їжі, 4 деревини   •   потрібні бронзові списи","Відкрити дерево технологій","Казарма   •   50 деревини, 10 каменю","Найм   •   12 їжі, 5 деревини   •   потрібні порох і казарма","Тренувальний напад або перехід до бою"};
+    void Hud(float w,float h){
+        float bh=BarH,y=h-bh,mw=bh*1.26f,gw=Mathf.Min(w*.41f,bh*3.4f),x=mw+10,sw=w-gw-x-6;
+        Frame(new Rect(0,0,w,48),iron,true);
+        float step=Mathf.Min(145,(w-345)/6);
+        string[] values={""+s.Food,""+s.Wood,""+s.Stone,s.People.Count+" / "+s.Capacity,""+s.Troops};
+        string[] labels={"Їжа","Деревина","Камінь","Жителі","Військо"};
+        for(int i=0;i<5;i++){
+            float a=12+step*i;
+            Rect icon=new Rect(a,6,36,36);
+            if(i<3)SiteIcon(icon,i==0?7:i==1?4:6);else Person(icon,i-3==0?1:2);
+            Label(new Rect(a+40,4,step-39,17),labels[i],12,muted);
+            Label(new Rect(a+40,19,step-39,24),values[i],16,ivory,false,true);
+            Fill(new Rect(a+step-6,9,1,30),brass);
+        }
+        if(Button(new Rect(10+step*5,7,w-352-step*5,34),s.Clock))s.Paused=!s.Paused;
+        if(Button(new Rect(w-338,7,162,34),"P   Дипломатія",council))CouncilToggle();
+        if(Button(new Rect(w-172,7,164,34),"F8   Мушкетери")){FightToggle();return;}
+        Frame(new Rect(0,y,w,bh),iron,true);Map(new Rect(4,y+4,mw-6,bh-8));
+        hint=null;
+        for(int i=0;i<8;i++){
+            float cw=(gw-10)/4,ch=(bh-12)/2;
+            var r=new Rect(w-gw+3+i%4*cw,y+5+i/4*ch,cw-2,ch-2);
+            bool hover=r.Contains(Event.current.mousePosition);
+            bool locked=i==2&&!s.Known(0)||i==3&&!s.Known(2)||i==6&&!s.Known(7);
+            if(hover)hint=tips[i];
+            Frame(r,hover?Hex(0x825630):i==4&&s.Research>=0?Hex(0x284637):Hex(0x2b211b));
+            float side=Mathf.Min(cw-12,ch-24);
+            if(locked)GUI.color=new Color(.64f,.6f,.55f);
+            Insignia(new Rect(r.center.x-side*.5f,r.y+3,side,side),i);GUI.color=Color.white;
+            Label(new Rect(r.x+6,r.y+4,16,17),""+(i+1),12,brass,false,true);
+            Label(new Rect(r.x+3,r.yMax-22,r.width-6,19),i==7&&s.Raiders.Count>0?"До бою":i==6?(s.Known(9)?"Стрілець":"Мушкетер"):orders[i],cw<95?11:13,locked?muted:ivory,true,true);
+            if(GUI.Button(r,GUIContent.none,GUIStyle.none))Act(i);
+        }
+        var lead=s.People.FirstOrDefault(a=>a.Selected);float size=Mathf.Min(bh-55,sw*.26f);
+        var portrait=new Rect(x,y+10,size,size);Frame(portrait,Hex(0x293538));
+        if(lead==null)SiteIcon(Inset(portrait,6),0);else if(lead.Musket)Insignia(Inset(portrait,8),6);else Person(Inset(portrait,4),lead.Soldier?2:1);
+        float tx=x+size+11,tw=sw-size-14;
+        int troops=s.People.Count(a=>a.Selected&&a.Soldier);
+        string who=lead==null?"Олов’яний брід":troops==0?"Робітники":troops==s.Selected?"Військо":"Змішаний загін";
+        Label(new Rect(tx,y+7,tw,25),who+(lead==null?"":"   × "+s.Selected),17,ivory,false,true);
+        Label(new Rect(tx,y+32,tw,21),Settlement.Ages[s.Era]+"   •   "+s.Science.Where((v,i)=>s.Known(i)).Count()+" / 12",14,muted);
+        int n=s.Research;
+        var bar=new Rect(tx,y+55,tw,23);Fill(bar,Hex(0x201913));
+        if(n>=0)Fill(new Rect(tx,bar.y,tw*s.Science[n]/Settlement.Duration[n],23),Hex(0x3f6747));
+        Label(bar,n<0?"5   Обрати дослідження":Settlement.Tech[n]+"    "+s.Seconds(n)+" с",13,ivory,true);
+        if(GUI.Button(bar,GUIContent.none,GUIStyle.none))Act(4);
+        for(int i=0;i<4;i++)if(Button(new Rect(x+i*sw/4,h-40,sw/4-3,32),new[]{"F   Люди","G   Військо","X   Стій","V   Темп"}[i]))Key(new[]{KeyCode.F,KeyCode.G,KeyCode.X,KeyCode.V}[i]);
+        if(bh>150)Label(new Rect(tx,y+81,tw,26),lead==null?"Виберіть загін":lead.Soldier?"Здоров’я   "+s.People.Where(a=>a.Selected).Sum(a=>a.HP)+" / "+s.Selected*100:"ПКМ   Рух або робота",13,muted);
+        float noticeWidth=Mathf.Min(w-12,680);
+        Fill(new Rect(6,y-31,noticeWidth,30),new Color(.09f,.064f,.044f,.91f));
+        Label(new Rect(15,y-30,noticeWidth-16,29),hint??(build>=0?"ЛКМ   Розмістити     ПКМ   Скасувати":s.Notice),14,ivory);
+        if(s.QueueSize>0||s.Raiders.Count>0){
+            Frame(new Rect(5,51,422,36),iron);
+            Label(new Rect(14,55,400,26),(s.QueueSize==0?"":"Черга  "+s.QueueSize+"   "+Mathf.Max(0,(s.TrainTime+9-s.Training)/10)+" с     ")+(s.Raiders.Count>0?"Вороги  "+s.Raiders.Count+"    Зала  "+s.Hall+" / 500":""),14,ivory);
+        }
+        Council(w);
+        if(journal){Frame(new Rect(12,91,505,165),iron);int row=0;foreach(var l in s.Log.Skip(Mathf.Max(0,s.Log.Count-6)))Label(new Rect(21,98+row++*25,480,25),l,13,ivory);}
+        if(science)Tree(w,h);
+    }
+ }
+}

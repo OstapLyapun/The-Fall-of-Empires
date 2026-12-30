@@ -1,0 +1,129 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+namespace FoE {
+ public enum Treaty {Peace,War,Truce,Ally,Owned}
+ public class Town {
+    public string Name;
+    public int DisabledUntil; public int X,Y,Stock=10,Level=1,Reserve=2,Until,Next,Siege;
+    public Treaty Status;
+    public int Dist(int x,int y){return Math.Max(Math.Abs(x-X),Math.Abs(y-Y));}
+    public int Dist(Villager u){return Dist((int)Math.Round(u.X),(int)Math.Round(u.Y));}
+    public string State {get{return new[]{"Мир","Війна","Перемир’я","Союз","Під контролем"}[(int)Status];}}
+ }
+ public partial class Settlement {
+    public List<Town> Towns=new List<Town>();
+    public bool Won;
+    public void FoundTowns(){
+        if(Towns.Count!=0)return;
+        foreach(var t in new[]{new Town{Name="Вишгород",X=72,Y=29},new Town{Name="Яворів",X=81,Y=61}}){
+            var cells=Enumerable.Range(0,W*H).Where(i=>i%W>=64&&i%W<=86&&i/W>=10&&i/W<=66)
+                .OrderBy(i=>t.Dist(i%W,i/W));
+            foreach(var p in cells){
+                int x=p%W,y=p/W;
+                if(Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius+5)||People.Any(u=>Math.Abs(x-u.X)<5&&Math.Abs(y-u.Y)<5))continue;
+                t.X=x;t.Y=y;Towns.Add(t);Add(10,x,y);Expand(t);break;
+            }
+        }
+    }
+    void Expand(Town t){
+        int kind=10+t.Level;
+        if(Sites.Any(a=>a.K==kind&&t.Dist(a.X,a.Y)<=9))return;
+        int cx=t.X+(kind==11?6:kind==12?1:6),cy=t.Y+(kind==11?-3:kind==12?-7:4);
+        for(int r=0;r<=9;r++)for(int x=cx-r;x<=cx+r;x++)for(int y=cy-r;y<=cy+r;y++){
+            if(Math.Max(Math.Abs(cx-x),Math.Abs(cy-y))!=r||x<57||x>=W-3||y<3||y>=H-3||t.Dist(x,y)>9||x<t.X-2)continue;
+            if(Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius+2)||People.Concat(Raiders).Any(u=>Math.Abs(x-u.X)<3&&Math.Abs(y-u.Y)<3))continue;
+            Add(kind,x,y);return;
+        }
+    }
+    public bool CanOwn(int x,int y){return Towns.All(t=>t.Status==Treaty.Owned||t.Dist(x,y)>10);}
+    public void Negotiate(Town t,Treaty status){
+        if(!Towns.Contains(t)||Won||status==Treaty.Owned||status==t.Status||t.Status==Treaty.Owned)return;
+        if(status==Treaty.War){
+            if(t.Status!=Treaty.Peace){Notice="Війну можна оголосити лише зі стану миру";return;}
+            t.Next=Tick+200;
+        }else if(status==Treaty.Truce){
+            if(t.Status!=Treaty.War)return;
+            t.Until=Tick+450;
+        }else if(status==Treaty.Ally){
+            if(t.Status!=Treaty.Peace||Towns.Any(a=>a.Status==Treaty.Ally)){Notice="Можливий лише один союз із мирним містом";return;}
+            if(Wood<25){Notice="Для союзу потрібно 25 деревини";return;}
+            Wood-=25;
+        }else if(t.Status==Treaty.War){Notice="Спочатку укладіть перемир’я";return;}
+        if(status!=Treaty.War){
+            Withdraw(t);t.Siege=0;
+        }
+        t.Status=status;Note(t.Name+" — "+t.State);CheckWin();
+    }
+    void Withdraw(Town t){
+        int origin=Towns.IndexOf(t)+1;
+        foreach(var e in Raiders.Where(u=>u.Origin==origin).ToArray()){
+            RemoveEnemy(Raiders.IndexOf(e));t.Reserve=Math.Min(6,t.Reserve+1);
+        }
+    }
+    void RemoveEnemy(int i){
+        Raiders.RemoveAt(i);
+        foreach(var u in People)if(u.Target==i)u.Target=-1;else if(u.Target>i)u.Target--;
+    }
+    public void March(Town t){
+        if(!People.Any(u=>u.Selected&&u.Soldier))Muster();
+        if(!People.Any(u=>u.Selected&&u.Soldier)){Notice="Спочатку найміть військо";return;}
+        foreach(var u in People)if(!u.Soldier)u.Selected=false;
+        Command(t.X-5,t.Y,-1);
+    }
+    void Send(Town t,bool defend){
+        var grid=Grid();int count=Math.Min(t.Reserve,defend?6:2+t.Level);
+        for(int i=0;i<15&&count>0;i++){
+            int x=t.X-4-i/5,y=t.Y-2+i%5;
+            if(grid[x+y*W]||Raiders.Any(u=>Cell(u)==x+y*W))continue;
+            var e=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90,Origin=Towns.IndexOf(t)+1,Guard=defend};
+            if(!defend&&!Route(e,0))continue;
+            Raiders.Add(e);count--;t.Reserve--;
+        }
+        if(!defend)Note(t.Name+" відправляє загін до вашої зали");
+    }
+    void CheckWin(){
+        if(Won||Towns.Count<2||!Towns.Any(t=>t.Status==Treaty.Owned))return;
+        if(Towns.All(t=>t.Status==Treaty.Owned||t.Status==Treaty.Ally)){
+            Won=true;Note("Перемога! Усі землі під контролем вашої сторони");
+        }
+    }
+    void Politics(){
+        for(int i=0;i<Towns.Count;i++){
+            var t=Towns[i];
+            if(t.Status==Treaty.Truce&&Tick>=t.Until){
+                t.Status=Treaty.War;t.Next=Tick+120;Note(t.Name+" — перемир’я завершено");
+            }
+            if(Tick%100==0){
+                if(t.Status==Treaty.Owned){Food+=5;Wood+=4;Stone+=1;continue;}
+                if(Tick<t.DisabledUntil){}else{
+                t.Stock=Math.Min(100,t.Stock+5*t.Level);
+                if(t.Level<3&&t.Stock>=30){t.Level++;Expand(t);t.Stock-=30;Note(t.Name+" — рівень "+t.Level);}
+                else if(t.Reserve<2+t.Level&&t.Stock>=12){t.Stock-=12;t.Reserve++;}
+                if(t.Status==Treaty.Ally){Food+=3;Wood+=2;}}
+            }
+            if(t.Status!=Treaty.War)continue;
+            bool close=People.Any(u=>u.Soldier&&t.Dist(u)<=9);
+            bool held=People.Any(u=>u.Soldier&&u.Path.Count==0&&t.Dist(u)<=7);
+            if(close&&t.Reserve>0)Send(t,true);
+            if(!close&&Raiders.Any(e=>e.Origin==i+1&&e.Guard)){
+                foreach(var e in Raiders.Where(e=>e.Origin==i+1&&e.Guard).ToArray()){
+                    RemoveEnemy(Raiders.IndexOf(e));t.Reserve++;
+                }
+            }
+            if(!close&&Tick>=t.Next&&t.Reserve>=2&&!Raiders.Any(e=>e.Origin==i+1)){
+                Send(t,false);t.Next=Tick+500;
+            }
+            if(!held)t.Siege=Math.Max(0,t.Siege-2);
+            else if(t.Reserve==0&&!Raiders.Any(e=>e.Origin==i+1&&t.Dist(e)<=9))t.Siege++;
+            if(t.Siege>=100){
+                Withdraw(t);t.Status=Treaty.Owned;t.Reserve=0;
+                foreach(var site in Sites)if(site.K>=11&&t.Dist(site.X,site.Y)<=9)site.K=site.K==13?9:site.K-10;
+                Note(t.Name+" захоплено. Відкрито будівництво та дохід");CheckWin();
+            }
+        }
+    }
+ }
+}
+
+

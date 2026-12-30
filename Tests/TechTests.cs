@@ -1,0 +1,23 @@
+using System;
+using System.IO;
+using FoE;
+class TechTests {
+ static void Test(bool b,string m){if(!b)throw new Exception(m);Console.WriteLine("OK "+m);}
+ static void Run(Settlement s,int ticks){while(ticks-->0)s.Step();}
+ static int Main(){
+ try{
+ var s=Settlement.New();s.Study(11);Test(s.Research<0,"locked bomb");
+ s.Build(9,38,34);Run(s,150);s.Hire();Test(s.QueueSize==0,"powder required");
+ s.Study(0);Run(s,35);s.Study(1);Run(s,200);Test(s.Science[0]==35&&s.Known(1),"switch");
+ foreach(int i in new[]{2,5,7,9}){s.Study(i);Run(s,Settlement.Duration[i]);}
+ s.Study(11);Test(s.Research<0&&s.Era==4,"two prerequisites");
+ s.Hire();Run(s,60);Test(s.Troops==1,"musket");
+ foreach(int i in new[]{0,3,4,6,8,10,11}){s.Study(i);Run(s,s.Seconds(i)*10);Test(s.Known(i),Settlement.Tech[i]);}
+ var t=s.Towns[0];Test(!s.Strike(t),"protected town");
+ s.Negotiate(t,Treaty.War);Test(s.Strike(t)&&!s.Strike(t)&&t.Reserve==0&&s.Era==5,"one strike");
+ string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+ s.Save(path);s=Settlement.Load(path);File.Delete(path);Test(s.BombSpent&&s.Known(11),"save");
+ s.Science=new int[3];s.RestoreTech();Test(s.Known(7)&&s.Science.Length==12,"legacy");return 0;
+ }catch(Exception e){Console.WriteLine(e);return 1;}
+ }
+}

@@ -1,0 +1,169 @@
+using UnityEngine;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+namespace FoE {
+ public sealed partial class VillageScene:MonoBehaviour {
+    static VillageScene active;
+    public static void ReturnToVillage(TinFord test){
+        test.gameObject.SetActive(false);Destroy(test.gameObject);
+        active.gameObject.SetActive(true);
+    }
+    Camera eye;
+    Settlement s;
+    Material ground;
+    Mesh landscape;
+    Texture2D village,people,shadow;
+    readonly Rect[] atlas={
+        new Rect(10,10,451,383),new Rect(470,52,344,324),new Rect(824,60,424,337),
+        new Rect(6,424,436,415),new Rect(477,411,309,430),new Rect(874,404,347,437),
+        new Rect(7,889,402,301),new Rect(413,882,429,325),new Rect(844,890,405,317)
+    };
+    Vector3 center=new Vector3(30,0,-34);
+    float zoom=11.7f,yaw=-18,clock;
+    readonly HashSet<KeyCode> keys=new HashSet<KeyCode>();
+    bool drag,science,journal;
+    int build=-1;
+    Vector2 anchor;
+    class DrawItem {public int kind;public float depth;public Rect box;public Place place;public Villager person;}
+    List<DrawItem> display=new List<DrawItem>();
+    float Height(float x,float y){
+        float f=Mathf.Clamp01((Mathf.Abs(x-(float)Settlement.Bank(y)-3)-4)/6);
+        return f*(.3f*Mathf.Sin(.27f*x)+.24f*Mathf.Cos(.31f*y));
+    }
+    void Awake(){
+        active=this;s=Settlement.New();InitHud();
+        foreach(Camera c in Camera.allCameras)c.enabled=false;
+        eye=new GameObject("Valley camera").AddComponent<Camera>();eye.transform.SetParent(transform);
+        eye.orthographic=true;eye.clearFlags=CameraClearFlags.SolidColor;eye.backgroundColor=new Color32(39,63,49,255);
+        village=Resources.Load<Texture2D>("Village");people=Resources.Load<Texture2D>("People");
+        shadow=new Texture2D(64,64,TextureFormat.RGBA32,false);
+        for(int x=0;x<64;x++)for(int y=0;y<64;y++)shadow.SetPixel(x,y,new Color(1,1,1,Mathf.Clamp01(1-Vector2.Distance(new Vector2(31.5f,31.5f),new Vector2(x,y))/31)));
+        shadow.Apply();
+        ground=new Material(Resources.Load<Shader>("Meadow"));ground.mainTexture=Resources.Load<Texture2D>("Grass");
+        var points=new List<Vector3>();var faces=new List<int>();
+        for(int j=-18;j<=94;j++)for(int i=-18;i<=114;i++){
+            int k=points.Count;points.Add(new Vector3(i,Height(i,j),-j));
+            if(i>-18&&j>-18)faces.AddRange(new[]{k-134,k-133,k,k-134,k,k-1});
+        }
+        landscape=new Mesh();landscape.SetVertices(points);landscape.SetTriangles(faces,0);
+        gameObject.AddComponent<MeshFilter>().sharedMesh=landscape;
+        gameObject.AddComponent<MeshRenderer>().sharedMaterial=ground;CreateModels();
+    }
+    void OnDestroy(){Destroy(timber);Destroy(chart);if(rig!=null)rig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);Destroy(shadow);}
+    void OnDisable(){keys.Clear();drag=false;}
+    void OnApplicationFocus(bool focus){if(!focus)keys.Clear();}
+    int Held(KeyCode k){return keys.Contains(k)?1:0;}
+    void Update(){
+        float dt=Mathf.Min(.2f,Time.unscaledDeltaTime);
+        if(combat){BattleStep(dt);return;}if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
+        yaw+=65*dt*(Held(KeyCode.E)-Held(KeyCode.Q));
+        center+=Quaternion.Euler(0,yaw,0)*new Vector3(Held(KeyCode.D)-Held(KeyCode.A),0,Held(KeyCode.W)-Held(KeyCode.S))*zoom*dt*1.6f;
+        center.x=Mathf.Clamp(center.x,5,91);center.z=Mathf.Clamp(center.z,-71,-5);
+        eye.orthographicSize=zoom;eye.transform.rotation=Quaternion.Euler(41,yaw,0);eye.transform.position=center-eye.transform.forward*140;
+        display.Clear();
+        foreach(var a in s.Sites)if(s.Exists(a)){
+            float w=a.K==10?8.8f:a.K>=9?6.5f:a.K==0?8.6f:a.K==1||a.K==2||a.K==8?5.7f:a.K==6||a.K==7?2.3f:3.3f+(a.X*13+a.Y)%11*.12f;
+            Add(a.X,a.Y,w,a.K,a,null);
+        }
+        foreach(var u in s.People)Add((float)u.X,(float)u.Y,u.Soldier?1.55f:1.28f,u.Soldier?11:u.Kind>=7?9:10,null,u);
+        display.Sort((a,b)=>b.depth.CompareTo(a.depth));SyncModels(dt);
+    }
+    void Add(float x,float y,float w,int k,Place site,Villager u){
+        var a=eye.WorldToScreenPoint(new Vector3(x,Height(x,y),-y));
+        w*=Screen.height/(2*zoom);
+        float h=site!=null&&k>=9?w:k<9?w*atlas[k].height/atlas[k].width:w*724/543;
+        float foot=Screen.height-a.y+w*(site==null?.04f:site.Radius>0?.24f:.12f);
+        if(foot<0||foot-h>Screen.height||a.x+w<0||a.x-w>Screen.width)return;
+        display.Add(new DrawItem{kind=k,person=u,place=site,depth=a.z,box=new Rect(a.x-w*.5f,foot-h,w,h)});
+    }
+    Vector2Int Cell(Vector2 m){
+        var ray=eye.ScreenPointToRay(new Vector3(m.x,Screen.height-m.y,0));
+        float d=0,h=0;Vector3 p=Vector3.zero;
+        for(int i=0;i<3;i++){new Plane(Vector3.up,h*Vector3.up).Raycast(ray,out d);p=ray.GetPoint(d);h=Height(p.x,-p.z);}
+        return new Vector2Int(Mathf.RoundToInt(p.x),Mathf.RoundToInt(-p.z));
+    }
+    void Act(int n){
+        council=false;
+        build=-1;
+        if(n==4){science=!science;drag=false;journal=false;return;}
+        science=false;
+        if(n==5)build=9;
+        else if(n==6)s.Hire();
+        else if(n==7){if(s.Raiders.Count==0)s.Raid();if(s.Raiders.Count>0){center=new Vector3(40,0,-35);zoom=17;}}
+        else if(n==3)s.Recruit();
+        else if(n==2&&!s.Known(0))science=true;
+        else build=new[]{1,2,8}[n];
+    }
+    void Key(KeyCode k){
+        if(k==KeyCode.F8){FightToggle();return;}
+        if(combat){
+            if(k==KeyCode.Space)Ready();
+            if(k==KeyCode.R)NewFight();
+            foreach(var f in line)if(f.hp>0&&f.team==0){
+                if(k==KeyCode.F)f.chosen=true;
+                if(k==KeyCode.X&&f.chosen){f.march=false;f.focus=null;}
+            }
+            return;
+        }
+        if(k==KeyCode.F10){gameObject.SetActive(false);new GameObject("Tin Ford").AddComponent<TinFord>();return;}
+        if(k==KeyCode.Space)s.Paused=!s.Paused;
+        if(k==KeyCode.G)s.Muster();
+        if(k==KeyCode.F)s.All();if(k==KeyCode.X)s.Stop();
+        if(k==KeyCode.J)journal=!journal;
+        if(k==KeyCode.P)CouncilToggle();
+        if(k==KeyCode.V)s.Rate=s.Rate==4?1:s.Rate*2;
+        if(k==KeyCode.Escape){build=-1;science=false;journal=false;council=false;}
+        if(k==KeyCode.Home){center=new Vector3(30,0,-34);zoom=12.5f;yaw=0;}
+        if(k>=KeyCode.Alpha1&&k<=KeyCode.Alpha8)Act((int)k-(int)KeyCode.Alpha1);
+        try{
+            if(k==KeyCode.F5){s.Save(Settlement.Slot);s.Notice="Збережено";}
+            if(k==KeyCode.F9){armed=null;
+                try{s=Settlement.Load(Settlement.Slot);}catch{s=Settlement.Load(Settlement.Slot+".bak");}
+                build=-1;clock=0;s.Notice="Поселення відновлено";
+            }
+        }catch(Exception ex){s.Notice=ex.Message;}
+    }
+    void Fill(Rect box,Color c){GUI.color=c;GUI.DrawTexture(box,Texture2D.whiteTexture);GUI.color=Color.white;}
+    void OnGUI(){
+        var e=Event.current;var m=e.mousePosition;float w=Screen.width,h=Screen.height;
+        if(e.type==EventType.KeyUp)keys.Remove(e.keyCode);
+        if(e.type==EventType.KeyDown&&keys.Add(e.keyCode)){Key(e.keyCode);if(!isActiveAndEnabled)return;}
+        if(combat){BattleGUI(e,m,w,h);return;}if(science){Tree(w,h);return;}if(e.type==EventType.ScrollWheel){zoom=Mathf.Clamp(zoom*Mathf.Exp(.05f*e.delta.y),6,34);e.Use();}
+        bool field=!(council&&CouncilBox(w).Contains(m))&&m.y>48&&m.y<h-BarH-31;
+        if(field&&e.type==EventType.MouseDown){
+            var point=Cell(m);
+            if(e.button==1){
+                if(build>=0)build=-1;
+                else{
+                    var hit=display.LastOrDefault(a=>a.place!=null&&a.box.Contains(m));
+                    var foe=s.Raiders.FirstOrDefault(u=>guards.ContainsKey(u)&&Vector2.Distance(m,GuardPoint(u,1))<22);
+                    if(foe!=null)s.Focus(foe);else s.Command(point.x,point.y,hit==null?-1:s.Sites.IndexOf(hit.place));
+                }
+            }else if(e.button==0){
+                if(build>=0){if(s.Build(build,point.x,point.y))build=-1;}
+                else{drag=true;anchor=m;}
+            }
+        }
+        Rect box=Rect.MinMaxRect(Mathf.Min(m.x,anchor.x),Mathf.Min(m.y,anchor.y),Mathf.Max(m.x,anchor.x),Mathf.Max(m.y,anchor.y));
+        if(drag&&e.type==EventType.MouseUp){
+            drag=false;if(!e.shift)foreach(var u in s.People)u.Selected=false;
+            foreach(var a in display)if(a.person!=null&&(box.width+box.height<7?a.box.Contains(m):box.Contains(a.box.center)))a.person.Selected=true;
+        }
+
+        foreach(var a in display){
+            var b=a.box;
+            if(a.place!=null&&!a.place.Ready)Fill(new Rect(b.x,b.yMax-5,b.width*(1-a.place.Work/(a.kind==9?400f:a.kind==2?300f:200f)),5),Color.yellow);
+        }
+        Borders();GuardBars();
+        if(drag)Fill(box,new Color(.86f,.79f,.42f,.3f));
+        if(build>=0&&field){var p=Cell(m);float sz=Screen.height*2.5f/zoom;Fill(new Rect(m.x-sz/2,m.y-sz*.32f,sz,sz*.64f),s.Fit(p.x,p.y)?new Color(0,1,0,.26f):new Color(1,0,0,.3f));}
+        if(s.BlastUntil>s.Tick){
+            var p=eye.WorldToScreenPoint(new Vector3(s.BlastX,1,-s.BlastY));
+            float life=(s.BlastUntil-s.Tick)/18f,r=(1.3f-life)*h*11/zoom;
+            GUI.color=new Color(1,.67f,.24f,life);GUI.DrawTexture(new Rect(p.x-r,h-p.y-r,2*r,2*r),shadow);GUI.color=Color.white;
+        }
+        Hud(w,h);
+    }
+ }
+}

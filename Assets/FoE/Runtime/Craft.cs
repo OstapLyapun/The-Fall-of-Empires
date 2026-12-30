@@ -1,0 +1,187 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using V=UnityEngine.Vector3;
+namespace FoE {
+ // Build an entire object into one indexed mesh, including the small joinery.
+ sealed class Craft {
+    readonly List<V> pts=new List<V>();
+    readonly List<int> ix=new List<int>();
+    readonly List<Color32> colors=new List<Color32>();
+    readonly System.Random rng=new System.Random(102);
+    static readonly V up=V.up,right=V.right,fwd=V.forward;
+    const int wood=0x805431,bark=0x563822,oak=0xa77b4b,straw=0xcda05a,cloth=0x235889;
+    float Noise(){return (float)rng.NextDouble();}
+    void Face(V a,V b,V c,int rgb,V? d=null){
+        var col=new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,255);
+        int n=pts.Count;pts.Add(a);pts.Add(b);pts.Add(c);
+        for(int i=0;i<3;i++){colors.Add(col);ix.Add(n+i);}
+        if(d.HasValue){pts.Add(d.Value);colors.Add(col);ix.Add(n+2);ix.Add(n+3);ix.Add(n);}
+    }
+    public void Beam(V a,V b,float rad,int col,int sides=6,float tip=-1){
+        V axis=(b-a).normalized;
+        V x=V.Cross(axis,Mathf.Abs(axis.y)>.9f?fwd:up).normalized,z=V.Cross(axis,x);
+        if(tip<0)tip=rad;
+        for(int i=0;i<sides;i++){
+            float t=i*2*Mathf.PI/sides,r=(i+1)*2*Mathf.PI/sides;
+            V p=x*Mathf.Cos(t)+z*Mathf.Sin(t),q=x*Mathf.Cos(r)+z*Mathf.Sin(r);
+            Face(a+p*rad,a+q*rad,b+q*tip,col,b+p*tip);
+            Face(b,b+p*tip,b+q*tip,col);Face(a,a+q*rad,a+p*rad,col);
+        }
+    }
+    void Box(V p,float w,float h,float d,int rgb){
+        V x=right*w*.5f,z=fwd*d*.5f,y=up*h;
+        for(int i=-1;i<=1;i+=2){
+            V a=p+i*x-z,b=p+i*x+z;
+            Face(a,b,b+y,rgb,a+y);
+            a=p-x+i*z;b=p+x+i*z;
+            Face(a,b,b+y,rgb,a+y);
+        }
+        Face(p-x-z+y,p+x-z+y,p+x+z+y,rgb,p-x+z+y);
+    }
+    public void Finish(Mesh m){
+        m.Clear();m.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
+        m.SetVertices(pts);m.SetTriangles(ix,0);m.SetColors(colors);m.RecalculateNormals();
+        pts.Clear();ix.Clear();colors.Clear();
+    }
+    public void Fortress(int level,int banner){
+        House(0,true,banner);
+        for(int i=-1;i<=1;i+=2){
+            for(int j=-1;j<=1;j+=2){
+                V basePoint=new V(2.98f*i,0,j*2.71f);
+                float top=level==3?4:level==2?3.15f:2.4f;
+                Box(basePoint-up*.45f,1.15f,top+.45f,1.15f,0xa2896b);
+                Box(basePoint+up*(top-.23f),1.35f,.23f,1.35f,wood);
+                Box(basePoint+up*(top-.86f),.16f,.48f,1.18f,0x302a29);
+                Beam(basePoint+up*top,basePoint+up*(top+1.1f),1.01f,0x803b2a,4,.05f);
+            }
+            for(int n=-10;n<=10;n++){
+                V p=new V(i*3.22f,-.49f,n*.21f);
+                Beam(p,p+up*1.8f,.135f,bark,5);
+                Beam(p+up*1.8f,p+up*2.17f,.135f,oak,5,.006f);
+            }
+        }
+    }
+    public void House(int kind,bool ready,int banner=cloth){
+        bool hall=kind==0,shed=kind==2;
+        float x=hall?2.42f:1.47f,z=hall?2.97f:1.7f,e=hall?2.24f:1.65f,h=hall?4.12f:2.86f;
+        Box(-up*.58f,2*x+.17f,.71f,2*z+.15f,0x766451);
+        for(int sign=-1;sign<=1;sign+=2){
+            for(int j=0;j<=4;j++){
+                V p=new V(sign*x,0,-z+z*j/2);
+                Beam(p,p+up*(e+.12f),.105f,bark);
+                if(j<4)Beam(p+up*.17f,p+up*e+fwd*z*.5f,.065f,wood);
+            }
+            Beam(new V(sign*x,e,-z-.27f),new V(sign*x,e,z+.27f),.115f,wood);
+            for(int j=0;j<=5;j++){
+                float zz=-z+2*z*j/5;
+                Beam(new V(0,h,zz),new V(sign*(x+.4f),e-.25f,zz),.085f,bark);
+            }
+        }
+        if(!ready)return;
+        if(!shed){
+            Box(up*.1f,x*2-.06f,e-.1f,z*2-.04f,0xd6bb89);
+            for(int i=-1;i<=1;i+=2){
+                float front=z*i;
+                Face(new V(-x,e,front),new V(x,e,front),new V(0,h,front),wood);
+                for(int j=-6;j<=6;j++){
+                    float xx=x*j/7;
+                    Box(new V(xx,e,front),x*.128f,(h-e)*(1-Mathf.Abs(xx)/x),.075f,j%2==0?oak:wood);
+                }
+                Beam(new V(-x,e,front),new V(x,e,front),.107f,bark);
+                for(int j=-1;j<=1;j+=2){
+                    Beam(new V(j*.59f,0,front),new V(j*.59f,e,front),.092f,wood);
+                    for(int a=-1;a<=1;a+=2){
+                        V p=new V(x*i,e*.41f,z*a*.27f);
+                        Box(p,.16f,.64f,.66f,0x34261b);
+                        Box(p-up*.06f,.32f,.09f,.85f,oak);
+                        for(int k=-1;k<=1;k++)Box(p+fwd*k*.2f,.19f,.65f,.035f,wood);
+                    }
+                }
+                Box(new V(0,.1f,front),1.05f,e*.84f,.09f,0x342519);
+                for(int j=0;j<5;j++)Box(new V(-.4f+j*.2f,.1f,front+i*.07f),.185f,e*.8f,.07f,wood);
+                for(int j=0;j<2;j++)Box(new V(0,.37f+j*.8f,front+i*.11f),1.1f,.105f,.09f,bark);
+                Box(new V(0,0,front+.24f*i),1.48f,.2f,.55f,oak);
+            }
+        }else{
+            for(int j=0;j<6;j++)for(int a=0;a<6-j;a++){
+                V p=new V(-1.1f+.28f*a+.14f*j,.27f+j*.22f,0);
+                Beam(p-fwd*(z+Noise()*.2f),p+fwd*z,.139f,j%2==0?wood:oak,8);
+            }
+            for(int j=0;j<4;j++){
+                V p=new V(.87f,.14f,j*.74f-1.15f);
+                Beam(p,p+up*.92f,.36f,oak,12);
+                for(int a=0;a<2;a++)Beam(p+up*(.16f+.56f*a),p+up*(.23f+.56f*a),.38f,0x434137,12);
+            }
+        }
+        // Staggered bundles of thatch, ridge pole and crossed end rafters.
+        for(int sign=-1;sign<=1;sign+=2){
+            V edge=new V(sign*(x+.45f),e-.17f,0),ridge=up*(h+.14f);
+            V half=fwd*(z+.4f);
+            Face(edge-half,edge+half,ridge+half,straw,ridge-half);
+            for(int j=0;j<64;j++){
+                V offset=half*(j/31.5f-1);
+                Beam(ridge+offset,edge+offset+right*sign*Noise()*.13f,.1f,(j%4==0?0xc28b43:j%3==0?0xe0b26a:straw),5,.12f);
+            }
+            for(int end=-1;end<=1;end+=2){
+                V p=half*end;
+                Beam(edge+p,p+ridge+(ridge-edge)*.14f,.115f,bark);
+            }
+        }
+        Beam(new V(0,h+.25f,-z-.6f),new V(0,h+.25f,z+.6f),.13f,oak);
+        if(hall){
+            V mast=new V(2.65f,0,-3.1f);
+            Beam(mast,mast+up*4.35f,.055f,bark);
+            for(int j=0;j<8;j++){
+                V a=mast+up*4.25f+right*j*.19f+fwd*Mathf.Sin(j)*.14f;
+                V b=mast+up*4.25f+right*(j+1)*.19f+fwd*Mathf.Sin(j+1)*.14f;
+                Face(a,b,b-up*.87f,banner,a-up*.87f);Face(a-up*.87f,b-up*.87f,b-up*.96f,0xe6b84c,a-up*.96f);
+            }
+            for(int j=-8;j<=8;j++)if(Math.Abs(j)>2){
+                V p=new V(j*.37f,-.27f,-3.48f);
+                Beam(p,p+up*1.31f,.16f,wood);Beam(p+up*1.31f,p+up*1.65f,.16f,oak,6,.01f);
+            }
+        }
+    }
+    public void Actor(V p,float angle,float stride,float swing,bool soldier,bool selected,bool loaded,int id){
+        Quaternion q=Quaternion.Euler(0,angle,0);
+        V x=q*right,z=q*fwd;
+        int tunic=soldier?cloth:id%2==0?0xcab796:0x98704c,skin=0xc58960;
+        V hips=p+up*(.72f+Mathf.Abs(stride)*.04f),neck=hips+up*.55f+z*swing*.12f;
+        Beam(hips-up*.15f,hips+up*.15f,.236f,tunic,8,.167f);
+        Beam(hips+up*.13f,neck,.16f,tunic,8,.226f);
+        Beam(hips+up*.09f,hips+up*.18f,.2f,soldier?bark:cloth,8);
+        Beam(neck,neck+up*.315f,.114f,skin,8,.147f);
+        Beam(neck+up*.235f,neck+up*.39f,.167f,soldier?0xc4914b:0x563825,8,.097f);
+        for(int i=-1;i<=1;i+=2){
+            V foot=p+x*i*.106f+z*i*stride*.25f+up*(.09f+.125f*Mathf.Max(0,i*stride));
+            V knee=(foot+hips)*.5f+z*.09f+x*i*.045f;
+            Beam(hips+x*i*.1f,knee,.1f,0x553725,6,.079f);
+            Beam(knee,foot,.081f,0x764b32,6,.06f);Beam(foot,foot+z*.16f,.08f,0x37251a);
+            V shoulder=neck+x*i*.19f-up*.07f;
+            V elbow=shoulder+x*i*.07f-up*.225f-z*i*.12f*stride;
+            V hand=elbow+z*(soldier?.245f:.13f)-up*(soldier?.02f:.204f)+up*swing*.245f;
+            Beam(shoulder,elbow,.084f,tunic,6,.062f);Beam(elbow,hand,.061f,skin,6,.045f);
+            if(i==1){
+                V axis=up*(1-swing*.58f)+z*swing*.7f;
+                V end=hand+axis*(soldier?1.36f:.45f);
+                Beam(hand-axis*(soldier?.74f:.16f),end,.025f,wood,5);
+                if(soldier)Beam(end,end+up*.26f,.07f,0xceb68e,5,.005f);
+                else Beam(end,end+z*.16f,.055f,0x777471,5,.101f);
+            }else if(soldier){
+                Beam(hand,hand+z*.075f,.39f,oak,14);Beam(hand+z*.075f,hand+z*.1f,.342f,cloth,14);
+                Beam(hand+z*.1f,hand+z*.16f,.104f,0xe2b35b,8);
+            }
+        }
+        if(loaded)Beam(hips-z*.27f,hips-z*.27f+up*.46f,.19f,oak,9,.24f);
+        if(selected){
+            for(int i=0;i<24;i++){
+                float a=i*Mathf.PI/12,b=(i+1)*Mathf.PI/12;
+                V u=x*Mathf.Sin(a)+z*Mathf.Cos(a),v=x*Mathf.Sin(b)+z*Mathf.Cos(b),basePt=p+up*.065f;
+                Face(basePt+u*.51f,basePt+v*.51f,basePt+v*.46f,0xffdc74,basePt+u*.46f);
+            }
+        }
+    }
+ }
+}
+

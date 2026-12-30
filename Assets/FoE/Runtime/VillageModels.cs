@@ -1,0 +1,114 @@
+using UnityEngine;
+using System.Collections.Generic;
+using V=UnityEngine.Vector3;
+namespace FoE {
+ public sealed partial class VillageScene {
+    readonly Dictionary<Place,GameObject> houses=new Dictionary<Place,GameObject>();
+    readonly Dictionary<int,Mesh> library=new Dictionary<int,Mesh>();
+    readonly Dictionary<Villager,Pose> poses=new Dictionary<Villager,Pose>();
+    class Pose {public V pos;public float angle=165,cycle;}
+    Material craft,leaves; Mesh actors,grove;
+    Craft builder=new Craft();
+    Texture2D shade;
+    Settlement lastWorld;
+    int lastKey;
+    MeshRenderer Attach(Transform parent,string label,Mesh m,Material material){
+        var g=new GameObject(label);g.transform.SetParent(parent,false);
+        g.AddComponent<MeshFilter>().sharedMesh=m;
+        var renderer=g.AddComponent<MeshRenderer>();renderer.sharedMaterial=material;return renderer;
+    }
+    void CreateModels(){
+        QualitySettings.shadows=ShadowQuality.All;
+        QualitySettings.shadowDistance=210;QualitySettings.shadowCascades=2;
+        var sun=new GameObject("Afternoon sun").AddComponent<Light>();
+        sun.transform.SetParent(transform,false);sun.type=LightType.Directional;
+        sun.transform.rotation=Quaternion.LookRotation(new V(.55f,-1,.45f));sun.shadows=LightShadows.Soft;
+        sun.shadowBias=.04f;sun.shadowNormalBias=.2f;sun.shadowStrength=.94f;
+        sun.shadowResolution=UnityEngine.Rendering.LightShadowResolution.High;RenderSettings.sun=sun;
+        craft=new Material(Resources.Load<Shader>("Craft"));craft.mainTexture=ground.mainTexture;
+        leaves=new Material(Resources.Load<Shader>("Grove"));leaves.mainTexture=village;
+        actors=new Mesh();actors.MarkDynamic();Attach(transform,"Residents",actors,craft);
+        grove=new Mesh();Attach(transform,"Woodland",grove,leaves).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+        shade=new Texture2D(768,608,TextureFormat.RGBA32,false,true);shade.wrapMode=TextureWrapMode.Clamp;
+        ground.SetTexture("_Shade",shade);
+    }
+    void ReleaseModels(){
+        Destroy(craft);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);
+        foreach(var m in library.Values)Destroy(m);
+    }
+    void Scenery(){
+        foreach(var g in houses.Values)Destroy(g);houses.Clear();
+        var pixels=new Color32[768*608];
+        for(int n=0;n<pixels.Length;n++)pixels[n]=new Color32(255,255,255,255);
+        var pts=new List<V>();var tex=new List<Vector2>();var off=new List<Vector2>();var tris=new List<int>();var tint=new List<Color>();
+        foreach(var a in s.Sites)if(s.Exists(a)){
+            if(combat && a.X>=16 && a.X<=44 && a.Y>=48 && a.Y<=70)continue;
+            int k=a.K;
+            float width=k==0||k==10?8.6f:k==8?6:k<3?5.6f:k==6?2.3f:k==7?1.94f:3.2f+(a.X*13+a.Y)%11*.12f;
+            V p=new V(a.X,Height(a.X,a.Y),-a.Y);
+            float r=width*5;
+            for(int j=-(int)r;j<=r;j++)for(int i=-(int)r;i<=r;i++){
+                int x=a.X*8+i,y=a.Y*8+j;if(x<0||x>=768||y<0||y>=608)continue;
+                float d=(i*i+j*j)/(r*r);
+                int index=x+y*768;
+                byte v=(byte)Mathf.Min(pixels[index].r,255-132*Mathf.Pow(Mathf.Max(0,1-d),2));
+                pixels[index]=new Color32(v,v,v,255);
+            }
+            if(k<3||k>=9){
+                Town town=k==10?s.Towns.Find(t=>t.X==a.X&&t.Y==a.Y):null;
+                int key=town!=null?100+10*town.Level+(int)town.Status:k+(a.Ready?0:3);
+                if(!library.ContainsKey(key)){
+                    var mesh=new Mesh();if((k==9||k==13)&&a.Ready)Barracks(mesh);else{if(town!=null)builder.Fortress(town.Level,Banner(town));else builder.House(k>=11?k-10:k,a.Ready);builder.Finish(mesh);}library.Add(key,mesh);
+                }
+                var obj=Attach(transform,Settlement.Names[k],library[key],craft).gameObject;
+                obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,k==0?15:-23,0);houses.Add(a,obj);
+            }else{
+                Rect uv=atlas[k];float h=width*uv.height/uv.width;
+                int n=pts.Count;
+                for(int j=0;j<4;j++){
+                    bool east=j==1||j==2,top=j>=2;
+                    pts.Add(p+V.up*.03f);
+                    tex.Add(new Vector2((east?uv.xMax:uv.xMin)/1254f,1-(top?uv.yMin:uv.yMax)/1254f));
+                    float y=top?h:0;
+                    off.Add(new Vector2(width*(east?.5f:-.5f),y-width*(k==8?.29f:.09f)));
+                    tint.Add(Color.white*(.72f+.016f*((a.X+a.Y)%12)));
+                }
+                tris.AddRange(new[]{n,n+1,n+2,n,n+2,n+3});
+            }
+        }
+        grove.Clear();grove.SetVertices(pts);grove.SetColors(tint);grove.SetUVs(0,tex);grove.SetUVs(1,off);grove.SetTriangles(tris,0);
+        grove.bounds=new Bounds(new V(48,3,-38),new V(110,22,90));
+        shade.SetPixels32(pixels);shade.Apply(false);
+    }
+    void SyncModels(float dt){
+        int key=s.Sites.Count;
+        foreach(var t in s.Towns)key=unchecked(key*31+t.Level*5+(int)t.Status);
+        foreach(var a in s.Sites)key=unchecked(key*31+(a.Ready?1:0)+(s.Exists(a)?2:0));
+        if(lastWorld!=s||key!=lastKey){if(lastWorld!=s)poses.Clear();lastWorld=s;lastKey=key;Scenery();}
+        int i=0;
+        SyncGuards(dt);
+        foreach(var u in s.People){
+            if(u.Musket)continue;
+            V dest=new V((float)u.X,0,-(float)u.Y);
+            Pose pose;if(!poses.TryGetValue(u,out pose)){pose=new Pose{pos=dest};poses.Add(u,pose);}
+            V delta=dest-pose.pos;
+            bool walking=delta.sqrMagnitude>.0004f;
+            if(!s.Paused){
+                if(walking){
+                    pose.angle=Mathf.MoveTowardsAngle(pose.angle,Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg,dt*640*s.Rate);
+                    var next=V.MoveTowards(pose.pos,dest,dt*3.3f*s.Rate);
+                    pose.cycle+=V.Distance(next,pose.pos)*5.4f;pose.pos=next;
+                }
+            }
+            float swing=u.Job>=0&&!walking&&u.Carry==0?.5f+.5f*Mathf.Sin((s.Tick+i)*.78f):0;
+            V p=pose.pos;p.y=Height(p.x,-p.z);
+            builder.Actor(p,pose.angle,walking?Mathf.Sin(pose.cycle):0,swing,u.Soldier,u.Selected,u.Carry>0,i++);
+        }
+        builder.Finish(actors);
+    }
+ }
+}
+
+
+
+

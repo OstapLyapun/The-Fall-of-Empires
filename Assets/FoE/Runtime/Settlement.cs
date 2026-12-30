@@ -1,0 +1,298 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Xml;
+using System.Xml.Serialization;
+namespace FoE {
+ public class Place {
+    public int K,X,Y,Left,Work;
+    public bool Ready {get{return Work==0;}}
+    public int Radius {get{return K==0||K==10?3:K>=11||K==1||K==2||K==9||K==8?2:0;}}
+    public bool Source {get{return K>=3&&K<=8&&Ready&&Left>0;}}
+    public string Resource {get{return K==6?"Камінь":K==7||K==8?"Їжа":"Деревина";}}
+ }
+ public class Villager {
+    public double X,Y;
+    public int Job=-1,Destination=-1,Carry,Kind,Action;
+    public int Origin;public bool Guard;public bool Selected,Soldier,Musket; public int HP=100,Reload,Target=-1; public double Angle; [XmlIgnore] public int Damage;
+    [XmlIgnore] public Queue<int> Path=new Queue<int>();
+ }
+ public partial class Settlement {
+    public const int W=96,H=76;
+    public int Food=100,Wood=120,Stone=40,Tick,Rate=1,Research=-1,Growth,Consumption;
+    public bool Paused;
+
+    public List<Place> Sites=new List<Place>();
+    public List<Villager> People=new List<Villager>();
+    public List<string> Log=new List<string>();
+    public string Notice="Оберіть робітників і натисніть ПКМ на дерево, ягоди або камінь";
+    public static readonly int[] Cost={200,25,35,0,0,0,0,0,20,50};
+    public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Поле","Казарма","Фортеця","Дім","Комора","Гарнізон"};
+
+
+    public bool Known(int i){return Science[i]>=Duration[i];}
+    public int Capacity {get{return 10+5*Sites.Count(a=>a.K==1&&a.Ready);}}
+    public int Troops {get{return People.Count(a=>a.Soldier);}}
+    public int Selected {get{return People.Count(a=>a.Selected);}}
+    public string Clock {get{return string.Format("{0:00}:{1:00}   {2}",Tick/600,Tick/10%60,Paused?"II":Rate+"×");}}
+    public void Note(string s){Notice=s;Log.Add(Clock.Substring(0,5)+"   "+s);if(Log.Count>30)Log.RemoveAt(0);}
+    public static double Bank(double y){return 46+Math.Sin(y*.18)*1.6+Math.Sin(y*.35)*.6;}
+    public static bool Water(int x,int y){return x>=Bank(y)&&x<Bank(y)+6&&Math.Abs(y-35)>2&&Math.Abs(y-61)>1;}
+    public bool Exists(Place p){return p.K<3||p.K>=8||p.Left>0;}
+    public static int Distance(int x,int y,Place a){return Math.Max(Math.Abs(a.X-x),Math.Abs(a.Y-y));}
+    public static Settlement New(){
+        var s=new Settlement();
+        s.Add(0,27,32);s.Add(1,35,29);s.Add(2,19,37);
+        s.Add(6,39,39);s.Add(6,40,40);s.Add(6,38,40);
+        s.Add(7,24,44);s.Add(7,26,44);s.Add(7,25,45);
+        var rng=new Random(310);
+        foreach(int[] c in new[]{new[]{16,27},new[]{24,21},new[]{41,23},new[]{14,46},new[]{38,50},new[]{58,38},new[]{61,24},new[]{74,52},new[]{82,12},new[]{6,11},new[]{24,64},new[]{69,65},new[]{32,12},new[]{87,40},new[]{8,58}}){
+            for(int j=0;j<34;j++){
+                int x=c[0]+rng.Next(-5,6),y=c[1]+rng.Next(-4,5);
+                if(Water(x,y)||s.Sites.Any(a=>Distance(x,y,a)<=a.Radius)||Math.Abs(y-35)<3)continue;
+                s.Add(3+rng.Next(3),x,y);
+            }
+        }
+        for(int i=0;i<8;i++)s.People.Add(new Villager{X=28+i%4*1.6,Y=37+i/4*2,Selected=true});
+        s.FoundTowns();return s;
+    }
+    void Add(int k,int x,int y){Sites.Add(new Place{X=x,Y=y,K=k,Left=k==8?int.MaxValue:k==6?200:k==7?140:75});}
+    public bool Fit(int x,int y){
+        if(!CanOwn(x,y)||x<3||x>=W-3||y<3||y>=H-3||Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius+2))return false;
+        if(People.Any(a=>Math.Abs(a.X-x)<2.6&&Math.Abs(a.Y-y)<2.6))return false;
+        for(int i=x-2;i<=x+2;i++)for(int j=y-2;j<=y+2;j++)if(i>=Bank(j)-1&&i<Bank(j)+7)return false;
+        return true;
+    }
+    public void Study(int i){
+        if(Known(i)){Notice="Цю технологію вже відкрито";return;}
+        if(!Available(i)){Notice="Спочатку дослідіть — "+Tech[Needs[i].First(n=>!Known(n))];return;}
+        Research=i;Note("Дослідження — "+Tech[i]);
+    }
+    public void Recruit(){
+        var u=People.FirstOrDefault(a=>a.Selected&&!a.Soldier&&a.Carry==0);
+        if(!Known(2)){Notice="Потрібні бронзові списи";return;}
+        if(u==null||People.Count-Troops<=1){Notice="Виберіть вільного робітника. Один має лишитися в селі";return;}
+        if(Food<10||Wood<4){Notice="Потрібно 10 їжі та 4 деревини";return;}
+        Food-=10;Wood-=4;u.Soldier=true;Idle(u);Note("Робітник став списником");
+    }
+    public void All(){foreach(var a in People)a.Selected=!a.Soldier;}
+    static void Idle(Villager u){u.Target=-1;u.Path.Clear();u.Destination=-1;u.Job=-1;u.Action=0;}
+    public void Stop(){foreach(var a in People)if(a.Selected)Idle(a);Note("Зупинено");}
+    public bool Build(int k,int x,int y){
+        if(k!=1&&k!=2&&k!=8&&k!=9)return false;
+        if(k==8&&!Known(0)){Notice="Для поля потрібне рільництво";return false;}
+        if(!People.Any(a=>a.Selected&&!a.Soldier)){Notice="Спочатку виберіть будівельників";return false;}
+        if(!CanOwn(x,y)){Notice="Ця земля належить іншому місту";return false;}
+        if(!Fit(x,y)){Notice="Потрібна вільна ділянка 5 × 5";return false;}
+        if(Wood<Cost[k]||Stone<(k==9?10:k==2?5:0)){Notice="Бракує будівельних матеріалів";return false;}
+        Wood-=Cost[k];if(k==9)Stone-=10;else if(k==2)Stone-=5;Add(k,x,y);Sites.Last().Work=k==9?400:k==2?300:200;
+        Command(x,y,Sites.Count-1);return true;
+    }
+    bool[] Grid(){
+        var grid=new bool[W*H];
+        for(int x=0;x<W;x++)for(int y=0;y<H;y++)grid[x+y*W]=Water(x,y);
+        foreach(var a in Sites)if(Exists(a))for(int i=-a.Radius;i<=a.Radius;i++)for(int j=-a.Radius;j<=a.Radius;j++)grid[a.X+i+(a.Y+j)*W]=true;
+        return grid;
+    }
+    static int Cell(Villager u){return (int)Math.Round(u.X)+(int)Math.Round(u.Y)*W;}
+    bool Route(Villager u,int dest){
+        u.Path.Clear();u.Destination=dest;
+        var grid=Grid();var q=new Queue<int>();var prev=new int[grid.Length];
+        int start=Cell(u);q.Enqueue(start);grid[start]=true;
+        var site=dest>=0?Sites[dest]:null;
+        var reserved=new HashSet<int>();
+        if(site!=null)foreach(var b in People)
+            if(b!=u&&b.Destination==dest)reserved.Add(b.Path.Count>0?b.Path.Last():Cell(b));
+        int fallback=-1;
+        var steps=new[]{1,-1,W,-W};
+        while(q.Count>0){
+            int p=q.Dequeue();
+            if(site==null?p==-dest-2:Distance(p%W,p/W,site)<=site.Radius+1){
+                if(reserved.Contains(p)){if(fallback<0)fallback=p;if(reserved.Count>=8*(site.Radius+1))return Commit(u,start,p,prev);}
+                else return Commit(u,start,p,prev);
+            }
+            foreach(int d in steps){
+                int b=p+d;
+                if(b<0||b>=grid.Length||grid[b]||Math.Abs(p%W-b%W)>1)continue;
+                grid[b]=true;prev[b]=p;q.Enqueue(b);
+            }
+        }
+        if(fallback>=0)return Commit(u,start,fallback,prev);
+        Idle(u);Notice="Шлях перекрито";return false;
+    }
+    bool Commit(Villager u,int start,int p,int[] prev){
+                var path=new Stack<int>();
+                while(p!=start){path.Push(p);p=prev[p];}
+                u.Path=new Queue<int>(path);return true;
+    }
+    void Return(Villager u){
+        int best=Sites.Select((a,i)=>i).Where(i=>(Sites[i].K==0||Sites[i].K==2)&&Sites[i].Ready)
+            .OrderBy(i=>Math.Abs(u.X-Sites[i].X)+Math.Abs(u.Y-Sites[i].Y)).First();
+        Route(u,best);
+    }
+    public void Command(int x,int y,int site){
+        if(x<0||x>=W||y<0||y>=H)return;
+        if(Selected==0){Notice="Виберіть людей лівою кнопкою";return;}
+        if(site>=0&&Sites[site].Ready&&!Sites[site].Source)site=-1;
+        var grid=Grid();int assigned=0;
+        foreach(var u in People.Where(a=>a.Selected)){
+            if(site>=0&&u.Soldier)continue;
+            Idle(u);u.Job=site;
+            if(u.Carry>0){Return(u);assigned++;continue;}
+            if(site>=0){if(Route(u,site))assigned++;continue;}
+            int p=-1;
+            for(int r=0;r<9&&p<0;r++)for(int a=x-r;a<=x+r&&p<0;a++)for(int b=y-r;b<=y+r;b++)
+                if(a>=0&&a<W&&b>=0&&b<H&&!grid[a+b*W]){p=a+b*W;break;}
+            if(p>=0&&Route(u,-p-2)){grid[p]=true;assigned++;}
+        }
+        if(assigned>0)Note((site<0?"Рух":(Sites[site].Ready?"Збір — "+Sites[site].Resource:"Будівництво — "+Names[Sites[site].K]))+"   ("+assigned+")");
+        else Notice="Немає доступних виконавців або шляху";
+    }
+    public int QueueSize,Training,Hall=500,Waves;
+    public List<Villager> Raiders=new List<Villager>();
+    public void Muster(){foreach(var u in People)u.Selected=u.Soldier;Notice="Вибрано військо";}
+    public void Hire(){
+        if(!Known(7)){Notice="Для найму дослідіть порох (5)";return;}
+        if(!Sites.Any(a=>a.K==9&&a.Ready)){Notice="Спочатку збудуйте казарму";return;}
+        if(People.Count+QueueSize>=Capacity){Notice="Потрібне додаткове житло";return;}
+        if(Food<12||Wood<5){Notice="Потрібно 12 їжі та 5 деревини";return;}
+        Food-=12;Wood-=5;QueueSize++;Note("Мушкетер у черзі");
+    }
+    void Train(){
+        if(QueueSize==0)return;
+        if(++Training<TrainTime)return;
+        var grid=Grid();
+        foreach(var a in Sites.Where(t=>t.K==9&&t.Ready)){
+            for(int j=3;j>=-3;j--)for(int i=-3;i<=3;i++){
+                int x=a.X+i,y=a.Y+j,p=x+y*W;
+                if(grid[p]||People.Concat(Raiders).Any(u=>Cell(u)==p))continue;
+                People.Add(new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=180});
+                Training=0;QueueSize--;Note("Мушкетер готовий. G — вибрати військо");return;
+            }
+        }
+        Training=TrainTime-1;Notice="Звільніть вихід із казарми";
+    }
+    public void Raid(){
+        if(Raiders.Count>0){Notice="Напад уже триває";return;}
+        if(Towns.Any(t=>t.Status==Treaty.War)){Notice="Тренування недоступне під час війни";return;}
+        if(!People.Any(u=>u.Soldier)){Notice="Спочатку підготуйте військо";return;}
+        var grid=Grid();
+        for(int i=0;i<35&&Raiders.Count<Math.Min(3+Waves,9);i++){
+            int x=55+i/5,y=33+i%5;
+            if(grid[x+y*W]||People.Any(u=>Cell(u)==x+y*W))continue;
+            var enemy=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90};
+            if(Route(enemy,0))Raiders.Add(enemy);
+        }
+        if(Raiders.Count==0){Notice="Немає шляху від броду";return;}
+        Hall=500;Note("Напад зі сходу! Захистіть залу");
+    }
+    public void Focus(Villager enemy){
+        foreach(var u in People)if(u.Selected&&u.Soldier){Idle(u);u.Target=Raiders.IndexOf(enemy);}
+        Notice="Військо зосередить вогонь у межах дальності";
+    }
+    static double Range(Villager a,Villager b){
+        double x=a.X-b.X,y=a.Y-b.Y;return x*x+y*y;
+    }
+    static void Fire(Villager u,Villager target,int hit,int delay){
+        u.Angle=Math.Atan2(target.X-u.X,u.Y-target.Y)*180/Math.PI;
+        if(u.Reload==0){target.Damage+=hit;u.Reload=delay;}
+    }
+    void Defense(){
+        Train();
+        foreach(var a in People)if(a.Reload>0)a.Reload--;
+        if(Raiders.Count==0)return;
+        bool exercise=Raiders.Any(e=>e.Origin==0);
+        var army=People.Where(u=>u.Soldier).ToList();
+        foreach(var u in army){
+            if(u.Path.Count>0)continue;
+            double r=u.Musket?(Known(9)?169:100):4;
+            var t=u.Target>=0&&u.Target<Raiders.Count?Raiders[u.Target]:null;
+            if(t==null||Range(u,t)>r)t=Raiders.OrderBy(z=>Range(u,z)).First();
+            if(Range(u,t)<=r)Fire(u,t,u.Musket?(Known(9)?55:37):(Known(5)?65:45),u.Musket?(Known(9)?24:32):9);
+        }
+        foreach(var e in Raiders){
+            if(e.Reload>0)e.Reload--;
+            var near=army.OrderBy(u=>Range(e,u)).FirstOrDefault();
+            if(near!=null&&Range(e,near)<=64){Fire(e,near,28,36);continue;}
+            if(e.Guard)continue;
+            if(Distance(Cell(e)%W,Cell(e)/W,Sites[0])<=5){
+                e.Angle=Math.Atan2(Sites[0].X-e.X,e.Y-Sites[0].Y)*180/Math.PI;
+                if(e.Reload==0){Hall-=50;e.Reload=36;}continue;
+            }
+            if(e.Path.Count==0&&!Route(e,0))continue;
+            if(e.Path.Count==0)continue;
+            int p=e.Path.Peek();
+            if(Sites.Any(a=>a.Radius>0&&Distance(p%W,p/W,a)<=a.Radius)){Route(e,0);continue;}
+            double dx=p%W-e.X,dy=p/W-e.Y,d=Math.Sqrt(dx*dx+dy*dy);
+            e.Angle=Math.Atan2(dx,-dy)*180/Math.PI;
+            if(d<=.2){e.X=p%W;e.Y=p/W;e.Path.Dequeue();}else{e.X+=dx*.2/d;e.Y+=dy*.2/d;}
+        }
+        foreach(var u in army.Concat(Raiders)){u.HP-=u.Damage;u.Damage=0;}
+        People.RemoveAll(u=>u.Soldier&&u.HP<=0);
+        for(int i=Raiders.Count-1;i>=0;i--)if(Raiders[i].HP<=0){
+            RemoveEnemy(i);
+        }
+        if(Hall<=0){
+            Raiders.Clear();foreach(var u in army)u.Target=-1;
+            Hall=500;Waves=0;Food=Math.Max(0,Food-20);Wood=Math.Max(0,Wood-20);
+            Note("Залу пограбовано. Втрачено до 20 їжі та 20 деревини");
+        }else if(exercise&&!Raiders.Any(e=>e.Origin==0)){Waves++;Hall=500;Note("Оборона успішна! Відбито нападів — "+Waves);}
+    }
+    public void Step(){
+        if(Paused)return;
+        Tick++;Politics();Defense();
+        Advance();
+        if(!Known(4)||Tick%4!=0)Consumption+=People.Count;
+        while(Consumption>=600){Consumption-=600;Food=Math.Max(0,Food-1);}
+        if(People.Count+QueueSize<Capacity&&Food>=2*People.Count&&++Growth>=900){
+            var grid=Grid();int p=Enumerable.Range(0,grid.Length).Where(i=>!grid[i]&&!People.Any(a=>Cell(a)==i)).OrderBy(i=>Distance(i%W,i/W,Sites[0])).DefaultIfEmpty(-1).First();
+            if(p>=0){People.Add(new Villager{X=p%W,Y=p/W});Growth=0;Note("Народився новий житель");}
+        }
+        foreach(var u in People){
+            if(u.Path.Count>0){
+                int p=u.Path.Peek();
+                if(Sites.Any(obj=>obj.Radius>0&&Distance(p%W,p/W,obj)<=obj.Radius)){Route(u,u.Destination);continue;}
+                double dx=p%W-u.X,dy=p/W-u.Y,d=Math.Sqrt(dx*dx+dy*dy);
+                if(d<=.32){u.X=p%W;u.Y=p/W;u.Path.Dequeue();}else{u.X+=.32*dx/d;u.Y+=.32*dy/d;}
+                continue;
+            }
+            if(u.Destination==-1)continue;
+            if(u.Carry>0){
+                if(u.Kind==6)Stone+=u.Carry;else if(u.Kind>=7)Food+=u.Carry;else Wood+=u.Carry;
+                u.Carry=0;if(u.Job>=0)Route(u,u.Job);else Idle(u);continue;
+            }
+            if(u.Job<0){Idle(u);continue;}
+            var a=Sites[u.Job];
+            if(!a.Ready){
+                if(--a.Work==0){Note("Збудовано — "+Names[a.K]);int finished=u.Job;foreach(var b in People)if(b.Job==finished&&b.Carry==0&&a.K!=8)Idle(b);}
+            }else if(!a.Source)Idle(u);
+            else if(++u.Action>=30){
+                u.Action=0;u.Kind=a.K;u.Carry=Math.Min(a.Left,a.K==8?(Known(3)?15:10):Known(8)?12:Known(1)?7:5);a.Left-=u.Carry;Return(u);
+            }
+        }
+    }
+    public static string Slot {get{return Path.Combine(Path.GetDirectoryName(Session.Slot),"Village-v3.xml");}}
+    public void Save(string path){
+        Directory.CreateDirectory(Path.GetDirectoryName(path));string tmp=path+".tmp";
+        using(var stream=File.Create(tmp))new XmlSerializer(typeof(Settlement)).Serialize(stream,this);
+        Load(tmp);if(File.Exists(path))File.Replace(tmp,path,path+".bak");else File.Move(tmp,path);
+    }
+    public static Settlement Load(string path){
+        using(var r=XmlReader.Create(path,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,MaxCharactersInDocument=4000000})){
+            var s=(Settlement)new XmlSerializer(typeof(Settlement)).Deserialize(r);
+            if(s.Sites.Count==0||s.Sites[0].K!=0||s.People.Count==0||s.Rate<1||s.Rate>4||s.Sites.Any(a=>a.X<a.Radius||a.X+a.Radius>=W||a.Y<a.Radius||a.Y+a.Radius>=H))throw new InvalidDataException();
+            s.RestoreTech();s.FoundTowns();
+            foreach(var u in s.People.Concat(s.Raiders))if(u.Destination!=-1)s.Route(u,u.Destination);
+            return s;
+        }
+    }
+ }
+}
+
+
+
+
+
+
+
