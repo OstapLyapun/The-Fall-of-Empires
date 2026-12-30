@@ -12,15 +12,25 @@ public static class EmpiresBuild {
     }
     [MenuItem("Empires/Build Windows")]
     public static void Build(){
-        const string directory="Builds/Win09";
+        BuildPlayer(BuildTarget.StandaloneWindows64,"Builds/Win10","TheFallOfEmpires.exe");
+    }
+    [MenuItem("Empires/Build Linux x64")]
+    public static void BuildLinux(){
+        BuildPlayer(BuildTarget.StandaloneLinux64,"Builds/Linux10","TheFallOfEmpires.x86_64");
+    }
+    static void BuildPlayer(BuildTarget target,string directory,string executable){
+        if(!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone,target)){
+            Debug.LogError("Install Unity Hub build support for "+target+" before building.");
+            return;
+        }
         Directory.CreateDirectory(directory);
         PlayerSettings.companyName="TheFallOfEmpires";
         PlayerSettings.productName="The Fall of Empires";
-        PlayerSettings.bundleVersion="0.9.0";
+        PlayerSettings.bundleVersion="0.10.0";
         PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
         PlayerSettings.defaultScreenWidth=1280;PlayerSettings.defaultScreenHeight=800;
         PlayerSettings.resizableWindow=true;
-        var result=BuildPipeline.BuildPlayer(new[]{"Assets/Scenes/TinFord.unity"},directory+"/TheFallOfEmpires.exe",BuildTarget.StandaloneWindows64,BuildOptions.None);
+        var result=BuildPipeline.BuildPlayer(new[]{"Assets/Scenes/TinFord.unity"},Path.Combine(directory,executable),target,BuildOptions.None);
         Debug.Log("EMPIRES BUILD "+result.summary.result+" errors "+result.summary.totalErrors);
     }
 }

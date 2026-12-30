@@ -2,7 +2,7 @@ using UnityEngine;
 using V=UnityEngine.Vector3;
 namespace FoE {
  public sealed partial class VillageScene {
-    bool council; Town armed;
+    bool council,market; Town armed;
     static int Banner(Town t){
         switch(t.Status){
             case Treaty.War:return 0xe65038;
@@ -15,7 +15,7 @@ namespace FoE {
     static Color Ink(Town t){
         int c=Banner(t);return new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,255);
     }
-    void CouncilToggle(){armed=null;council=!council;build=-1;science=drag=journal=false;}
+    void CouncilToggle(){armed=null;market=false;council=!council;build=-1;science=drag=journal=false;}
     Rect CouncilBox(float w){return new Rect(w-382,55,372,401);}
     void Borders(){
         foreach(var t in s.Towns){
@@ -37,6 +37,28 @@ namespace FoE {
             Fill(new Rect(r.x,top+26,t.Siege>0?1.76f*t.Siege:176,3),t.Siege>0?Color.cyan:ink);
         }
     }
+    void MarketRow(Town t,float x,float y){
+        if(!s.MarketOpen(t)){
+            Label(new Rect(x,y+55,344,33),t.Status==Treaty.Owned?"Місто вже сплачує данину":t.DisabledUntil>s.Tick?"Місто відновлюється":"Для торгівлі укладіть мир",14,ivory);
+            return;
+        }
+        int wait=(t.TradeAfter-s.Tick+9)/10;
+        if(wait>0||t.Stock<Settlement.MarketStock){
+            Label(new Rect(x,y+56,344,30),wait>0?"Наступний обмін через "+wait+" с":"Очікуємо поповнення запасів міста",14,ivory);
+        }else{
+            string cost=t.Status==Treaty.Ally?"12":"15";
+            if(Button(new Rect(x,y+49,110,43),cost+" деревини\n→ 12 їжі"))s.Exchange(t,0);
+            if(Button(new Rect(x+115,y+49,113,43),cost+" їжі\n→ 12 деревини"))s.Exchange(t,1);
+            if(Button(new Rect(x+233,y+49,111,43),cost+" їжі\n→ 6 каменю"))s.Exchange(t,2);
+        }
+        if(t.Status==Treaty.Ally){
+            var reason=s.AidBlock(t);
+            if(reason!=null)Label(new Rect(x,y+93,344,32),reason,14,ivory);
+            else if(Button(new Rect(x,y+93,344,32),"2 списники від союзника • один раз")&&s.CallAid(t)){
+                center=new V(t.X,0,-t.Y);zoom=14;yaw=0;market=false;
+            }
+        }else Label(new Rect(x,y+93,344,31),"Союз дає знижку й відкриває підкріплення",14,ivory);
+    }
     void Council(float w){
 
         if(s.Won){
@@ -46,7 +68,8 @@ namespace FoE {
         if(!council)return;
         var panel=CouncilBox(w);float x=panel.x+13;
         Frame(panel,iron,true);
-        GUI.color=new Color(1,.82f,.49f);GUI.Label(new Rect(x,65,250,24),"РАДА    /    СХІДНИЙ БЕРЕГ");GUI.color=Color.white;
+        if(Button(new Rect(x,62,100,27),"Договори",!market)){market=false;armed=null;}
+        if(Button(new Rect(x+104,62,158,27),"Торгівля й допомога",market)){market=true;armed=null;}
         if(Button(new Rect(x+266,62,80,27),"Додому")){center=new V(30,0,-34);zoom=12;council=false;}
         for(int i=0;i<s.Towns.Count;i++){
             var t=s.Towns[i];float y=99+i*145;
@@ -54,12 +77,13 @@ namespace FoE {
             GUI.Label(new Rect(x,y+6,345,24),t.Name+"    /    "+t.State+(t.Status==Treaty.Truce?"   "+((t.Until-s.Tick+9)/10)+" с":"")+"     •     Рівень "+t.Level);
             GUI.color=Color.white;
             GUI.Label(new Rect(x,y+29,346,24),t.Status==Treaty.Owned?"Кожні 10 с    +5 їжі   +4 дерева   +1 каменю":"Запаси  "+t.Stock+"      Резерв  "+t.Reserve+"      Захоплення  "+t.Siege+"%");
+            if(market){MarketRow(t,x,y);continue;}
             if(Button(new Rect(x,y+56,94,32),"Оглянути")){center=new V(t.X+6,0,-t.Y);zoom=14;yaw=0;}
             if(Button(new Rect(x+98,y+56,115,32),"Вести загін"))s.March(t);
             if(s.Won||t.Status==Treaty.Owned)continue;
             if(t.Status==Treaty.Peace){
-                if(Button(new Rect(x+217,y+56,127,32),"Оголосити війну"))s.Negotiate(t,Treaty.War);
-                if(Button(new Rect(x,y+93,344,31),"Союз    /    25 деревини    •    +3 їжі й +2 дерева за 10 с"))s.Negotiate(t,Treaty.Ally);
+                if(Button(new Rect(x+217,y+56,127,32),"Почати війну"))s.Negotiate(t,Treaty.War);
+                if(Button(new Rect(x,y+93,344,31),"Союз за 25 дер.  •  +3 їжі, +2 дер. / 10 с"))s.Negotiate(t,Treaty.Ally);
             }else if(t.Status==Treaty.War){
                 if(Button(new Rect(x+217,y+56,127,32),"Перемир’я 45 с")){armed=null;s.Negotiate(t,Treaty.Truce);}
                 if(s.Known(11)&&!s.BombSpent){
@@ -69,7 +93,7 @@ namespace FoE {
                 }else GUI.Label(new Rect(x,y+97,345,25),"Здолайте варту й тримайте позицію біля фортеці 10 с");
             }else if(Button(new Rect(x+217,y+56,127,32),t.Status==Treaty.Ally?"Вийти із союзу":"Укласти мир"))s.Negotiate(t,Treaty.Peace);
         }
-        GUI.Label(new Rect(x,393,345,53),"Для перемоги захопіть обидві фортеці або одну, якщо друга належить вашому союзнику.");
+        GUI.Label(new Rect(x,393,345,53),market?"Обмін раз на 20 с за 10 запасів міста. Загін прибуде до фортеці союзника.":"Для перемоги захопіть обидві фортеці або одну, якщо друга належить вашому союзнику.");
     }
  }
 }

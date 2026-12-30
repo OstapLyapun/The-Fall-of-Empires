@@ -5,6 +5,8 @@ namespace FoE {
  public enum Treaty {Peace,War,Truce,Ally,Owned}
  public class Town {
     public string Name;
+    public int TradeAfter;
+    public bool SentAid;
     public int DisabledUntil; public int X,Y,Stock=10,Level=1,Reserve=2,Until,Next,Siege;
     public Treaty Status;
     public int Dist(int x,int y){return Math.Max(Math.Abs(x-X),Math.Abs(y-Y));}
@@ -54,6 +56,50 @@ namespace FoE {
             Withdraw(t);t.Siege=0;
         }
         t.Status=status;Note(t.Name+" — "+t.State);CheckWin();
+    }
+    public const int MarketDelay=200, MarketStock=10;
+    public bool MarketOpen(Town t){
+        return t!=null&&Towns.Contains(t)&&!Won&&Tick>=t.DisabledUntil&&
+            (t.Status==Treaty.Peace||t.Status==Treaty.Ally);
+    }
+    public bool Exchange(Town t,int offer){
+        if(!MarketOpen(t)||offer<0||offer>2){Notice="Торгівля можлива в мирі або союзі";return false;}
+        if(Tick<t.TradeAfter){Notice="Дочекайтеся наступного обміну";return false;}
+        if(t.Stock<MarketStock){Notice="Місту бракує запасів для обміну";return false;}
+        int cost=t.Status==Treaty.Ally?12:15;
+        if((offer==0?Wood:Food)<cost){Notice=offer==0?"Бракує деревини":"Бракує їжі";return false;}
+        if(offer==0){Wood-=cost;Food+=12;}
+        else if(offer==1){Food-=cost;Wood+=12;}
+        else {Food-=cost;Stone+=6;}
+        t.Stock-=MarketStock;t.TradeAfter=Tick+MarketDelay;
+        Note(t.Name+" • Обмін завершено. Отримано "+(offer==0?"12 їжі":offer==1?"12 деревини":"6 каменю"));
+        return true;
+    }
+    public string AidBlock(Town t){
+        if(t==null||!Towns.Contains(t)||Won||t.Status!=Treaty.Ally)return "Потрібен союз із містом";
+        if(t.SentAid)return "Це місто вже передало загін";
+        if(!Towns.Any(a=>a.Status==Treaty.War))return "Підкріплення доступне під час війни";
+        if(Tick<t.DisabledUntil||t.Reserve<2)return "Потрібно 2 воїни в резерві союзника";
+        if(People.Count+QueueSize+2>Capacity)return "Потрібні 2 вільні місця в житлі";
+        return null;
+    }
+    public bool CallAid(Town t){
+        string reason=AidBlock(t);
+        if(reason!=null){Notice=reason;return false;}
+        var grid=Grid();
+        foreach(var u in People.Concat(Raiders))grid[Cell(u)]=true;
+        var cells=new List<int>();
+        for(int r=4;r<=7&&cells.Count<2;r++)
+            for(int y=t.Y-r;y<=t.Y+r&&cells.Count<2;y++){
+                int x=t.X-r;
+                if(x>=0&&x<W&&y>=0&&y<H&&!grid[x+y*W])cells.Add(x+y*W);
+            }
+        if(cells.Count<2){Notice="Звільніть західний підхід до фортеці";return false;}
+        t.Reserve-=2;t.SentAid=true;
+        foreach(var u in People)u.Selected=false;
+        foreach(int cell in cells)People.Add(new Villager{X=cell%W,Y=cell/W,Selected=true,Soldier=true,Angle=-90});
+        Note(t.Name+" • Два списники під вашим командуванням. Виберіть «Вести загін»");
+        return true;
     }
     void Withdraw(Town t){
         int origin=Towns.IndexOf(t)+1;

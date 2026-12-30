@@ -48,6 +48,29 @@ class RealmTests {
     Run(s,260);Check(t.Status==Treaty.Owned,"capture "+t.Name);
  }
  Check(s.Won,"solo victory");
+ s=Settlement.New();a=s.Towns[0];b=s.Towns[1];
+ Check(!s.Exchange(a,3)&&a.Stock==10,"invalid offer");
+ s.Wood=14;Check(!s.Exchange(a,0)&&s.Wood==14&&a.Stock==10,"unaffordable");
+ s.Wood=120;Check(s.Exchange(a,0)&&s.Food==112&&s.Wood==105&&a.Stock==0,"food exchange");
+ a.Stock=20;Check(!s.Exchange(a,1)&&s.Exchange(b,2)&&s.Stone==46,"independent markets");
+ s.Paused=true;Run(s,220);s.Paused=false;Check(!s.Exchange(a,1),"paused cooldown");
+ s.Save(path);s=Settlement.Load(path);File.Delete(path);a=s.Towns[0];b=s.Towns[1];
+ Run(s,199);Check(!s.Exchange(a,1),"cooldown saved");Run(s,1);
+ Check(s.Exchange(a,1)&&s.Wood==117,"timber exchange");
+ s.Negotiate(b,Treaty.Ally);int food=s.Food;
+ Check(s.Exchange(b,2)&&s.Food==food-12,"alliance discount");
+ Check(!s.CallAid(b),"no aid in peacetime");
+ s.Negotiate(a,Treaty.War);Check(!s.MarketOpen(a),"wartime embargo");
+ s.QueueSize=s.Capacity-s.People.Count-1;
+ Check(!s.CallAid(b)&&b.Reserve==2&&!b.SentAid,"queued housing reserved");
+ s.QueueSize=0;
+ Check(s.CallAid(b)&&b.Reserve==0&&s.Troops==2&&s.Selected==2,"allied detachment");
+ Check(s.People.Where(u=>u.Selected).All(u=>u.Soldier&&b.Dist(u)==4),"spawn at ally");
+ s.Save(path);s=Settlement.Load(path);File.Delete(path);a=s.Towns[0];b=s.Towns[1];
+ s.Negotiate(b,Treaty.Peace);s.Negotiate(b,Treaty.Ally);b.Reserve=3;
+ Check(!s.CallAid(b)&&b.SentAid&&s.Troops==2,"aid persists through save and renewed alliance");
+ s.March(a);Check(s.People.Any(u=>u.Soldier&&u.Path.Count>0),"allied troops can march");
+ s.Negotiate(a,Treaty.Truce);Check(!s.MarketOpen(a),"truce not peace");
  return 0;
  }catch(Exception ex){Console.WriteLine(ex);return 1;}
  }
