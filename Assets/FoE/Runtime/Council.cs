@@ -48,7 +48,7 @@ namespace FoE {
         }else{
             string cost=t.Status==Treaty.Ally?"12":"15";
             if(Button(new Rect(x,y+49,110,43),cost+" деревини\n→ 12 їжі"))s.Exchange(t,0);
-            if(Button(new Rect(x+115,y+49,113,43),cost+" їжі\n→ 12 деревини"))s.Exchange(t,1);
+            if(Button(new Rect(x+115,y+49,113,43),cost+" їжі\n→ 12 дер."))s.Exchange(t,1);
             if(Button(new Rect(x+233,y+49,111,43),cost+" їжі\n→ 6 каменю"))s.Exchange(t,2);
         }
         if(t.Status==Treaty.Ally){
