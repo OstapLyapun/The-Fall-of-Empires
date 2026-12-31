@@ -88,6 +88,77 @@ class DefenseTests {
   gate.X=34;s.Step();
   Check(s.QueueSize==0&&s.Troops==1&&s.People.Last().Y<33,"rear gate reopens");
  }
+ static int Near(Villager u,int x,int y){return (int)Math.Max(Math.Abs(u.X-x),Math.Abs(u.Y-y));}
+ static void RallyAndHistory(){
+  var s=Barracks();int a=s.Sites.Count-1;
+  s.Sites.Add(new Place{K=9,X=10,Y=36});int b=a+1;
+  Check(s.AssignRally(a,40,45)&&s.AssignRally(b,8,25)&&!s.AssignRally(a,-1,0)&&s.PreferredBarracks==b,"last valid flag sets priority");
+  var town=s.Towns[0];town.Stock=50;
+  Check(s.Exchange(town,0),"trade before saving flags");
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  try{s.Save(path);s=Settlement.Load(path);}finally{File.Delete(path);}
+  Check(s.PreferredBarracks==b&&s.Towns[0].Trades.Count==1&&s.Towns[0].Trades[0].Received==12,"trade and preferred barracks restored together");
+  s.Hire();Run(s,s.TrainTime+200);
+  Check(s.Troops==1&&Near(s.People.Last(u=>u.Soldier),8,25)==0,"preferred barracks trains first");
+  s.People.Add(new Villager{X=10,Y=33});s.People.Add(new Villager{X=10,Y=39});
+  s.Hire();Run(s,s.TrainTime+200);
+  Check(s.Troops==2&&Near(s.People.Last(u=>u.Soldier),40,45)==0,"blocked barracks uses other flag");
+  Check(s.ClearRally(b)&&s.PreferredBarracks==-1&&s.Sites[a].Rally>=0,"clear only preferred flag");
+ }
+ static void RallyPoints(){
+  var s=Barracks();s.Science[2]=Settlement.Duration[2];s.Sites.Add(new Place{K=9,X=10,Y=36});
+  int a=s.Sites.Count-2,b=s.Sites.Count-1;
+  Check(!s.SetRally(0,40,45)&&!s.SetRally(a,-1,5)&&!s.ClearRally(a),"rally needs barracks and map");
+  s.Sites.Add(new Place{K=9,X=70,Y=10,Work=50});Check(!s.SetRally(s.Sites.Count-1,60,10),"unfinished barracks refused");s.Sites.RemoveAt(s.Sites.Count-1);
+  Check(s.SetRally(a,40,45)&&s.SetRally(b,8,25)&&s.Sites[a].Rally==40+45*96&&s.Sites[b].Rally==8+25*96,"two flags");
+  s.Recruit();Run(s,s.TrainTime);var spear=s.People.Last();
+  Check(spear.Soldier&&!spear.Musket&&spear.Destination!=-1,"spear heads to flag");
+  Run(s,200);Check(spear.Path.Count==0&&Near(spear,40,45)==0,"spear reaches flag A");
+  s.People.Add(new Villager{X=38,Y=31});s.People.Add(new Villager{X=38,Y=37});
+  s.Hire();Run(s,s.TrainTime+250);var gun=s.People.Last(u=>u.Soldier);
+  Check(gun.Musket&&gun.Path.Count==0&&Near(gun,8,25)==0,"musket from barracks B reaches flag B");
+  s.People.RemoveAll(u=>!u.Soldier&&(u.X==38&&(u.Y==31||u.Y==37)));
+  for(int i=0;i<3;i++)s.Hire();Run(s,3*s.TrainTime+300);
+  var crowd=s.People.Where(u=>u.Soldier).ToList();
+  Check(s.QueueSize==0&&crowd.Count==5&&crowd.All(u=>u.Path.Count==0)&&crowd.Select(u=>u.X+96*u.Y).Distinct().Count()==5,"occupied flag uses free neighbours");
+  Check(crowd.Skip(2).All(u=>Near(u,40,45)<=2),"recruits gather near flag");
+
+  s=Barracks();int stone=Enumerable.Range(0,s.Sites.Count).First(i=>s.Sites[i].K==6);var rock=s.Sites[stone];
+  s.SetRally(s.Sites.Count-1,rock.X,rock.Y);s.Hire();Run(s,s.TrainTime+250);var r1=s.People.Last(u=>u.Soldier);
+  Check(s.QueueSize==0&&r1.Soldier&&r1.Path.Count==0&&Near(r1,rock.X,rock.Y)==1,"flag on stone picks adjacent cell");
+  s=Barracks();s.SetRally(s.Sites.Count-1,10,24);
+  for(int dx=-2;dx<=2;dx++)for(int dy=-2;dy<=2;dy++)if(Math.Max(Math.Abs(dx),Math.Abs(dy))==2)s.Sites.Add(new Place{K=6,X=10+dx,Y=24+dy,Left=50});s.Hire();s.Hire();Run(s,2*s.TrainTime+400);
+  var cut=s.People.Where(u=>u.Soldier).ToList();
+  Check(s.QueueSize==0&&cut.Count==2&&cut.All(u=>u.Path.Count==0&&Near(u,10,24)>2&&Near(u,10,24)<=Settlement.RallyReach),"cut-off flag does not stop training");
+  s=Barracks();s.SetRally(s.Sites.Count-1,12,12);int fence=Settlement.RallyReach+1;
+  for(int dx=-fence;dx<=fence;dx++)for(int dy=-fence;dy<=fence;dy++)if(Math.Max(Math.Abs(dx),Math.Abs(dy))==fence)s.Sites.Add(new Place{K=6,X=12+dx,Y=12+dy,Left=50});
+  s.Hire();Run(s,s.TrainTime+5);var far=s.People.Last(u=>u.Soldier);
+  Check(s.QueueSize==0&&far.Soldier&&s.Log.Any(l=>l.Contains("Прапор недосяжний")),"unreachable flag keeps 0.15 exit");
+  Run(s,50);Check(far.Path.Count==0&&Near(far,38,37)<=4,"waits by gate");
+
+  s=Barracks();s.SetRally(s.Sites.Count-1,40,45);Check(s.ClearRally(s.Sites.Count-1)&&s.Sites[s.Sites.Count-1].Rally==-1&&!s.ClearRally(s.Sites.Count-1),"clear flag");
+  var plain=Barracks();s.Hire();plain.Hire();Run(s,s.TrainTime+40);Run(plain,plain.TrainTime+40);
+  Check(Spots(s)==Spots(plain),"cleared flag behaves like 0.15");
+
+  s=Barracks();s.SetRally(s.Sites.Count-1,40,45);s.Hire();Run(s,s.TrainTime+5);var m=s.People.Last(u=>u.Soldier);
+  foreach(var u in s.People)u.Selected=u==m;s.Command(30,45,-1);Run(s,250);
+  Check(m.Path.Count==0&&Near(m,30,45)<=1,"manual order overrides flag");
+
+  s=Barracks();s.SetRally(s.Sites.Count-1,40,45);s.Hire();s.Hire();Run(s,20);
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  s.Save(path);
+  string xml=File.ReadAllText(path);Check(xml.Split(new[]{"<Rally>"},StringSplitOptions.None).Length==2,"only flagged barracks stores rally");
+  var c=Settlement.Load(path);
+  Check(c.Sites[c.Sites.Count-1].Rally==40+45*96,"flag saved");
+  Run(s,2*s.TrainTime+300);Run(c,2*c.TrainTime+300);
+  Check(Spots(s)==Spots(c)&&s.People.Where(u=>u.Soldier).All(u=>Near(u,40,45)<=1),"flag restored after load");
+  File.WriteAllText(path,System.Text.RegularExpressions.Regex.Replace(xml,@"\s*<Rally>[^<]*</Rally>",""));
+  var old=Settlement.Load(path);File.Delete(path);if(File.Exists(path+".bak"))File.Delete(path+".bak");
+  Check(old.Sites.All(x=>x.Rally==-1),"old save without flags");
+  plain=Barracks();plain.Hire();plain.Hire();Run(plain,20);
+  Run(old,2*old.TrainTime+40);Run(plain,2*plain.TrainTime+40);
+  Check(Spots(old)==Spots(plain),"old save trains like 0.15");
+ }
  static void CancelHire(){
   var s=Barracks();int food=s.Food,wood=s.Wood;
   Check(!s.CancelHire()&&s.Food==food&&s.Wood==wood&&s.QueueSize==0&&s.Notice=="Черга найму порожня","cancel empty queue");
@@ -132,6 +203,8 @@ class DefenseTests {
  s.Dismiss();Check(s.People.Count==all-1&&s.Troops==army-1&&s.Selected==folk,"mixed selection keeps workers");
  s.Muster();s.Dismiss();Check(s.Troops==0&&s.People.Count==folk,"dismissed");
  GateExit();
+ RallyAndHistory();
+ RallyPoints();
  Formations();
  CancelHire();
  return 0;

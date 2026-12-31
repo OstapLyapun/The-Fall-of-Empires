@@ -83,6 +83,40 @@ namespace FoE {
         for(int i=0;i<3;i++){new Plane(Vector3.up,h*Vector3.up).Raycast(ray,out d);p=ray.GetPoint(d);h=Height(p.x,-p.z);}
         return new Vector2Int(Mathf.RoundToInt(p.x),Mathf.RoundToInt(-p.z));
     }
+    int rallySite=-1;
+    void NextBarracks(){
+        for(int n=1;n<=s.Sites.Count;n++){
+            int i=(rallySite+n)%s.Sites.Count;var a=s.Sites[i];
+            if(a.K!=9||!a.Ready)continue;
+            rallySite=i;formation=FormationMode.Off;build=-1;drag=council=journal=false;armed=null;
+            center=new Vector3(a.X,0,-a.Y);
+            return;
+        }
+        s.Notice="Спочатку збудуйте казарму (6)";
+    }
+    Vector2 RallyScreen(int x,int y){
+        var v=eye.WorldToScreenPoint(new Vector3(x,Height(x,y)+.15f,-y));
+        return new Vector2(v.x,Screen.height-v.y);
+    }
+    void DrawRallies(Vector2 mouse,bool field){
+        if(Event.current.type!=EventType.Repaint)return;
+        for(int i=0;i<s.Sites.Count;i++){
+            var a=s.Sites[i];if(a.K!=9||!a.Ready)continue;
+            bool editing=i==rallySite;
+            if(editing){
+                var start=RallyScreen(a.X,a.Y);
+                var tip=new Rect(start.x-122,start.y-69,244,27);
+                Fill(tip,iron);Label(tip,"ЛКМ — прапор, ПКМ — скасувати",13,ivory,true,true);
+                if(field)Line(start,mouse,2,brass);
+            }
+            if(a.Rally<0)continue;
+            var p=RallyScreen(a.Rally%Settlement.W,a.Rally/Settlement.W);
+            Color c=i==s.PreferredBarracks?mint:brass;
+            if(editing)Line(RallyScreen(a.X,a.Y),p,2,c);
+            Fill(new Rect(p.x-2,p.y-31,4,32),iron);Fill(new Rect(p.x-1,p.y-30,2,30),ivory);
+            for(int j=0;j<6;j++)Fill(new Rect(p.x+1,p.y-30+j*2,18-2*j,2),c);
+        }
+    }
     enum FormationMode { Off, Line, Column }
     FormationMode formation;
     readonly List<int> previewCells=new List<int>();
@@ -90,7 +124,7 @@ namespace FoE {
     float refreshPreview;
     void ChooseFormation(FormationMode mode){
         if(!s.People.Any(u=>u.Soldier&&u.Selected)){s.Notice="G — вибрати військо";return;}
-        build=-1;drag=false;council=false;armed=null;
+        rallySite=-1;build=-1;drag=false;council=false;armed=null;
         formation=formation==mode?FormationMode.Off:mode;
         refreshPreview=-1;
     }
@@ -111,6 +145,7 @@ namespace FoE {
         }
     }
     void Act(int n){
+        rallySite=-1;
         formation=FormationMode.Off;
         council=false;
         build=-1;
@@ -134,7 +169,7 @@ namespace FoE {
             s.Notice=economy?"Економний режим • тіні вимкнено":"Повна деталізація • тіні ввімкнено";
             return;
         }
-        if(k==KeyCode.F8){formation=FormationMode.Off;FightToggle();return;}
+        if(k==KeyCode.F8){rallySite=-1;formation=FormationMode.Off;FightToggle();return;}
         if(combat){
             if(k==KeyCode.Space)Ready();
             if(k==KeyCode.R)NewFight();
@@ -144,6 +179,9 @@ namespace FoE {
             }
             return;
         }
+        if(!science&&k==KeyCode.R){NextBarracks();return;}
+        if(rallySite>=0&&k==KeyCode.Backspace){s.ClearRally(rallySite);rallySite=-1;return;}
+        if(k==KeyCode.Escape||k==KeyCode.F||k==KeyCode.G||k==KeyCode.I||k==KeyCode.X||k==KeyCode.F9||k==KeyCode.F10)rallySite=-1;
         if(k==KeyCode.Escape||k==KeyCode.F||k==KeyCode.G||k==KeyCode.X||k==KeyCode.Delete||k==KeyCode.F9||k==KeyCode.P||k==KeyCode.F10)formation=FormationMode.Off;
         if(!science&&(k==KeyCode.L||k==KeyCode.C))ChooseFormation(k==KeyCode.L?FormationMode.Line:FormationMode.Column);
         if(k==KeyCode.F10){gameObject.SetActive(false);new GameObject("Tin Ford").AddComponent<TinFord>();return;}
@@ -174,6 +212,13 @@ namespace FoE {
         if(combat){BattleGUI(e,m,w,h);return;}if(science){Tree(w,h);return;}if(e.type==EventType.ScrollWheel){zoom=Mathf.Clamp(zoom*Mathf.Exp(.05f*e.delta.y),6,34);e.Use();}
         bool field=!(s.QueueSize>0&&HireBar.Contains(m))&&!(council&&CouncilBox(w).Contains(m))&&m.y>48&&m.y<h-BarH-31;
         if(formation!=FormationMode.Off&&!s.People.Any(u=>u.Selected&&u.Soldier))formation=FormationMode.Off;
+        if(field&&e.type==EventType.MouseDown&&rallySite>=0){
+            if(e.button==0){
+                var tile=Cell(m);
+                if(s.AssignRally(rallySite,tile.x,tile.y))rallySite=-1;
+            }else if(e.button==1)rallySite=-1;
+            e.Use();
+        }
         if(field&&e.type==EventType.MouseDown&&formation!=FormationMode.Off){
             if(e.button==0){
                 var target=Cell(m);
@@ -206,7 +251,7 @@ namespace FoE {
             var b=a.box;
             if(a.place!=null&&!a.place.Ready)Fill(new Rect(b.x,b.yMax-5,b.width*(1-a.place.Work/(a.kind==9?400f:a.kind==2?300f:200f)),5),Color.yellow);
         }
-        Borders();GuardBars();
+        Borders();GuardBars();DrawRallies(m,field);
         if(field&&formation!=FormationMode.Off)DrawFormation(m);
         if(drag)Fill(box,new Color(.86f,.79f,.42f,.3f));
         if(build>=0&&field){var p=Cell(m);float sz=Screen.height*2.5f/zoom;Fill(new Rect(m.x-sz/2,m.y-sz*.32f,sz,sz*.64f),s.Fit(p.x,p.y)?new Color(0,1,0,.26f):new Color(1,0,0,.3f));}

@@ -3,8 +3,14 @@ using System.Linq;
 using System.Collections.Generic;
 namespace FoE {
  public enum Treaty {Peace,War,Truce,Ally,Owned}
+ public class Trade {
+    public int Tick,Offer,Paid,Received;
+    public string Gave,Got;
+ }
  public class Town {
     public string Name;
+    // Last successful exchanges, oldest first. Saves before 0.16 have none.
+    public List<Trade> Trades=new List<Trade>();
     public int TradeAfter;
     public bool SentAid;
     public int DisabledUntil; public int X,Y,Stock=10,Level=1,Reserve=2,Until,Next,Siege;
@@ -138,6 +144,7 @@ namespace FoE {
         else if((offer==0?Wood:Food)<q.Cost)q.Reason=offer==0?"Бракує деревини":"Бракує їжі";
         return q;
     }
+    public const int TradeHistory=10;
     public bool Exchange(Town t,int offer){
         var q=QuoteExchange(t,offer);
         if(!q.Ready){Notice=q.Reason;return false;}
@@ -145,6 +152,8 @@ namespace FoE {
         else if(offer==1){Food-=q.Cost;Wood+=q.Gain;}
         else {Food-=q.Cost;Stone+=q.Gain;}
         t.Stock-=MarketStock;t.TradeAfter=Tick+MarketDelay;
+        t.Trades.Add(new Trade{Tick=Tick,Offer=offer,Gave=offer==0?"Деревина":"Їжа",Paid=q.Cost,Got=offer==0?"Їжа":offer==1?"Деревина":"Камінь",Received=q.Gain});
+        if(t.Trades.Count>TradeHistory)t.Trades.RemoveRange(0,t.Trades.Count-TradeHistory);
         Note(t.Name+" • Обмін завершено. Отримано "+q.Gain+" "+q.Get);
         return true;
     }

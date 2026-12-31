@@ -20,7 +20,21 @@ namespace FoE {
         foreach(var town in s.Towns)if(s.Proposal(town).HasValue)count++;
         return count;
     }
+    int ledger=-1;
+    void TradeLedger(Town town,float x){
+        Label(new Rect(x,98,344,26),town.Name+"   •   Останні обміни",16,ivory,true,true);
+        if(town.Trades.Count==0)Label(new Rect(x,190,344,36),"З цим містом ще не торгували",14,muted,true);
+        for(int i=0;i<town.Trades.Count;i++){
+            var t=town.Trades[town.Trades.Count-i-1];float y=128+26*i;
+            if(i%2==0)Fill(new Rect(x,y,344,25),Hex(0x38271c));
+            Label(new Rect(x+6,y,65,25),string.Format("{0:00}:{1:00}",t.Tick/600,t.Tick/10%60),13,muted);
+            Label(new Rect(x+73,y,135,25),"−"+t.Paid+"  "+t.Gave,14,ivory);
+            Label(new Rect(x+209,y,132,25),"+"+t.Received+"  "+t.Got,14,mint);
+        }
+        if(Button(new Rect(x,399,344,34),"До торгівлі"))ledger=-1;
+    }
     void CouncilToggle(){
+        ledger=rallySite=-1;
         if(council&&!inbox&&OfferCount()>0){inbox=true;market=false;armed=null;return;}
         armed=null;market=false;council=!council;inbox=council&&OfferCount()>0;
         build=-1;science=drag=journal=false;
@@ -110,9 +124,10 @@ namespace FoE {
         Frame(panel,iron,true);
         int offers=OfferCount();
         if(Button(new Rect(x,62,86,29),"Договори",!market&&!inbox)){market=inbox=false;armed=null;}
-        if(Button(new Rect(x+89,62,85,29),"Торгівля",market)){market=true;inbox=false;armed=null;}
+        if(Button(new Rect(x+89,62,85,29),"Торгівля",market)){market=true;inbox=false;armed=null;ledger=-1;}
         if(Button(new Rect(x+177,62,94,29),"Посли  "+offers,inbox||offers>0)){inbox=true;market=false;armed=null;}
         if(Button(new Rect(x+274,62,71,29),"Додому")){center=new V(30,0,-34);zoom=12;council=false;}
+        if(market&&ledger>=0&&ledger<s.Towns.Count){TradeLedger(s.Towns[ledger],x);return;}
         if(inbox){
             for(int i=0;i<s.Towns.Count&&inbox;i++)Letter(s.Towns[i],x,96+i*145);
             Label(new Rect(x,390,344,51),"Пробіл — пауза для переговорів. Без відповіді пропозиція втратить чинність.",14,ivory,true);
@@ -140,7 +155,11 @@ namespace FoE {
                 }else GUI.Label(new Rect(x,y+97,345,25),"Здолайте варту й тримайте позицію біля фортеці 10 с");
             }else if(Button(new Rect(x+217,y+56,127,32),t.Status==Treaty.Ally?"Вийти із союзу":"Укласти мир"))s.Negotiate(t,Treaty.Peace);
         }
-        GUI.Label(new Rect(x,393,345,53),market?"Обмін раз на 20 с за 10 запасів міста. Загін прибуде до фортеці союзника.":"Для перемоги захопіть обидві фортеці або одну, якщо друга належить вашому союзнику.");
+        if(market){
+            for(int i=0;i<s.Towns.Count;i++)if(Button(new Rect(x+i*173,399,171,34),"Історія • "+s.Towns[i].Name))ledger=i;
+            return;
+        }
+        GUI.Label(new Rect(x,393,345,53),"Для перемоги захопіть обидві фортеці або одну, якщо друга належить вашому союзнику.");
     }
  }
 }

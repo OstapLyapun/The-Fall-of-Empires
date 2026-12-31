@@ -7,6 +7,8 @@ using System.Xml.Serialization;
 namespace FoE {
  public class Place {
     public int K,X,Y,Left,Work;
+    // Barracks flag as a cell index; -1 keeps recruits at the gate. Older saves omit it.
+    [System.ComponentModel.DefaultValue(-1)] public int Rally=-1;
     public bool Ready {get{return Work==0;}}
     public int Radius {get{return K==0||K==10?3:K>=11||K==1||K==2||K==9||K==8?2:0;}}
     public bool Source {get{return K>=3&&K<=8&&Ready&&Left>0;}}
@@ -271,11 +273,55 @@ namespace FoE {
         Food+=food;Wood+=wood;if(QueueSize==0)Training=0;
         Note("Найм скасовано. Повернуто "+food+" їжі та "+wood+" деревини");return true;
     }
+    public const int RallyReach=8;
+    public int PreferredBarracks=-1;
+    public bool AssignRally(int site,int x,int y){
+        if(!SetRally(site,x,y))return false;
+        PreferredBarracks=site;
+        return true;
+    }
+    public bool SetRally(int site,int x,int y){
+        if(site<0||site>=Sites.Count||Sites[site].K!=9||!Sites[site].Ready){Notice="Прапор можна поставити лише для готової казарми";return false;}
+        if(x<0||x>=W||y<0||y>=H){Notice="Прапор за межами карти";return false;}
+        Sites[site].Rally=x+y*W;Note("Точку збору казарми встановлено");return true;
+    }
+    public bool ClearRally(int site){
+        if(site<0||site>=Sites.Count||Sites[site].K!=9||Sites[site].Rally<0){Notice="У казарми немає точки збору";return false;}
+        if(PreferredBarracks==site)PreferredBarracks=-1;
+        Sites[site].Rally=-1;Note("Точку збору казарми прибрано");return true;
+    }
+    // Path from the gate to the closest free cell near the flag, or null to use the 0.15 exit.
+    List<int> RallyPath(Place hall,int from,bool[] taken){
+        if(hall.Rally<0)return null;
+        var grid=Grid();int fx=hall.Rally%W,fy=hall.Rally/W,best=-1,score=int.MaxValue;
+        var prev=new Dictionary<int,int>();prev[from]=from;
+        var queue=new Queue<int>();queue.Enqueue(from);
+        var directions=new[]{1,-1,W,-W};
+        while(queue.Count>0){
+            int p=queue.Dequeue(),d=Math.Max(Math.Abs(p%W-fx),Math.Abs(p/W-fy));
+            if(p!=from&&d<=RallyReach&&d<score&&!taken[p]){best=p;score=d;if(d==0)break;}
+            foreach(int s in directions){
+                int b=p+s;
+                if(b<0||b>=W*H||Math.Abs(b%W-p%W)>1||grid[b]||prev.ContainsKey(b))continue;
+                prev[b]=p;queue.Enqueue(b);
+            }
+        }
+        if(best<0){Note("Прапор недосяжний — новобранець чекає біля воріт");return null;}
+        taken[best]=true;
+        var path=new List<int>();
+        for(int c=best;c!=from;c=prev[c])path.Add(c);
+        path.Reverse();return path;
+    }
     bool MarchOut(Place hall,int side,bool[] blocked){
         int y=hall.Y+side*3,x=hall.X;
         if(y<0||y>=H||blocked[x+y*W])return false;
         // Search outward from the gate. Keep the threshold clear for the next recruit.
         int gate=x+y*W;
+        var rally=RallyPath(hall,gate,blocked);
+        if(rally!=null){
+            var r=new Villager{Soldier=true,Musket=!SpearFirst,X=x,Y=hall.Y+side*1.65,Angle=side>0?180:0,Destination=-rally[rally.Count-1]-2};
+            r.Path.Enqueue(gate);foreach(int c in rally)r.Path.Enqueue(c);People.Add(r);return true;
+        }
         var queue=new Queue<int>();var prev=new Dictionary<int,int>();
         prev[gate]=gate;queue.Enqueue(gate);int fallback=-1;
         int[] directions={side*W,1,-1,-side*W};
@@ -304,7 +350,7 @@ namespace FoE {
             blocked[Cell(u)]=true;
             if(u.Path.Count>0)blocked[u.Path.Last()]=true;
         }
-        foreach(var a in Sites.Where(t=>t.K==9&&t.Ready)){
+        foreach(var a in Sites.Where(t=>t.K==9&&t.Ready).OrderByDescending(t=>PreferredBarracks>=0&&PreferredBarracks<Sites.Count&&t==Sites[PreferredBarracks])){
             if(!MarchOut(a,1,blocked)&&!MarchOut(a,-1,blocked))continue;
             Note((SpearFirst?"Списник":"Мушкетер")+" вийшов із казарми. G — вибрати військо");
             TrainingOrder=TrainingOrder.Substring(1);Training=0;QueueSize--;return;
@@ -425,6 +471,13 @@ namespace FoE {
             if(s.QueueSize<0||s.QueueSize>W*H)throw new InvalidDataException();
             if(string.IsNullOrEmpty(s.TrainingOrder))s.TrainingOrder=new string('M',s.QueueSize);
             if(s.TrainingOrder.Length!=s.QueueSize||s.TrainingOrder.Any(c=>c!='M'&&c!='S'))throw new InvalidDataException();
+            foreach(var a in s.Sites)if(a.K!=9||a.Rally<-1||a.Rally>=W*H)a.Rally=-1;
+            if(s.PreferredBarracks<0||s.PreferredBarracks>=s.Sites.Count||s.Sites[s.PreferredBarracks].Rally<0)s.PreferredBarracks=-1;
+            foreach(var town in s.Towns){
+                if(town.Trades==null)town.Trades=new List<Trade>();
+                town.Trades.RemoveAll(x=>x==null||x.Offer<0||x.Offer>2);
+                if(town.Trades.Count>TradeHistory)town.Trades.RemoveRange(0,town.Trades.Count-TradeHistory);
+            }
             s.RestoreTech();s.FoundTowns();
             foreach(var u in s.People.Concat(s.Raiders))if(u.Destination!=-1)s.Route(u,u.Destination);
             return s;
