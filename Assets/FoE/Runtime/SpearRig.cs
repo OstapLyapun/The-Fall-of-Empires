@@ -8,6 +8,8 @@ namespace FoE {
  // bone instead: it stays straight, follows the right hand and is held upright or forward.
  sealed class SpearRig {
     public const int Idle=0,Walk=1,Thrust=2;
+    // Thighs, shins, spine and upper arms, for the fall.
+    public static readonly int[] Limbs={1,6,2,7,16,21,34};
     const int Hand=36;
     struct Pose {public V pos,scale;public Quaternion rot;}
     readonly Pose[][,] clips;
@@ -87,6 +89,10 @@ namespace FoE {
     }
     // Point on the shaft at the given height of the bind pose.
     V Along(float y){return low+axis*((y-low.y)/axis.y);}
+    // A slain spearman keeps the spear in his hand as he falls.
+    public void Release(Transform[] bones){
+        if(spear)bones[parent.Length].SetParent(bones[Hand],true);
+    }
     public Transform[] Spawn(Transform body){
         int n=parent.Length;
         var bones=new Transform[spear?n+1:n];

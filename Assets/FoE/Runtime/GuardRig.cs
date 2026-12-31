@@ -6,6 +6,8 @@ namespace FoE {
  // Shared geometry and local-space samples from the supplied glTF skeleton.
  sealed class GuardRig {
     struct Pose {public V pos,scale;public Quaternion rot;}
+    // Thighs, shins, spine and upper arms, for the fall.
+    public static readonly int[] Limbs={17,20,18,21,2,9,13};
     Pose[][,] clips=new Pose[2][,];
     readonly Mesh mesh=new Mesh();
     readonly Material[] mats=new Material[2];

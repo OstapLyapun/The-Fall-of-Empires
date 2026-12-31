@@ -100,7 +100,7 @@ namespace FoE {
         }
         foreach(var f in line)if(f.damage>0){
             f.hp-=f.damage;f.damage=0;
-            if(f.hp<=0){f.chosen=false;f.fall=Slain(f.body);}
+            if(f.hp<=0){f.chosen=false;f.fall=Slain(f.body,f.bones,GuardRig.Limbs);}
         }
         bool red=line.Any(f=>f.team==1&&f.hp>0),blue=line.Any(f=>f.team==0&&f.hp>0);
         if(!red||!blue){over=true;outcome=blue?"ПЕРЕМОГА":red?"ПОРАЗКА":"НІЧИЯ";}
