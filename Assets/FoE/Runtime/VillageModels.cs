@@ -7,7 +7,7 @@ namespace FoE {
     readonly Dictionary<int,Mesh> library=new Dictionary<int,Mesh>();
     readonly Dictionary<Villager,Pose> poses=new Dictionary<Villager,Pose>();
     class Pose {public V pos;public float angle=165,cycle;}
-    Material craft,leaves; Mesh actors,grove;
+    Material craft,leaves,fort; Mesh actors,grove;
     Craft builder=new Craft();
     Texture2D shade;
     Settlement lastWorld;
@@ -33,6 +33,9 @@ namespace FoE {
         sun.shadowBias=.14f;sun.shadowNormalBias=.32f;sun.shadowStrength=.83f;
         sun.shadowResolution=UnityEngine.Rendering.LightShadowResolution.High;RenderSettings.sun=sun;
         craft=new Material(Resources.Load<Shader>("Craft"));craft.mainTexture=ground.mainTexture;
+        // The barracks keeps its full texture: stonework, gate and banners are too fine for vertex colours.
+        var skin=Resources.Load<Texture2D>("BarracksSkin");skin.filterMode=FilterMode.Trilinear;skin.anisoLevel=4;
+        fort=new Material(Resources.Load<Shader>("Uniform"));fort.mainTexture=skin;fort.SetColor("_Faction",Color.white);
         leaves=new Material(Resources.Load<Shader>("Grove"));leaves.mainTexture=village;
         actors=new Mesh();actors.MarkDynamic();Attach(transform,"Residents",actors,craft);
         grove=new Mesh();Attach(transform,"Woodland",grove,leaves).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -41,7 +44,7 @@ namespace FoE {
         GraphicsMode(PlayerPrefs.GetInt("FoE.LowDetail",0)==1);
     }
     void ReleaseModels(){
-        Destroy(craft);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);
+        Destroy(craft);Destroy(fort);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);
         foreach(var m in library.Values)Destroy(m);
     }
     void Scenery(){
@@ -71,7 +74,7 @@ namespace FoE {
                     if(k==0&&a.Ready)LoadBuilding(mesh,"Hall"+s.Era);
                     else if(a.Ready&&(k==1||k==11))LoadBuilding(mesh,"Cottage");
                     else if(a.Ready&&(k==2||k==12))LoadBuilding(mesh,"Storehouse");
-                    else if((k==9||k==13)&&a.Ready)LoadBuilding(mesh,"Barracks");
+                    else if((k==9||k==13)&&a.Ready)LoadTextured(mesh,"Barracks");
                     else{
                         if(k==Settlement.Mine)builder.Mine(a.Ready);
                         else if(k==Settlement.Foundry)builder.Foundry(a.Ready);
@@ -81,7 +84,7 @@ namespace FoE {
                     }
                     library.Add(key,mesh);
                 }
-                var obj=Attach(transform,Settlement.Names[k],library[key],craft).gameObject;
+                var obj=Attach(transform,Settlement.Names[k],library[key],(k==9||k==13)&&a.Ready&&town==null?fort:craft).gameObject;
                 obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,k==0?15:k==9?0:-23,0);houses.Add(a,obj);
             }else{
                 Rect uv=atlas[ore?6:k];float h=width*uv.height/uv.width;
