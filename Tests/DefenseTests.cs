@@ -5,6 +5,56 @@ using FoE;
 class DefenseTests {
  static void Check(bool result,string msg){if(!result)throw new Exception(msg);Console.WriteLine("OK "+msg);}
  static void Run(Settlement s,int ticks){while(ticks-->0)s.Step();}
+ static bool Open(Settlement s,int x,int y){return x>=0&&x<Settlement.W&&y>=0&&y<Settlement.H&&!Settlement.Water(x,y)&&s.Sites.All(a=>!s.Exists(a)||Settlement.Distance(x,y,a)>a.Radius);}
+ static Settlement Squad(int n,int x0,int y0,int cols){
+  var s=Settlement.New();foreach(var u in s.People)u.Selected=false;
+  for(int i=0;i<n;i++)s.People.Add(new Villager{X=x0+i%cols,Y=y0+i/cols,Soldier=true,Musket=i>=n/3,Selected=true});
+  return s;
+ }
+ static string Spots(Settlement s){return string.Join(";",s.People.Select(u=>u.X+","+u.Y));}
+ static void Shape(Settlement s,int fx,int fy,bool column,string name){
+  var army=s.People.Where(u=>u.Soldier).ToList();
+  var cells=army.Select(u=>(int)u.X+(int)u.Y*Settlement.W).ToList();
+  Check(army.All(u=>u.Path.Count==0&&u.X==Math.Round(u.X)&&u.Y==Math.Round(u.Y)),name+" arrived");
+  Check(cells.Distinct().Count()==army.Count&&army.All(u=>Open(s,(int)u.X,(int)u.Y)),name+" unique walkable cells");
+  var spear=army.Where(u=>!u.Musket).Select(u=>fx*u.X+fy*u.Y).ToList();var gun=army.Where(u=>u.Musket).Select(u=>fx*u.X+fy*u.Y).ToList();
+  if(spear.Count>0&&gun.Count>0)Check(spear.Min()>gun.Max(),name+" spears ahead");
+  var side=army.Select(u=>fy*u.X-fx*u.Y).ToList();
+  Check(side.Max()-side.Min()<(column?2:10),name+" width");
+ }
+ static void Formations(){
+  foreach(int n in new[]{1,8,36}){
+   var s=Squad(n,66,0,18);var w=s.People[0];w.Selected=true;s.Command(0,0,s.Sites.FindIndex(a=>a.K==6));int job=w.Job;w.Selected=false;
+   Check(s.Form(75,6,false)==n&&s.Notice.StartsWith("Лінія"),"line "+n);Run(s,400);Shape(s,0,1,false,"line "+n);
+   Check(w.Job==job&&s.People.Take(8).All(u=>!u.Soldier),"workers keep orders "+n);
+   s=Squad(n,56,0,9);Check(s.Form(93,4,true)==n,"column "+n);Run(s,500);Shape(s,1,0,true,"column "+n);
+  }
+  var b=Squad(36,26,0,18);Check(b.Form(46,4,false)==36,"bank line "+b.Notice);Run(b,500);
+  Check(b.People.Where(u=>u.Soldier).All(u=>u.Path.Count==0&&u.X<Settlement.Bank(u.Y)&&Open(b,(int)u.X,(int)u.Y)),"bank stays on west shore");
+  var f=Squad(36,2,32,12);Check(f.Form(49,35,true)==36,"ford column");Run(f,700);Shape(f,1,0,true,"ford column");
+  f=Squad(36,2,32,12);Check(f.Form(49,35,false)==36,"ford line");Run(f,700);
+  var army=f.People.Where(u=>u.Soldier).ToList();
+  Check(army.All(u=>u.Path.Count==0&&Open(f,(int)u.X,(int)u.Y))&&army.Select(u=>u.X*100+u.Y).Distinct().Count()==36,"ford line fills nearest free cells");
+  var e=Squad(36,6,0,9);Check(e.Form(0,1,false)==36,"edge line");Run(e,500);
+  Check(e.People.Where(u=>u.Soldier).All(u=>u.Path.Count==0&&Open(e,(int)u.X,(int)u.Y))&&e.People.Where(u=>u.Soldier).Select(u=>u.X*100+u.Y).Distinct().Count()==36,"edge line inside map");
+  var r=Squad(0,0,0,1);
+  for(int dx=-2;dx<=2;dx++)for(int dy=-2;dy<=2;dy++)if(Math.Max(Math.Abs(dx),Math.Abs(dy))==2)r.Sites.Add(new Place{K=6,X=10+dx,Y=36+dy,Left=50});
+  for(int i=0;i<8;i++)r.People.Add(new Villager{X=i<4?9+i%2:4+i%2,Y=i<4?35+i/2:33+i/2,Soldier=true,Musket=true,Selected=true});
+  Check(r.Form(10,36,false)==4&&r.Notice.StartsWith("Неповне шикування — 4 з 8"),"incomplete formation reported");
+  Check(Squad(3,6,0,3).Form(50,10,false)==0,"water target refused");
+  var u0=Squad(8,6,0,4);var unselected=u0.People.Last();
+  foreach(var u in u0.People)u.Selected=u==unselected;u0.Command(25,2,-1);var keep=string.Join(",",unselected.Path);
+  foreach(var u in u0.People)u.Selected=u.Soldier&&u!=unselected;
+  Check(keep.Length>0&&u0.Form(30,4,true)==7&&string.Join(",",unselected.Path)==keep,"unselected soldier keeps order");
+  var m=Squad(36,56,0,9);m.Form(93,4,true);Run(m,30);
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  m.Save(path);var c=Settlement.Load(path);File.Delete(path);if(File.Exists(path+".bak"))File.Delete(path+".bak");
+  Run(m,500);Run(c,500);Check(Spots(m)==Spots(c),"formation order restored after load");Shape(c,1,0,true,"restored column");
+  m.Form(75,6,false);Run(m,5);m.Stop();Check(m.People.All(u=>u.Path.Count==0&&u.Destination==-1),"stop after formation");
+  m.Command(60,4,-1);Check(m.People.Where(u=>u.Soldier).Any(u=>u.Path.Count>0),"plain move after formation");
+  foreach(int tech in new[]{1,2,5,7})m.Science[tech]=Settlement.Duration[tech];
+  m.Raid();m.Focus(m.Raiders[0]);Check(m.People.Where(u=>u.Soldier).All(u=>u.Target==0),"focus fire after formation");
+ }
  static int Main(){
  try{
  var s=Settlement.New();s.Hire();Check(s.QueueSize==0,"locked");
@@ -26,6 +76,7 @@ class DefenseTests {
  s.People.First(u=>u.Soldier).Selected=true;
  s.Dismiss();Check(s.People.Count==all-1&&s.Troops==army-1&&s.Selected==folk,"mixed selection keeps workers");
  s.Muster();s.Dismiss();Check(s.Troops==0&&s.People.Count==folk,"dismissed");
+ Formations();
  return 0;
  }catch(Exception ex){Console.WriteLine(ex);return 1;}
  }
