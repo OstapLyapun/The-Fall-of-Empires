@@ -146,7 +146,7 @@ namespace FoE {
                 if(u.Selected)builder.Ring(p,pose.angle);
                 i++;continue;
             }
-            Peasant(u,p,pose.angle,pose.cycle,walking,swing,tool);
+            Peasant(u,p,pose.angle,pose.cycle,walking,swing,tool,dt);
             builder.Gear(p,pose.angle,swing,tool,u.Carry>0,u.Selected);i++;
         }
         builder.Finish(actors);

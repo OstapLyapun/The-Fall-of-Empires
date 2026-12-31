@@ -37,7 +37,7 @@ namespace FoE {
     readonly Dictionary<Villager,GuardView> guards=new Dictionary<Villager,GuardView>();
     void SyncGuards(float dt){
         foreach(var u in guards.Keys.Where(a=>!s.People.Contains(a)&&!s.Raiders.Contains(a)).ToArray()){
-            Drop(u,guards[u].root);guards.Remove(u);poses.Remove(u);
+            Drop(u,guards[u].root,guards[u].bones,GuardRig.Limbs);guards.Remove(u);poses.Remove(u);
         }
         foreach(var u in s.People.Concat(s.Raiders)){
             if(!u.Musket)continue;
@@ -73,7 +73,8 @@ namespace FoE {
     SpearRig spearRig;
     void DropSpears(){
         foreach(var u in spears.Keys.Where(a=>!a.Soldier||a.Musket||!s.People.Contains(a)).ToArray()){
-            if(s.People.Contains(u))Destroy(spears[u].root.gameObject);else Drop(u,spears[u].root);
+            if(s.People.Contains(u))Destroy(spears[u].root.gameObject);
+            else{spearRig.Release(spears[u].bones);Drop(u,spears[u].root,spears[u].bones,SpearRig.Limbs);}
             spears.Remove(u);
         }
     }
@@ -96,58 +97,91 @@ namespace FoE {
         else if(foe)spearRig.Animate(v.bones,SpearRig.Thrust,v.fight,v.couch);
         else spearRig.Animate(v.bones,SpearRig.Idle,0,v.couch);
     }
-    // Workers are the textured peasant. The model has no skeleton, so it bobs and sways as it walks
-    // and leans into each blow at work; the tool and the load are drawn beside it.
-    readonly Dictionary<Villager,Transform> peasants=new Dictionary<Villager,Transform>();
-    Mesh peasantMesh;Material peasantSkin;
+    // Workers are the textured peasant with a procedural skeleton: they walk with swinging arms and
+    // bending knees and swing the tool overhead; the tool and the load are drawn beside them.
+    sealed class PeasantView {
+        public Transform root;public Transform[] bones;public float walk,work;
+    }
+    readonly Dictionary<Villager,PeasantView> peasants=new Dictionary<Villager,PeasantView>();
+    PeasantRig peasantRig;
     void DropPeasants(){
         foreach(var u in peasants.Keys.Where(a=>a.Soldier||a.Musket||!s.People.Contains(a)).ToArray()){
-            if(s.People.Contains(u))Destroy(peasants[u].gameObject);else Drop(u,peasants[u]);
+            var v=peasants[u];
+            if(s.People.Contains(u))Destroy(v.root.gameObject);else Drop(u,v.root,v.bones,PeasantRig.Limbs);
             peasants.Remove(u);
         }
     }
-    void ClearPeasants(){foreach(var t in peasants.Values)if(t!=null)Destroy(t.gameObject);peasants.Clear();}
-    void Peasant(Villager u,V p,float angle,float cycle,bool walking,float swing,int tool){
-        Transform t;
-        if(!peasants.TryGetValue(u,out t)){
-            if(peasantMesh==null){
-                peasantMesh=new Mesh();LoadTextured(peasantMesh,"Peasant");
-                var tex=Resources.Load<Texture2D>("PeasantSkin");tex.filterMode=FilterMode.Bilinear;
-                peasantSkin=new Material(Resources.Load<Shader>("Uniform"));peasantSkin.mainTexture=tex;peasantSkin.SetColor("_Faction",Color.white);
-            }
-            t=Attach(transform,"Peasant",peasantMesh,peasantSkin).transform;peasants.Add(u,t);
+    void ClearPeasants(){foreach(var v in peasants.Values)if(v.root!=null)Destroy(v.root.gameObject);peasants.Clear();}
+    void Peasant(Villager u,V p,float angle,float cycle,bool walking,float swing,int tool,float dt){
+        PeasantView v;
+        if(!peasants.TryGetValue(u,out v)){
+            if(peasantRig==null)peasantRig=new PeasantRig();
+            v=new PeasantView();v.root=new GameObject("Peasant").transform;v.root.SetParent(transform,false);
+            v.bones=peasantRig.Spawn(v.root);peasants.Add(u,v);
         }
-        float bob=walking?Mathf.Abs(Mathf.Sin(cycle))*.06f:0,roll=walking?Mathf.Sin(cycle)*4:0;
-        float lean=tool!=0?swing*16:walking?5:0;
-        t.position=p+V.up*bob;t.rotation=Quaternion.Euler(0,angle,0)*Quaternion.Euler(lean,0,roll);
+        if(!s.Paused){
+            v.walk=Mathf.MoveTowards(v.walk,walking?1:0,dt*s.Rate*5);
+            v.work=Mathf.MoveTowards(v.work,tool!=0?1:0,dt*s.Rate*4);
+        }
+        v.root.position=p;v.root.rotation=Quaternion.Euler(0,angle,0);
+        peasantRig.Animate(v.bones,v.walk,cycle,v.work,swing);
     }
-    // A fallen soldier keeps his last pose, topples around his feet, lies still and sinks into the ground.
+    // A fallen soldier buckles at the knees, topples around his feet with his arms falling open,
+    // lies still and sinks into the ground.
     sealed class Corpse {
-        public Transform root;public V pos;public Quaternion rot;public float time,pitch,twist;
+        public Transform root;public V pos;public Quaternion rot;public float time,pitch,twist,low;
+        public Transform[] bones,legs;public int[] limbs;public Quaternion[] rest;
     }
     readonly List<Corpse> fallen=new List<Corpse>();
-    const float Lie=4.5f,Sink=1.5f;
-    void Drop(Villager u,Transform root){
+    const float Fall=.9f,Lie=4.5f,Sink=1.5f;
+    void Drop(Villager u,Transform root,Transform[] bones,int[] limbs){
         if(u.HP>0){Destroy(root.gameObject);return;}
-        fallen.Add(Slain(root));
+        fallen.Add(Slain(root,bones,limbs));
     }
-    static Corpse Slain(Transform root){
-        return new Corpse{root=root,pos=root.localPosition,rot=root.localRotation,
-            pitch=Random.value<.7f?-1:1,twist=Random.Range(-25f,25f)};
+    static Corpse Slain(Transform root,Transform[] bones,int[] limbs){
+        var c=new Corpse{root=root,pos=root.localPosition,rot=root.localRotation,
+            pitch=Random.value<.7f?-1:1,twist=Random.Range(-25f,25f),bones=bones,limbs=limbs};
+        c.rest=new Quaternion[limbs.Length];
+        for(int i=0;i<limbs.Length;i++)c.rest[i]=bones[limbs[i]].localRotation;
+        c.legs=bones.Where(b=>b.IsChildOf(bones[limbs[0]])||b.IsChildOf(bones[limbs[1]])).ToArray();
+        c.low=Lowest(c);
+        return c;
     }
-    // Pose of a body that fell time seconds ago; it rests on the ground after 0.75 s.
+    static float Lowest(Corpse c){
+        float low=float.MaxValue;
+        foreach(var b in c.legs)low=Mathf.Min(low,c.root.InverseTransformPoint(b.position).y);
+        return low;
+    }
+    // Turns a joint about an axis of the body; its children follow.
+    static void Turn(Corpse c,int limb,V euler){
+        var b=c.bones[c.limbs[limb]];var q=c.root.rotation;
+        b.rotation=q*Quaternion.Euler(euler)*Quaternion.Inverse(q)*b.rotation;
+    }
+    // Bends the knees by amount 0..1 from the pose he died in and returns how far the hips drop.
+    static float Crumple(Corpse c,float amount){
+        for(int i=0;i<c.limbs.Length;i++)c.bones[c.limbs[i]].localRotation=c.rest[i];
+        Turn(c,0,new V(-38*amount,0,0));Turn(c,1,new V(-38*amount,0,0));
+        Turn(c,2,new V(75*amount,0,0));Turn(c,3,new V(75*amount,0,0));
+        Turn(c,4,new V(22*amount,0,0));
+        for(int i=5;i<7;i++){
+            float side=Mathf.Sign(c.root.InverseTransformPoint(c.bones[c.limbs[i]].position).x);
+            Turn(c,i,new V(0,0,side*55*amount));
+        }
+        return c.low-Lowest(c);
+    }
     static void Topple(Corpse c){
-        float k=Mathf.Clamp01(c.time/.75f),angle=88*k*k;
-        if(c.time>.75f){float t=c.time-.75f;angle-=9*Mathf.Sin(t*11)*Mathf.Exp(-t*6);}
-        float lift=.13f*k-Mathf.Clamp01((c.time-.75f-Lie)/Sink)*.6f;
+        float buckle=Mathf.SmoothStep(0,1,c.time/.45f),k=Mathf.Clamp01((c.time-.2f)/(Fall-.2f)),angle=88*k*k;
+        if(c.time>Fall){float t=c.time-Fall;angle-=9*Mathf.Sin(t*11)*Mathf.Exp(-t*6);}
+        float lift=.13f*k-Mathf.Clamp01((c.time-Fall-Lie)/Sink)*.6f;
         c.root.localRotation=c.rot*Quaternion.Euler(0,c.twist*k,0)*Quaternion.Euler(c.pitch*angle,0,0);
-        c.root.localPosition=c.pos+V.up*(lift-.08f*Mathf.Sin(k*Mathf.PI));
+        float settle=Crumple(c,buckle*(1-.6f*k))*(1-k);
+        c.root.localPosition=c.pos+V.up*(lift-.08f*Mathf.Sin(k*Mathf.PI)+settle);
     }
     void SyncFallen(float dt){
         for(int i=fallen.Count-1;i>=0;i--){
             var c=fallen[i];
             if(!s.Paused)c.time+=dt*s.Rate;
-            if(c.time>.75f+Lie+Sink){Destroy(c.root.gameObject);fallen.RemoveAt(i);continue;}
+            if(c.time>Fall+Lie+Sink){Destroy(c.root.gameObject);fallen.RemoveAt(i);continue;}
             Topple(c);
         }
     }
