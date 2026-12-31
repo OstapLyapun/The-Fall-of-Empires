@@ -181,6 +181,35 @@ class DefenseTests {
   Run(r,r.TrainTime-15);Check(r.Troops==1&&r.QueueSize==0,"restored order trains");
   Run(r,300);Check(r.Troops==1,"cancelled order stays cancelled after load");
  }
+ static string Wallet(Settlement s){return s.Hall+" "+s.Wood+" "+s.Stone+" "+s.Notice+" "+s.Log.Count;}
+ static void HallRepair(){
+  var s=Settlement.New();
+  string before=Wallet(s);var q=s.QuoteRepair();
+  Check(!q.Ready&&q.Reason=="Зала ціла — ремонт не потрібен"&&!s.RepairHall()&&s.Wood==120&&s.Stone==40,"full hall");
+  s.Hall=300;before=Wallet(s);q=s.QuoteRepair();
+  Check(q.Ready&&q.Amount==100&&q.Wood==10&&q.Stone==5&&Wallet(s)==before,"quote spends nothing");
+  Check(s.RepairHall()&&s.Hall==400&&s.Wood==110&&s.Stone==35,"full payment");
+  s.Hall=450;q=s.QuoteRepair();
+  Check(q.Amount==50&&q.Wood==6&&q.Stone==3&&s.RepairHall()&&s.Hall==Settlement.HallMax&&s.Wood==104&&s.Stone==32,"started blocks are paid");
+  s.Hall=481;Check(s.QuoteRepair().Amount==19&&s.QuoteRepair().Wood==2&&s.QuoteRepair().Stone==1,"single block");
+  s.Hall=300;s.Wood=5;s.Stone=10;q=s.QuoteRepair();
+  Check(q.Amount==40&&q.Wood==4&&q.Stone==2&&s.RepairHall()&&s.Hall==340&&s.Wood==1&&s.Stone==8,"partial payment by timber");
+  s.Wood=50;s.Stone=3;Check(s.RepairHall()&&s.Hall==400&&s.Wood==44&&s.Stone==0,"partial payment by stone");
+  before=Wallet(s);q=s.QuoteRepair();
+  Check(!q.Ready&&q.Reason=="Бракує каменю для ремонту"&&!s.RepairHall()&&s.Hall==400&&s.Wood==44&&s.Stone==0,"no stone");
+  s.Stone=10;s.Wood=1;Check(!s.RepairHall()&&s.Notice=="Бракує деревини для ремонту"&&s.Hall==400&&s.Wood==1&&s.Stone==10,"no timber");
+  s.Wood=100;var hall=s.Sites[0];var foe=new Villager{X=hall.X+5,Y=hall.Y+6,Musket=true,Soldier=true};s.Raiders.Add(foe);
+  Check(!s.RepairHall()&&s.Notice=="Ворог біля зали — ремонт неможливий"&&s.Hall==400&&s.Wood==100,"enemy within 8 cells");
+  foe.X=hall.X+8;foe.Y=hall.Y;Check(!s.QuoteRepair().Ready,"enemy on the edge");
+  foe.X=hall.X+7;foe.Y=hall.Y+5;Check(s.QuoteRepair().Ready,"enemy beyond 8 cells");
+  foe.X=hall.X+1;s.Raiders.Remove(foe);Check(s.RepairHall()&&s.Hall==500,"repair after enemy leaves");
+  s.Hall=260;s.Wood=30;s.Stone=4;
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  s.Save(path);var r=Settlement.Load(path);File.Delete(path);if(File.Exists(path+".bak"))File.Delete(path+".bak");
+  var a=s.QuoteRepair();var b=r.QuoteRepair();
+  Check(r.Hall==260&&a.Amount==b.Amount&&a.Wood==b.Wood&&a.Stone==b.Stone&&b.Amount==80,"repair after load");
+  Check(r.RepairHall()&&r.Hall==340&&r.Wood==22&&r.Stone==0,"loaded repair pays");
+ }
  static int Main(){
  try{
  var s=Settlement.New();s.Hire();Check(s.QueueSize==0,"locked");
@@ -207,6 +236,7 @@ class DefenseTests {
  RallyPoints();
  Formations();
  CancelHire();
+ HallRepair();
  return 0;
  }catch(Exception ex){Console.WriteLine(ex);return 1;}
  }

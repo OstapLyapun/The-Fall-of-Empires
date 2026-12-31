@@ -357,6 +357,28 @@ namespace FoE {
         }
         Training=TrainTime-1;Notice="Звільніть вихід із казарми";
     }
+    public const int HallMax=500,RepairStep=100,RepairBlock=20,RepairReach=8;
+    public class Repair {
+        public int Amount,Wood,Stone;
+        public string Reason;
+        public bool Ready {get{return Reason==null;}}
+    }
+    // Price of the next repair without spending anything: up to 100 points, 2 timber and 1 stone per started 20.
+    public Repair QuoteRepair(){
+        var q=new Repair();var hall=Sites[0];
+        if(Hall>=HallMax){q.Reason="Зала ціла — ремонт не потрібен";return q;}
+        if(Raiders.Any(e=>(e.X-hall.X)*(e.X-hall.X)+(e.Y-hall.Y)*(e.Y-hall.Y)<=RepairReach*RepairReach)){q.Reason="Ворог біля зали — ремонт неможливий";return q;}
+        int need=Math.Min(RepairStep,HallMax-Hall),blocks=(need+RepairBlock-1)/RepairBlock;
+        int paid=Math.Min(blocks,Math.Min(Wood/2,Stone));
+        if(paid==0){q.Reason=Wood<2?"Бракує деревини для ремонту":"Бракує каменю для ремонту";return q;}
+        q.Amount=Math.Min(need,paid*RepairBlock);q.Wood=2*paid;q.Stone=paid;return q;
+    }
+    public bool RepairHall(){
+        var q=QuoteRepair();
+        if(!q.Ready){Notice=q.Reason;return false;}
+        Wood-=q.Wood;Stone-=q.Stone;Hall+=q.Amount;
+        Note("Залу відремонтовано: +"+q.Amount+" міцності за "+q.Wood+" деревини та "+q.Stone+" каменю");return true;
+    }
     public void Raid(){
         if(Raiders.Count>0){Notice="Напад уже триває";return;}
         if(Towns.Any(t=>t.Status==Treaty.War)){Notice="Тренування недоступне під час війни";return;}
