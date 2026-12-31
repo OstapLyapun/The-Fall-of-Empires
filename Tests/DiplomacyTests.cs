@@ -87,6 +87,55 @@ class DiplomacyTests {
   Run(p,1);q2=p.QuoteExchange(b,1);int pw=p.Wood;
   Check(q2.Ready&&q2.Wait==0&&p.Exchange(b,1)&&p.Wood==pw+q2.Gain,"exchange after countdown");
  }
+ static void Calm(Town t){t.Level=3;t.Reserve=5;t.Walls=1;t.Stock=100;}
+ static int Ticks(Settlement s,Town t,int n){int start=s.Tick;Run(s,n);return t.Trades.Count(x=>x.Tick>start);}
+ static void Deals(){
+  var s=Settlement.New();var a=s.Towns[0];var b=s.Towns[1];Calm(a);Calm(b);s.Food=s.Wood=500;Army(s,3);
+  Check(a.DealOffer==-1&&b.DealOffer==-1,"no deals by default");
+  Check(!s.SetDeal(b,3,0)&&!s.SetDeal(b,0,-1)&&!s.CancelDeal(b)&&b.DealOffer==-1,"invalid deal refused");
+  int logs=s.Log.Count;
+  Check(s.SetDeal(b,0,100)&&b.DealOffer==0&&b.DealKeep==100&&b.DealNext==s.Tick+Settlement.MarketDelay&&s.Log.Count==logs+1,"deal set");
+  Check(Ticks(s,b,Settlement.MarketDelay-1)==0,"first exchange waits MarketDelay");
+  int wood=s.Wood,food=s.Food;
+  Check(Ticks(s,b,1)==1&&s.Wood==wood-15&&s.Food==food+12&&b.Trades.Last().Tick==s.Tick,"first exchange through Exchange");
+  Check(Ticks(s,b,Settlement.MarketDelay-1)==0&&Ticks(s,b,1)==1,"repeats every MarketDelay");
+  Check(a.Trades.Count==0&&a.DealOffer==-1,"other town untouched");
+  Check(s.SetDeal(a,2,50)&&a.DealOffer==2&&b.DealOffer==0,"independent deals");
+  Run(s,Settlement.MarketDelay);Check(a.Trades.Count==1&&a.Trades[0].Got=="Камінь"&&a.Trades[0].Paid==15,"second town trades stone");
+  s.Negotiate(b,Treaty.Ally);Run(s,Settlement.MarketDelay);Check(b.Trades.Last().Paid==12,"ally price");
+  // Manual trade moves the timer; the deal waits for it.
+  Run(s,Settlement.MarketDelay-1);Check(s.SetDeal(b,0,100)&&b.DealNext==s.Tick+Settlement.MarketDelay,"deal renewed");
+  Run(s,1);Check(s.Exchange(b,1),"manual trade");int manual=s.Tick;
+  Check(Ticks(s,b,Settlement.MarketDelay-1)==0&&Ticks(s,b,1)==1&&b.Trades.Last().Tick==manual+Settlement.MarketDelay&&b.Trades.Last().Offer==0,"deal waits after manual trade");
+  // Keep the limit and stay silent while blocked.
+  logs=s.Log.Count;Check(s.CancelDeal(a)&&a.DealOffer==-1&&s.Log.Count==logs+1&&!s.CancelDeal(a),"cancel deal");
+  Check(Ticks(s,a,1000)==0,"cancelled deal stops");
+  s.Negotiate(b,Treaty.Peace);Check(b.DealOffer==0,"leaving alliance keeps deal");
+  s.Wood=114;b.DealKeep=100;s.Log.Clear();
+  Check(Ticks(s,b,1000)==0&&s.Wood==114&&s.Log.All(l=>!l.Contains(b.Name))&&!s.Notice.Contains(b.Name),"limit blocks silently");
+  s.Wood=115;Check(Ticks(s,b,Settlement.DealRetry)==1&&s.Wood==100,"trade down to the limit");
+  Check(Ticks(s,b,1000)==0&&s.Wood==100,"never below the limit");
+  s.Wood=500;b.Stock=0;Check(Ticks(s,b,Settlement.DealRetry)==0,"town stock blocks silently");b.Stock=100;
+  Run(s,Settlement.DealRetry);
+  s.Paused=true;int tick=s.Tick;int count=Ticks(s,b,1000);s.Paused=false;
+  Check(s.SetDeal(a,2,50),"deal again");
+  Check(s.Tick==tick&&count==0,"pause stops deals");
+  // Save, reload and compare; then an old file without deals.
+  var c=Reload(s,false);Check(c.Towns[1].DealOffer==0&&c.Towns[1].DealKeep==100&&c.Towns[1].DealNext==b.DealNext&&c.Towns[0].DealOffer==2,"deal saved");
+  Run(s,700);Run(c,700);Check(Sign(s)==Sign(c)&&Book(s.Towns[1])==Book(c.Towns[1]),"same trades after load");
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  s.Save(path);File.WriteAllText(path,Regex.Replace(File.ReadAllText(path),@"\s*<Deal(Offer|Keep|Next)>[^<]*</Deal\1>",""));
+  var old=Settlement.Load(path);File.Delete(path);if(File.Exists(path+".bak"))File.Delete(path+".bak");
+  Check(old.Towns.All(x=>x.DealOffer==-1),"old save without deals");
+  Check(Ticks(old,old.Towns[1],1000)==0,"old save trades nothing on its own");
+  // Cancel, war and capture.
+  s.Negotiate(b,Treaty.War);s.Step();
+  Check(b.DealOffer==-1&&s.Log.Last().Contains("скасовано через війну")&&!s.SetDeal(b,0,0),"war cancels deal");
+  s.Negotiate(b,Treaty.Truce);s.Negotiate(b,Treaty.Peace);
+  Check(Ticks(s,b,1000)==0&&b.DealOffer==-1,"peace does not restore deal");
+  Check(a.DealOffer==2,"other deal survives war");a.Status=Treaty.Owned;s.Step();
+  Check(a.DealOffer==-1&&s.Log.Last().Contains("місто захоплено"),"capture cancels deal");
+ }
  static int Main(){
  try{
  var s=Settlement.New();var a=s.Towns[0];var b=s.Towns[1];
@@ -142,6 +191,7 @@ class DiplomacyTests {
  Check(!s.Accept(b)&&!s.Reject(b)&&b.Status==Treaty.Peace,"expired alliance");
  Quotes();
  History();
+ Deals();
  return 0;
  }catch(Exception ex){Console.WriteLine(ex);return 1;}
  }

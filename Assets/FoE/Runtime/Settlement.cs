@@ -496,6 +496,8 @@ namespace FoE {
             foreach(var a in s.Sites)if(a.K!=9||a.Rally<-1||a.Rally>=W*H)a.Rally=-1;
             if(s.PreferredBarracks<0||s.PreferredBarracks>=s.Sites.Count||s.Sites[s.PreferredBarracks].Rally<0)s.PreferredBarracks=-1;
             foreach(var town in s.Towns){
+                if(town.DealOffer<-1||town.DealOffer>2)town.DealOffer=-1;
+                if(town.DealKeep<0)town.DealKeep=0;
                 if(town.Trades==null)town.Trades=new List<Trade>();
                 town.Trades.RemoveAll(x=>x==null||x.Offer<0||x.Offer>2);
                 if(town.Trades.Count>TradeHistory)town.Trades.RemoveRange(0,town.Trades.Count-TradeHistory);
