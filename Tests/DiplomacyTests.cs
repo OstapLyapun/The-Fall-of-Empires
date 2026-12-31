@@ -24,6 +24,38 @@ class DiplomacyTests {
   string money=s.Food+" "+s.Wood+" "+s.Stone+" "+t.Stock+" "+t.TradeAfter;
   Check(!s.Exchange(t,offer)&&s.Notice==reason&&s.Food+" "+s.Wood+" "+s.Stone+" "+t.Stock+" "+t.TradeAfter==money,name+" exchange matches");
  }
+ static string Book(Town t){return string.Join(";",t.Trades.Select(x=>x.Tick+","+x.Offer+","+x.Gave+","+x.Paid+","+x.Got+","+x.Received));}
+ static void History(){
+  var s=Settlement.New();var a=s.Towns[0];var b=s.Towns[1];s.Food=s.Wood=1000;
+  Check(a.Trades.Count==0&&b.Trades.Count==0,"empty history");
+  var ticks=new System.Collections.Generic.List<int>();
+  for(int i=0;i<12;i++){b.Stock=50;ticks.Add(s.Tick);Check(s.Exchange(b,i%3),"trade "+i);Run(s,Settlement.MarketDelay);}
+  Check(b.Trades.Count==Settlement.TradeHistory&&b.Trades.Select(x=>x.Tick).SequenceEqual(ticks.Skip(2)),"keeps last 10 oldest first");
+  var last=b.Trades.Last();
+  Check(last.Offer==2&&last.Gave=="Їжа"&&last.Paid==15&&last.Got=="Камінь"&&last.Received==6,"stone trade recorded");
+  Check(b.Trades[b.Trades.Count-2].Got=="Деревина"&&b.Trades[b.Trades.Count-2].Received==12&&b.Trades[b.Trades.Count-3].Gave=="Деревина"&&b.Trades[b.Trades.Count-3].Got=="Їжа","timber and food trades recorded");
+  Check(a.Trades.Count==0,"other town untouched");
+  a.Stock=50;Check(s.Exchange(a,1)&&a.Trades.Count==1&&b.Trades.Count==10&&a.Trades[0].Tick==s.Tick,"independent towns");
+  string book=Book(b);
+  b.Stock=50;b.TradeAfter=s.Tick+100;s.QuoteExchange(b,0);Check(!s.Exchange(b,0)&&Book(b)==book,"refused trade not recorded");
+  Run(s,Settlement.MarketDelay);b.Stock=0;s.QuoteExchange(b,1);Check(!s.Exchange(b,1)&&Book(b)==book,"quote and empty stock not recorded");
+  b.Stock=50;s.Wood=5;Check(!s.Exchange(b,0)&&Book(b)==book,"player shortage not recorded");
+  s.Wood=1000;s.Negotiate(b,Treaty.Ally);Check(s.Exchange(b,0)&&b.Trades.Last().Paid==12&&b.Trades.Last().Received==12,"ally discount recorded");
+  string allied=Book(b);s.Negotiate(b,Treaty.Peace);s.Negotiate(a,Treaty.War);
+  Check(Book(b)==allied&&b.Trades.Take(9).All(x=>x.Paid==15)&&a.Trades.Count==1,"treaty changes keep history");
+  var c=Reload(s,false);
+  Check(Book(c.Towns[0])==Book(a)&&Book(c.Towns[1])==Book(b),"history saved");
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  s.Save(path);File.WriteAllText(path,Regex.Replace(File.ReadAllText(path),@"\s*<Trades>.*?</Trades>|\s*<Trades\s*/>","",RegexOptions.Singleline));
+  var old=Settlement.Load(path);File.Delete(path);if(File.Exists(path+".bak"))File.Delete(path+".bak");
+  Check(old.Towns.All(x=>x.Trades.Count==0),"old save without history");
+  var ob=old.Towns[1];Run(old,Settlement.MarketDelay);ob.Stock=50;
+  Check(old.Exchange(ob,1)&&ob.Trades.Count==1,"old save records new trades");
+  for(int i=0;i<5;i++)b.Trades.Add(new Trade{Tick=i,Offer=0,Gave="Деревина",Paid=15,Got="Їжа",Received=12});
+  b.Trades.Insert(0,new Trade{Tick=-1,Offer=7});
+  var trimmed=Reload(s,false).Towns[1];
+  Check(trimmed.Trades.Count==10&&trimmed.Trades.All(x=>x.Offer>=0&&x.Offer<=2)&&trimmed.Trades.Last().Tick==4,"overlong history trimmed on load");
+ }
  static void Quotes(){
   int[] gain={12,12,6};string[] get={"їжі","деревини","каменю"};
   foreach(bool ally in new[]{false,true})for(int offer=0;offer<3;offer++){
@@ -109,6 +141,7 @@ class DiplomacyTests {
  s=Settlement.New();a=s.Towns[0];b=s.Towns[1];s.Negotiate(a,Treaty.War);Run(s,400);
  Check(!s.Accept(b)&&!s.Reject(b)&&b.Status==Treaty.Peace,"expired alliance");
  Quotes();
+ History();
  return 0;
  }catch(Exception ex){Console.WriteLine(ex);return 1;}
  }
