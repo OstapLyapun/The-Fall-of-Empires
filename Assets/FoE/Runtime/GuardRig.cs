@@ -10,6 +10,14 @@ namespace FoE {
     readonly Mesh mesh=new Mesh();
     readonly Material[] mats=new Material[2];
     readonly int[] parent;
+    // A model whose arms carry no arm-bone weights holds its musket across the chest
+    // (Musketeer_Meshy): Weapon.R follows the chest and the shot turns the body sideways.
+    readonly bool rigid;
+    V butt,muzzle,grip;Quaternion level=Quaternion.identity,turn=Quaternion.identity;
+    static bool Limb(int bone,float w){return w>0&&bone>=8&&bone<=15;}
+    static float Weight(BoneWeight w,int bone){
+        return (w.boneIndex0==bone?w.weight0:0)+(w.boneIndex1==bone?w.weight1:0)+(w.boneIndex2==bone?w.weight2:0)+(w.boneIndex3==bone?w.weight3:0);
+    }
     static V Vec(BinaryReader r){return new V(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());}
     public GuardRig(){
         using(var r=new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("Guard").bytes))){
@@ -37,6 +45,18 @@ namespace FoE {
             }
             mesh.name="Musketeer_Game";mesh.SetVertices(pts);mesh.SetNormals(normals);mesh.SetUVs(0,uv);
             mesh.SetTriangles(indices,0);mesh.bindposes=inv;mesh.boneWeights=weights.ToArray();
+            rigid=true;var gun=new List<V>();
+            for(int i=0;i<weights.Count;i++){
+                var w=weights[i];
+                if(Limb(w.boneIndex0,w.weight0)||Limb(w.boneIndex1,w.weight1)||Limb(w.boneIndex2,w.weight2)||Limb(w.boneIndex3,w.weight3))rigid=false;
+                if(Weight(w,16)>.5f)gun.Add(pts[i]);
+            }
+            if(rigid&&gun.Count>1){
+                butt=muzzle=gun[0];
+                foreach(var p in gun){if(p.x<butt.x)butt=p;if(p.x>muzzle.x)muzzle=p;}
+                V d=muzzle-butt,h=new V(d.x,0,d.z);grip=(butt+muzzle)*.5f;
+                level=Quaternion.FromToRotation(d,h);turn=Quaternion.FromToRotation(h,V.forward);
+            }else rigid=false;
             for(int c=0;c<2;c++){
                 int frames=r.ReadInt32();var clip=new Pose[frames,n];clips[c]=clip;
                 for(int f=0;f<frames;f++)for(int j=0;j<n;j++){
@@ -46,7 +66,7 @@ namespace FoE {
             }
             if(r.BaseStream.Position!=r.BaseStream.Length)throw new InvalidDataException();
         }
-        var tex=Resources.Load<Texture2D>("GuardPalette");tex.filterMode=FilterMode.Point;
+        var tex=Resources.Load<Texture2D>("GuardPalette");tex.filterMode=FilterMode.Bilinear;
         for(int i=0;i<2;i++){
             mats[i]=new Material(Resources.Load<Shader>("Uniform"));mats[i].mainTexture=tex;
             mats[i].SetColor("_Faction",i==0?new Color(.95f,1,1.15f):new Color(1.26f,.77f,.62f));
@@ -76,6 +96,7 @@ namespace FoE {
             Pose u=track[a,i],v=track[b,i];var bone=bones[i];
             bone.SetLocalPositionAndRotation(V.Lerp(u.pos,v.pos,w),Quaternion.Slerp(u.rot,v.rot,w));bone.localScale=V.Lerp(u.scale,v.scale,w);
         }
+        if(rigid){Shoulder(bones,aim);return;}
         if(aim<=0)return;
         Transform root=bones[0].parent;
         var bind=mesh.bindposes[16].inverse;
@@ -87,6 +108,21 @@ namespace FoE {
         Arm(bones[13],bones[14],bones[15],root.TransformPoint(new V(-.20f,1.28f,.12f)),aim);
         bones[16].position=target*aim+originalPos*(1-aim);
         bones[16].rotation=Quaternion.Slerp(originalRot,root.rotation*rot*bind.rotation,aim);
+    }
+    // Turn sideways so the barrel faces forward and level the musket around its middle.
+    void Shoulder(Transform[] bones,float aim){
+        aim=Mathf.SmoothStep(0,1,aim);
+        if(aim>0){
+            var q=Quaternion.Slerp(Quaternion.identity,turn,aim);
+            bones[0].SetLocalPositionAndRotation(q*bones[0].localPosition,q*bones[0].localRotation);
+        }
+        var pose=Matrix4x4.Translate(grip)*Matrix4x4.Rotate(Quaternion.Slerp(Quaternion.identity,level,aim))*Matrix4x4.Translate(-grip);
+        var m=bones[3].localToWorldMatrix*mesh.bindposes[3]*pose*mesh.bindposes[16].inverse;
+        bones[16].SetPositionAndRotation(m.GetColumn(3),m.rotation);
+    }
+    public V Muzzle(Transform[] bones){
+        if(rigid)return (bones[16].localToWorldMatrix*mesh.bindposes[16]).MultiplyPoint3x4(muzzle);
+        return bones[0].parent.TransformPoint(new V(-.2f,1.4f,1.41f));
     }
     static void Arm(Transform a,Transform b,Transform c,V target,float w){
         V hinge=(target+a.position)*.5f-V.up*.22f;

@@ -16,7 +16,7 @@ namespace FoE {
         mesh.vertices=pts;mesh.triangles=ix;mesh.colors32=rgb;mesh.RecalculateNormals();
     }
     sealed class GuardView {
-        public Transform root;public Transform[] bones;public float phase;
+        public Transform root;public Transform[] bones;public float phase,aim;
     }
     readonly Dictionary<Villager,GuardView> guards=new Dictionary<Villager,GuardView>();
     void SyncGuards(float dt){
@@ -40,10 +40,14 @@ namespace FoE {
                 g.root.position=V.MoveTowards(g.root.position,dest,dt*s.Rate*(red?2.1f:3.4f));
                 if(walk)u.Angle=Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg;
                 g.phase+=dt*s.Rate*(walk?1.3f:1);
+                // Take the firing stance while an enemy is in range, as in the musket skirmish.
+                float shot=Mathf.Clamp01((u.Reload-((red?36:s.GunDelay)-6))*.33f),reach=red?64:s.Known(9)?169:100;
+                bool foe=!walk&&(red?s.People:s.Raiders).Any(v=>v.Soldier&&(v.X-u.X)*(v.X-u.X)+(v.Y-u.Y)*(v.Y-u.Y)<=reach);
+                g.aim=Mathf.MoveTowards(g.aim,walk?0:Mathf.Max(shot,foe?1:0),dt*s.Rate*2.5f);
             }
             g.root.rotation=Quaternion.Euler(0,(float)u.Angle,0);
             if(!red)rig.SetUniform(s.Known(9),s.Known(10));
-            rig.Animate(g.bones,walk,g.phase,walk?0:Mathf.Clamp01((u.Reload-((red?36:s.GunDelay)-6))*.33f));
+            rig.Animate(g.bones,walk,g.phase,g.aim);
         }
     }
     Vector2 GuardPoint(Villager u,float y){
