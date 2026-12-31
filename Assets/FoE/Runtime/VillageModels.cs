@@ -103,10 +103,10 @@ namespace FoE {
         int key=s.Sites.Count*7+era;
         foreach(var t in s.Towns)key=unchecked(key*31+t.Level*5+(int)t.Status);
         foreach(var a in s.Sites)key=unchecked(key*31+(a.Ready?1:0)+(s.Exists(a)?2:0));
-        if(lastWorld!=s||key!=lastKey){if(lastWorld!=s)poses.Clear();lastWorld=s;lastKey=key;Scenery();}
+        if(lastWorld!=s||key!=lastKey){if(lastWorld!=s){poses.Clear();ClearFallen();}lastWorld=s;lastKey=key;Scenery();}
         int i=0;
         bool steel=s.Known(5);
-        SyncGuards(dt);DropSpears();
+        SyncGuards(dt);DropSpears();SyncFallen(dt);
         foreach(var u in s.People){
             if(u.Musket)continue;
             V dest=new V((float)u.X,0,-(float)u.Y);

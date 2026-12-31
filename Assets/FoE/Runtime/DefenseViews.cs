@@ -21,7 +21,7 @@ namespace FoE {
     readonly Dictionary<Villager,GuardView> guards=new Dictionary<Villager,GuardView>();
     void SyncGuards(float dt){
         foreach(var u in guards.Keys.Where(a=>!s.People.Contains(a)&&!s.Raiders.Contains(a)).ToArray()){
-            Destroy(guards[u].root.gameObject);guards.Remove(u);poses.Remove(u);
+            Drop(u,guards[u].root);guards.Remove(u);poses.Remove(u);
         }
         foreach(var u in s.People.Concat(s.Raiders)){
             if(!u.Musket)continue;
@@ -51,13 +51,14 @@ namespace FoE {
         }
     }
     sealed class SpearView {
-        public Transform root;public Transform[] bones;public float walk,fight;
+        public Transform root;public Transform[] bones;public float walk,fight,couch;
     }
     readonly Dictionary<Villager,SpearView> spears=new Dictionary<Villager,SpearView>();
     SpearRig spearRig;
     void DropSpears(){
         foreach(var u in spears.Keys.Where(a=>!a.Soldier||a.Musket||!s.People.Contains(a)).ToArray()){
-            Destroy(spears[u].root.gameObject);spears.Remove(u);
+            if(s.People.Contains(u))Destroy(spears[u].root.gameObject);else Drop(u,spears[u].root);
+            spears.Remove(u);
         }
     }
     // Draws a spearman with the rigged model; walking uses the stride already travelled.
@@ -72,12 +73,44 @@ namespace FoE {
         if(!s.Paused){
             v.walk+=stride*.9f;
             v.fight=foe?v.fight+dt*s.Rate:0;
+            v.couch=Mathf.MoveTowards(v.couch,foe?1:0,dt*s.Rate*3);
         }
         v.root.position=p;v.root.rotation=Quaternion.Euler(0,foe?(float)u.Angle:angle,0);
-        if(walking)spearRig.Animate(v.bones,SpearRig.Walk,v.walk);
-        else if(foe)spearRig.Animate(v.bones,SpearRig.Thrust,v.fight);
-        else spearRig.Animate(v.bones,SpearRig.Idle,0);
+        if(walking)spearRig.Animate(v.bones,SpearRig.Walk,v.walk,v.couch);
+        else if(foe)spearRig.Animate(v.bones,SpearRig.Thrust,v.fight,v.couch);
+        else spearRig.Animate(v.bones,SpearRig.Idle,0,v.couch);
     }
+    // A fallen soldier keeps his last pose, topples around his feet, lies still and sinks into the ground.
+    sealed class Corpse {
+        public Transform root;public V pos;public Quaternion rot;public float time,pitch,twist;
+    }
+    readonly List<Corpse> fallen=new List<Corpse>();
+    const float Lie=4.5f,Sink=1.5f;
+    void Drop(Villager u,Transform root){
+        if(u.HP>0){Destroy(root.gameObject);return;}
+        fallen.Add(Slain(root));
+    }
+    static Corpse Slain(Transform root){
+        return new Corpse{root=root,pos=root.localPosition,rot=root.localRotation,
+            pitch=Random.value<.7f?-1:1,twist=Random.Range(-25f,25f)};
+    }
+    // Pose of a body that fell time seconds ago; it rests on the ground after 0.75 s.
+    static void Topple(Corpse c){
+        float k=Mathf.Clamp01(c.time/.75f),angle=88*k*k;
+        if(c.time>.75f){float t=c.time-.75f;angle-=9*Mathf.Sin(t*11)*Mathf.Exp(-t*6);}
+        float lift=.13f*k-Mathf.Clamp01((c.time-.75f-Lie)/Sink)*.6f;
+        c.root.localRotation=c.rot*Quaternion.Euler(0,c.twist*k,0)*Quaternion.Euler(c.pitch*angle,0,0);
+        c.root.localPosition=c.pos+V.up*(lift-.08f*Mathf.Sin(k*Mathf.PI));
+    }
+    void SyncFallen(float dt){
+        for(int i=fallen.Count-1;i>=0;i--){
+            var c=fallen[i];
+            if(!s.Paused)c.time+=dt*s.Rate;
+            if(c.time>.75f+Lie+Sink){Destroy(c.root.gameObject);fallen.RemoveAt(i);continue;}
+            Topple(c);
+        }
+    }
+    void ClearFallen(){foreach(var c in fallen)Destroy(c.root.gameObject);fallen.Clear();}
     Vector2 GuardPoint(Villager u,float y){
         var p=eye.WorldToScreenPoint(guards[u].root.position+V.up*y);
         return new Vector2(p.x,Screen.height-p.y);
