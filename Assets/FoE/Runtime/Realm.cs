@@ -16,6 +16,10 @@ namespace FoE {
     public int DisabledUntil; public int X,Y,Stock=10,Level=1,Reserve=2,Until,Next,Siege;
     public int Walls,Losses,Think,OfferUntil;
     public Treaty Status,Offer;
+    // Optional standing exchange: kind 0-2 as in QuoteExchange, the stock the player keeps,
+    // and the tick of the next attempt. Saves before 0.17 have none.
+    [System.ComponentModel.DefaultValue(-1)] public int DealOffer=-1;
+    public int DealKeep,DealNext;
     public int Dist(int x,int y){return Math.Max(Math.Abs(x-X),Math.Abs(y-Y));}
     public int Dist(Villager u){return Dist((int)Math.Round(u.X),(int)Math.Round(u.Y));}
     public string State {get{return new[]{"Мир","Війна","Перемир’я","Союз","Під контролем"}[(int)Status];}}
@@ -144,7 +148,29 @@ namespace FoE {
         else if((offer==0?Wood:Food)<q.Cost)q.Reason=offer==0?"Бракує деревини":"Бракує їжі";
         return q;
     }
-    public const int TradeHistory=10;
+    public const int TradeHistory=10,DealRetry=50;
+    public bool SetDeal(Town t,int offer,int keep){
+        if(t==null||!Towns.Contains(t)||offer<0||offer>2||keep<0){Notice="Невірні умови угоди";return false;}
+        if(!MarketOpen(t)){Notice="Угода можлива лише в мирі або союзі";return false;}
+        var q=QuoteExchange(t,offer);
+        t.DealOffer=offer;t.DealKeep=keep;t.DealNext=Tick+MarketDelay;
+        Note(t.Name+" • Регулярний обмін: "+q.Cost+" "+q.Pay+" → "+q.Gain+" "+q.Get+", залишок "+keep);return true;
+    }
+    public bool CancelDeal(Town t){
+        if(t==null||!Towns.Contains(t)||t.DealOffer<0){Notice="Угоди з цим містом немає";return false;}
+        EndDeal(t,"скасовано");return true;
+    }
+    void EndDeal(Town t,string why){t.DealOffer=-1;t.DealNext=0;Note(t.Name+" • Регулярний обмін "+why);}
+    // Runs every tick; refusals are silent and simply retry later.
+    void Deal(Town t){
+        if(t.DealOffer<0)return;
+        if(t.Status==Treaty.War||t.Status==Treaty.Owned){EndDeal(t,t.Status==Treaty.War?"скасовано через війну":"скасовано: місто захоплено");return;}
+        if(Tick<t.DealNext)return;
+        var q=QuoteExchange(t,t.DealOffer);
+        if(q.Wait>0){t.DealNext=t.TradeAfter;return;}
+        if(!q.Ready||(t.DealOffer==0?Wood:Food)-q.Cost<t.DealKeep){t.DealNext=Tick+DealRetry;return;}
+        Exchange(t,t.DealOffer);t.DealNext=t.TradeAfter;
+    }
     public bool Exchange(Town t,int offer){
         var q=QuoteExchange(t,offer);
         if(!q.Ready){Notice=q.Reason;return false;}
@@ -220,6 +246,7 @@ namespace FoE {
     void Politics(){
         for(int i=0;i<Towns.Count;i++){
             var t=Towns[i];
+            Deal(t);
             if(t.Status==Treaty.Truce&&Tick>=t.Until){
                 t.OfferUntil=0;t.Status=Treaty.War;t.Next=Tick+120;Note(t.Name+" — перемир’я завершено");
             }
