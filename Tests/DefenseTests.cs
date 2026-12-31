@@ -64,6 +64,31 @@ class DefenseTests {
   foreach(int tech in new[]{1,2,5,7})m.Science[tech]=Settlement.Duration[tech];
   m.Raid();m.Focus(m.Raiders[0]);Check(m.People.Where(u=>u.Soldier).All(u=>u.Target==0),"focus fire after formation");
  }
+ static Settlement Barracks(){
+  var s=Settlement.New();s.Sites.Add(new Place{K=9,X=38,Y=34});s.Science[7]=Settlement.Duration[7];return s;
+ }
+ static void CancelHire(){
+  var s=Barracks();int food=s.Food,wood=s.Wood;
+  Check(!s.CancelHire()&&s.Food==food&&s.Wood==wood&&s.QueueSize==0&&s.Notice=="Черга найму порожня","cancel empty queue");
+  s.Hire();Check(s.QueueSize==1&&s.Food==food-12&&s.Wood==wood-5,"one order");
+  Run(s,20);food=s.Food;wood=s.Wood;
+  Check(s.CancelHire()&&s.QueueSize==0&&s.Training==0&&s.Food==food+12&&s.Wood==wood+5,"cancel single order");
+  Check(!s.CancelHire()&&s.Food==food+12&&s.Wood==wood+5,"repeat cancel without refund");
+  Run(s,200);Check(s.Troops==0,"cancelled musketeer never appears");
+  s=Barracks();for(int i=0;i<3;i++)s.Hire();Run(s,25);food=s.Food;wood=s.Wood;
+  Check(s.QueueSize==3&&s.Training==25,"three orders");
+  Check(s.CancelHire()&&s.QueueSize==2&&s.Training==25&&s.Food==food+12&&s.Wood==wood+5,"cancel last of three keeps progress");
+  Check(s.CancelHire()&&s.QueueSize==1&&s.Training==25&&s.Food==food+24&&s.Wood==wood+10,"second cancel keeps progress");
+  Run(s,s.TrainTime-25);Check(s.Troops==1&&s.QueueSize==0,"first musketeer on time");
+  Run(s,300);Check(s.Troops==1,"cancelled orders never appear");
+  s=Barracks();s.Hire();s.Hire();Run(s,15);
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  s.Save(path);var r=Settlement.Load(path);File.Delete(path);if(File.Exists(path+".bak"))File.Delete(path+".bak");
+  food=r.Food;wood=r.Wood;
+  Check(r.QueueSize==2&&r.Training==15&&r.CancelHire()&&r.QueueSize==1&&r.Training==15&&r.Food==food+12&&r.Wood==wood+5,"cancel after load");
+  Run(r,r.TrainTime-15);Check(r.Troops==1&&r.QueueSize==0,"restored order trains");
+  Run(r,300);Check(r.Troops==1,"cancelled order stays cancelled after load");
+ }
  static int Main(){
  try{
  var s=Settlement.New();s.Hire();Check(s.QueueSize==0,"locked");
@@ -86,6 +111,7 @@ class DefenseTests {
  s.Dismiss();Check(s.People.Count==all-1&&s.Troops==army-1&&s.Selected==folk,"mixed selection keeps workers");
  s.Muster();s.Dismiss();Check(s.Troops==0&&s.People.Count==folk,"dismissed");
  Formations();
+ CancelHire();
  return 0;
  }catch(Exception ex){Console.WriteLine(ex);return 1;}
  }
