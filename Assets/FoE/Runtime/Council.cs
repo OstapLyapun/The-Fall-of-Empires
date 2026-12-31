@@ -122,6 +122,7 @@ namespace FoE {
         if(!council)return;
         var panel=CouncilBox(w);float x=panel.x+13;
         Frame(panel,iron,true);
+        Fill(Inset(panel,5),iron);
         int offers=OfferCount();
         if(Button(new Rect(x,62,86,29),"Договори",!market&&!inbox)){market=inbox=false;armed=null;}
         if(Button(new Rect(x+89,62,85,29),"Торгівля",market)){market=true;inbox=false;armed=null;ledger=-1;}
@@ -135,10 +136,16 @@ namespace FoE {
         }
         for(int i=0;i<s.Towns.Count;i++){
             var t=s.Towns[i];float y=99+i*145;
-            Fill(new Rect(x,y,344,2),Ink(t));GUI.color=Ink(t);
-            GUI.Label(new Rect(x,y+6,345,24),t.Name+"    /    "+t.State+(t.Status==Treaty.Truce?"   "+((t.Until-s.Tick+9)/10)+" с":"")+"     •     Рівень "+t.Level);
-            GUI.color=Color.white;
-            GUI.Label(new Rect(x,y+29,346,24),t.Status==Treaty.Owned?"Кожні 10 с    +5 їжі   +4 дерева   +1 каменю":"Запаси "+t.Stock+"   Резерв "+t.Reserve+"   Мури "+t.Walls+"   Облога "+t.Siege+"%");
+            Color banner=Ink(t);
+            Fill(new Rect(x,y,344,51),enamel);
+            Fill(new Rect(x,y,4,51),banner);
+            Label(new Rect(x+10,y+2,139,24),t.Name,16,ivory,false,true);
+            Label(new Rect(x+149,y+3,69,22),"Рівень "+t.Level,12,muted,true);
+            Fill(new Rect(x+219,y+4,121,21),iron);
+            string status=t.State+(t.Status==Treaty.Truce?"  "+((t.Until-s.Tick+9)/10)+" с":"");
+            Label(new Rect(x+219,y+4,121,21),status,12,banner,true,true);
+            Label(new Rect(x+9,y+26,332,22),t.Status==Treaty.Owned?"Кожні 10 с    +5 їжі   +4 дерева   +1 каменю":"Запаси "+t.Stock+"    Резерв "+t.Reserve+"    Мури "+t.Walls+"    Облога "+t.Siege+"%",12,ivory);
+            if(t.Siege>0)Fill(new Rect(x+4,y+49,340*Mathf.Clamp01(t.Siege/100f),2),brass);
             if(market){MarketRow(t,x,y);continue;}
             if(Button(new Rect(x,y+56,94,32),"Оглянути")){center=new V(t.X+6,0,-t.Y);zoom=14;yaw=0;}
             if(Button(new Rect(x+98,y+56,115,32),"Вести загін"))s.March(t);
