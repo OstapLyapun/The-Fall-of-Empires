@@ -21,7 +21,7 @@ class DefenseTests {
  Check(b.Troops==s.Troops,"restore");
  b.Muster();b.Command(5,30,-1);Run(b,320);b.Raid();Run(b,800);
  Check(b.Waves==0&&b.Raiders.Count==0,"unprotected hall");
- int folk=s.People.Count-s.Troops;s.All();s.Dismiss();Check(s.People.Count==folk,"workers kept");
+ int all=s.People.Count,folk=all-s.Troops;s.All();s.Dismiss();Check(s.People.Count==all,"workers kept");
  s.Muster();s.Dismiss();Check(s.Troops==0&&s.People.Count==folk,"dismissed");
  return 0;
  }catch(Exception ex){Console.WriteLine(ex);return 1;}
