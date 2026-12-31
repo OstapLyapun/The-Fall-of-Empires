@@ -2,11 +2,11 @@
 
 ## Завантажити гру для Windows x64
 
-**[Завантажити The Fall of Empires 0.16 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.16-Windows.exe)**
+**[Завантажити The Fall of Empires 0.17 (.exe, 50 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.17-Windows.exe)**
 
 Запустіть файл. Під час першого запуску він розпакує гру в `%LOCALAPPDATA%\TheFallOfEmpires\Windows` і відкриє її. Для повторного запуску використовуйте той самий EXE. Unity Hub не потрібен.
 
-Це переносна версія зі скриптами 0.16 та програвачем Unity від 0.15. Файл не має цифрового підпису. [Код програми запуску](Downloads/Launcher.cs). Нових моделей 0.17 у цьому EXE ще немає. Щоб їх побачити, відкрийте проєкт у Unity або зберіть гру заново через Empires → Build Windows.
+Це переносна версія зі скриптами та моделями 0.17 і програвачем Unity від 0.15. Файл не має цифрового підпису. [Код програми запуску](Downloads/Launcher.cs). Попередня версія: [0.16 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.16-Windows.exe).
 
 ## Нові моделі військ у 0.17
 
