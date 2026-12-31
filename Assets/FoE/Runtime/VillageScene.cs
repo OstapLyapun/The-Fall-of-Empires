@@ -110,6 +110,7 @@ namespace FoE {
         if(k==KeyCode.Space)s.Paused=!s.Paused;
         if(k==KeyCode.G)s.Muster();
         if(k==KeyCode.F)s.All();if(k==KeyCode.X)s.Stop();
+        if(k==KeyCode.Delete)s.Dismiss();
         if(k==KeyCode.J)journal=!journal;
         if(k==KeyCode.P)CouncilToggle();
         if(k==KeyCode.V)s.Rate=s.Rate==4?1:s.Rate*2;

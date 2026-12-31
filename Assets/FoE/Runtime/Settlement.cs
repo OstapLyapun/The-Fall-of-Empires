@@ -152,6 +152,10 @@ namespace FoE {
     public int QueueSize,Training,Hall=500,Waves;
     public List<Villager> Raiders=new List<Villager>();
     public void Muster(){foreach(var u in People)u.Selected=u.Soldier;Notice="Вибрано військо";}
+    public void Dismiss(){
+        int n=People.RemoveAll(u=>u.Selected&&u.Soldier);
+        if(n>0)Note("Розпущено воїнів — "+n);else Notice="Виберіть воїнів для розпуску";
+    }
     public void Hire(){
         if(!Known(7)){Notice="Для найму дослідіть порох (5)";return;}
         if(!Sites.Any(a=>a.K==9&&a.Ready)){Notice="Спочатку збудуйте казарму";return;}
