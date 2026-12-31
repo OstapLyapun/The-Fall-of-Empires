@@ -38,6 +38,7 @@ namespace FoE {
         combat=!combat;keys.Clear();drag=false;Scenery();
         if(combat)actors.Clear();
         foreach(var g in guards.Values)g.root.gameObject.SetActive(!combat);
+        foreach(var v in spears.Values)v.root.gameObject.SetActive(!combat);
         if(combat)NewFight();
         else {foreach(var f in line)Destroy(f.body.gameObject);line.Clear();}
     }
@@ -86,7 +87,7 @@ namespace FoE {
             if(dt>0&&aiming&&f.aim>=.99f&&f.reload==0&&V.Dot(dir.normalized,f.body.forward)>.97f){
                 foe.damage+=f.team==0?36:34;
                 f.flash=.65f;f.reload=f.team==0?3.4f:3.8f;
-                f.muzzle=f.body.TransformPoint(new V(-.2f,1.4f,1.41f));
+                f.muzzle=rig.Muzzle(f.bones);
             }
             f.phase+=dt*(walk?1.3f:1);
             rig.Animate(f.bones,walk,f.phase,f.aim);

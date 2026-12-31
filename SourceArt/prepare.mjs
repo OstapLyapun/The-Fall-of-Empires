@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 const dir=fileURLToPath(new URL('../Assets/FoE/Resources/',import.meta.url));
-const d=fs.readFileSync(new URL('./Musketeer_Game.glb',import.meta.url));
+// node SourceArt/prepare.mjs [Musketeer_Meshy.glb] — defaults to the original model.
+const d=fs.readFileSync(new URL('./'+(process.argv[2]||'Musketeer_Game.glb'),import.meta.url));
 const length=d.readUInt32LE(12),g=JSON.parse(d.toString('utf8',20,20+length));
 function slice(i){
  const b=g.bufferViews[i],pos=28+length+(b.byteOffset||0);
