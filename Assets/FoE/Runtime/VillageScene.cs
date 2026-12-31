@@ -22,7 +22,7 @@ namespace FoE {
     Vector3 center=new Vector3(30,0,-34);
     float zoom=11.7f,yaw=-18,clock;
     readonly HashSet<KeyCode> keys=new HashSet<KeyCode>();
-    bool drag,science,journal;
+    bool drag,science,journal,spearGuide;
     int build=-1;
     Vector2 anchor;
     class DrawItem {public int kind;public float depth;public Rect box;public Place place;public Villager person;}
@@ -86,16 +86,26 @@ namespace FoE {
     void Act(int n){
         council=false;
         build=-1;
+        spearGuide=n==3&&!s.Known(2);
         if(n==4){science=!science;drag=false;journal=false;return;}
         science=false;
         if(n==5)build=9;
         else if(n==6)s.Hire();
         else if(n==7){if(s.Raiders.Count==0)s.Raid();if(s.Raiders.Count>0){center=new Vector3(40,0,-35);zoom=17;}}
-        else if(n==3)s.Recruit();
+        else if(n==3){
+            if(!s.Known(2)){science=true;s.Notice="Наука → Знаряддя → Бронзові списи";}
+            else s.Recruit();
+        }
         else if(n==2&&!s.Known(0))science=true;
         else build=new[]{1,2,8}[n];
     }
     void Key(KeyCode k){
+        if(k==KeyCode.F6){
+            GraphicsMode(!economy);
+            PlayerPrefs.SetInt("FoE.LowDetail",economy?1:0);
+            s.Notice=economy?"Економний режим • тіні вимкнено":"Повна деталізація • тіні ввімкнено";
+            return;
+        }
         if(k==KeyCode.F8){FightToggle();return;}
         if(combat){
             if(k==KeyCode.Space)Ready();

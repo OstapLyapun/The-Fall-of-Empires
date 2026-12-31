@@ -143,18 +143,27 @@ namespace FoE {
             }
         }
     }
-    public void Actor(V p,float angle,float stride,float swing,bool soldier,bool selected,bool loaded,int id,int era,bool steel){
+    public void Actor(V p,float angle,float stride,float swing,bool soldier,bool selected,bool loaded,int id,int era,bool steel,int tool,bool simple){
         Quaternion q=Quaternion.Euler(0,angle,0);
         V x=q*right,z=q*fwd;
         int tunic=soldier?cloth:id%2==0?0xcab796:0x98704c,skin=0xc58960;
         if(!soldier&&era>=4)tunic=id%2==0?0x465972:0x687066;
         int metal=steel?0x9faab4:0xc4914b;
-        V hips=p+up*(.72f+Mathf.Abs(stride)*.04f),neck=hips+up*.55f+z*swing*.12f;
+        V hips=p+up*(.72f+Mathf.Abs(stride)*.04f),neck=hips+up*(.55f-swing*.11f)+z*swing*.22f;
         Beam(hips-up*.15f,hips+up*.15f,.236f,tunic,8,.167f);
         Beam(hips+up*.13f,neck,.16f,soldier&&steel?metal:tunic,8,.226f);
         Beam(hips+up*.09f,hips+up*.18f,.2f,soldier?bark:cloth,8);
         Beam(neck,neck+up*.315f,.114f,skin,8,.147f);
         Beam(neck+up*.235f,neck+up*.39f,.167f,soldier?metal:era>=4?0x31383c:0x563825,8,.097f);
+        if(!simple){
+            Beam(neck+up*.155f+z*.11f,neck+up*.14f+z*.177f,.037f,0xb0774f,5,.022f);
+            Beam(neck-up*.035f,neck+up*.022f,.142f,soldier?0xa32f27:0x234e70,7);
+            Beam(hips+up*.14f+z*.19f,hips+up*.14f+z*.215f,.042f,0xdab161,4);
+            if(!soldier&&era<4){
+                Beam(neck+up*.255f,neck+up*.293f,.238f,0xc49551,10);
+                Beam(neck+up*.289f,neck+up*.4f,.156f,0xe5bb71,9,.12f);
+            }
+        }
         if(soldier&&steel)Beam(neck+up*.23f,neck+up*.29f,.212f,0x495159,10);
         if(!soldier&&era>=4)Beam(neck+up*.23f+z*.06f,neck+up*.27f+z*.06f,.181f,0x31383c,8);
         for(int i=-1;i<=1;i+=2){
@@ -165,7 +174,30 @@ namespace FoE {
             V shoulder=neck+x*i*.19f-up*.07f;
             V elbow=shoulder+x*i*.07f-up*.225f-z*i*.12f*stride;
             V hand=elbow+z*(soldier?.245f:.13f)-up*(soldier?.02f:.204f)+up*swing*.245f;
+            if(tool!=0){
+                float arc=Mathf.Lerp(tool==2?-.42f:-.15f,tool==2?2.2f:1.72f,swing);
+                V axis=up*Mathf.Cos(arc)+z*Mathf.Sin(arc);
+                V grip=neck+z*(.16f+.17f*swing)+up*(.1f-.42f*swing);
+                hand=grip+axis*(i*.077f)+x*(i*.043f);
+                elbow=(shoulder+hand)*.5f+x*i*.1f-up*.124f;
+                if(i==1){
+                    V head=grip+axis*.64f,edge=z*Mathf.Cos(arc)-up*Mathf.Sin(arc);
+                    Beam(grip-axis*.26f,head+axis*.06f,.031f,oak,5);
+                    if(tool==2){
+                        for(int side=-1;side<=1;side+=2)
+                            Beam(head,head+edge*side*.29f+axis*.065f,.068f,0x6b7175,5,.009f);
+                    }else{
+                        Beam(head-edge*.075f,head+edge*.14f,.068f,0x55575a,6,.12f);
+                        Beam(head+edge*.14f,head+edge*.18f,.12f,0xb4bcc1,6,.11f);
+                    }
+                }
+            }
             Beam(shoulder,elbow,.084f,tunic,6,.062f);Beam(elbow,hand,.061f,skin,6,.045f);
+            if(!simple){
+                Beam(hand,hand+z*.061f,.064f,skin,5,.045f);
+                if(soldier)Beam(shoulder,shoulder-up*.115f,.113f,metal,7,.126f);
+            }
+            if(tool!=0)continue;
             if(i==1){
                 V axis=up*(1-swing*.58f)+z*swing*.7f;
                 V end=hand+axis*(soldier?1.36f:.45f);
@@ -175,6 +207,10 @@ namespace FoE {
             }else if(soldier){
                 Beam(hand,hand+z*.075f,.39f,steel?metal:oak,14);Beam(hand+z*.075f,hand+z*.1f,.342f,cloth,14);
                 Beam(hand+z*.1f,hand+z*.16f,.104f,0xe2b35b,8);
+                if(!simple){
+                    Beam(hand+z*.105f-up*.29f,hand+z*.105f+up*.29f,.024f,0xffca66,4);
+                    Beam(hand+z*.105f-x*.25f,hand+z*.105f+x*.25f,.024f,0xffca66,4);
+                }
             }
         }
         if(loaded)Beam(hips-z*.27f,hips-z*.27f+up*.46f,.19f,oak,9,.24f);

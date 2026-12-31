@@ -106,7 +106,10 @@ namespace FoE {
             Label(new Rect(a+40,19,step-39,24),values[i],16,ivory,false,true);
             Fill(new Rect(a+step-6,9,1,30),brass);
         }
-        if(Button(new Rect(10+step*5,7,w-352-step*5,34),s.Clock))s.Paused=!s.Paused;
+        float free=w-352-step*5;
+        float quality=free>295?133:0;
+        if(Button(new Rect(10+step*5,7,free-quality,34),s.Clock,s.Paused))s.Paused=!s.Paused;
+        if(quality>0&&Button(new Rect(w-342-quality+4,7,quality-4,34),economy?"F6   Економний":"F6   Деталі",economy))Key(KeyCode.F6);
         if(Button(new Rect(w-338,7,162,34),"P   Дипломатія",council))CouncilToggle();
         if(Button(new Rect(w-172,7,164,34),"F8   Мушкетери")){FightToggle();return;}
         Frame(new Rect(0,y,w,bh),iron,true);Map(new Rect(4,y+4,mw-6,bh-8));
@@ -116,13 +119,25 @@ namespace FoE {
             var r=new Rect(w-gw+3+i%4*cw,y+5+i/4*ch,cw-2,ch-2);
             bool hover=r.Contains(Event.current.mousePosition);
             bool locked=i==2&&!s.Known(0)||i==3&&!s.Known(2)||i==6&&!s.Known(7);
-            if(hover)hint=tips[i];
+            if(hover){
+                hint=tips[i];
+                if(i==3){
+                    if(!s.Known(2))hint=s.Known(1)?"5   Наука → Бронзові списи":"5   Наука → Знаряддя → Бронзові списи";
+                    else if(!s.People.Any(u=>u.Selected&&!u.Soldier&&u.Carry==0))hint="Виберіть робітника без вантажу. F — вибрати робітників";
+                }
+            }
             Frame(r,hover?Hex(0x825630):i==4&&s.Research>=0?Hex(0x284637):Hex(0x2b211b));
             float side=Mathf.Min(cw-12,ch-24);
             if(locked)GUI.color=new Color(.64f,.6f,.55f);
             Insignia(new Rect(r.center.x-side*.5f,r.y+3,side,side),i);GUI.color=Color.white;
             Label(new Rect(r.x+6,r.y+4,16,17),""+(i+1),12,brass,false,true);
             Label(new Rect(r.x+3,r.yMax-22,r.width-6,19),i==7&&s.Raiders.Count>0?"До бою":i==6?(s.Known(9)?"Стрілець":"Мушкетер"):orders[i],cw<95?11:13,locked?muted:ivory,true,true);
+            if(locked){
+                var badge=new Rect(r.xMax-21,r.y+7,13,11);
+                Fill(new Rect(badge.x+2,badge.y-3,9,7),brass);
+                Fill(new Rect(badge.x+4,badge.y-1,5,5),iron);
+                Fill(badge,brass);Fill(new Rect(badge.x+5,badge.y+3,3,5),iron);
+            }
             if(GUI.Button(r,GUIContent.none,GUIStyle.none))Act(i);
         }
         var lead=s.People.FirstOrDefault(a=>a.Selected);float size=Mathf.Min(bh-55,sw*.26f);
@@ -133,6 +148,14 @@ namespace FoE {
         string who=lead==null?"Олов’яний брід":troops==0?"Робітники":troops==s.Selected?"Військо":"Змішаний загін";
         Label(new Rect(tx,y+7,tw,25),who+(lead==null?"":"   × "+s.Selected),17,ivory,false,true);
         Label(new Rect(tx,y+32,tw,21),Settlement.Ages[s.Era]+"   •   "+s.Science.Where((v,i)=>s.Known(i)).Count()+" / 12",14,muted);
+        if(tw>360){
+            int active=0,idle=0;
+            foreach(var u in s.People)if(!u.Soldier){
+                if(u.Job>=0)active++;
+                else if(u.Path.Count==0&&u.Carry==0)idle++;
+            }
+            Label(new Rect(tx+tw-202,y+7,202,23),"На роботі  "+active+"    Вільні  "+idle,14,idle>0?ivory:mint,true,true);
+        }
         int n=s.Research;
         var bar=new Rect(tx,y+55,tw,23);Fill(bar,Hex(0x201913));
         if(n>=0)Fill(new Rect(tx,bar.y,tw*s.Science[n]/Settlement.Duration[n],23),Hex(0x3f6747));

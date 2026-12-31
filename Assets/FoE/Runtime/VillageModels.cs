@@ -17,13 +17,20 @@ namespace FoE {
         g.AddComponent<MeshFilter>().sharedMesh=m;
         var renderer=g.AddComponent<MeshRenderer>();renderer.sharedMaterial=material;return renderer;
     }
+    bool economy;
+    void GraphicsMode(bool low){
+        economy=low;
+        QualitySettings.shadows=low?ShadowQuality.Disable:ShadowQuality.All;
+        if(RenderSettings.sun!=null)RenderSettings.sun.shadows=low?LightShadows.None:LightShadows.Soft;
+        ground.SetFloat("_Ripples",low?0:1);
+    }
     void CreateModels(){
         QualitySettings.shadows=ShadowQuality.All;
-        QualitySettings.shadowDistance=210;QualitySettings.shadowCascades=2;
+        QualitySettings.shadowDistance=205;QualitySettings.shadowCascades=2;
         var sun=new GameObject("Afternoon sun").AddComponent<Light>();
         sun.transform.SetParent(transform,false);sun.type=LightType.Directional;
         sun.transform.rotation=Quaternion.LookRotation(new V(.55f,-1,.45f));sun.shadows=LightShadows.Soft;
-        sun.shadowBias=.04f;sun.shadowNormalBias=.2f;sun.shadowStrength=.94f;
+        sun.shadowBias=.14f;sun.shadowNormalBias=.32f;sun.shadowStrength=.83f;
         sun.shadowResolution=UnityEngine.Rendering.LightShadowResolution.High;RenderSettings.sun=sun;
         craft=new Material(Resources.Load<Shader>("Craft"));craft.mainTexture=ground.mainTexture;
         leaves=new Material(Resources.Load<Shader>("Grove"));leaves.mainTexture=village;
@@ -31,6 +38,7 @@ namespace FoE {
         grove=new Mesh();Attach(transform,"Woodland",grove,leaves).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         shade=new Texture2D(768,608,TextureFormat.RGBA32,false,true);shade.wrapMode=TextureWrapMode.Clamp;
         ground.SetTexture("_Shade",shade);
+        GraphicsMode(PlayerPrefs.GetInt("FoE.LowDetail",0)==1);
     }
     void ReleaseModels(){
         Destroy(craft);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);
@@ -60,6 +68,8 @@ namespace FoE {
                 if(!library.ContainsKey(key)){
                     var mesh=new Mesh();
                     if(k==0&&a.Ready)LoadBuilding(mesh,"Hall"+s.Era);
+                    else if(a.Ready&&(k==1||k==11))LoadBuilding(mesh,"Cottage");
+                    else if(a.Ready&&(k==2||k==12))LoadBuilding(mesh,"Storehouse");
                     else if((k==9||k==13)&&a.Ready)LoadBuilding(mesh,"Barracks");
                     else{
                         if(town!=null)builder.Fortress(town.Level,Banner(town));
@@ -95,6 +105,7 @@ namespace FoE {
         foreach(var a in s.Sites)key=unchecked(key*31+(a.Ready?1:0)+(s.Exists(a)?2:0));
         if(lastWorld!=s||key!=lastKey){if(lastWorld!=s)poses.Clear();lastWorld=s;lastKey=key;Scenery();}
         int i=0;
+        bool steel=s.Known(5);
         SyncGuards(dt);
         foreach(var u in s.People){
             if(u.Musket)continue;
@@ -109,9 +120,17 @@ namespace FoE {
                     pose.cycle+=V.Distance(next,pose.pos)*5.4f;pose.pos=next;
                 }
             }
-            float swing=u.Job>=0&&!walking&&u.Carry==0?.5f+.5f*Mathf.Sin((s.Tick+i)*.78f):0;
+            int tool=0;
+            float swing=0;
+            if(!u.Soldier&&u.Job>=0&&u.Job<s.Sites.Count&&!walking&&u.Path.Count==0&&u.Carry==0){
+                var site=s.Sites[u.Job];
+                tool=site.K==6?2:site.K>=3&&site.K<=5?1:0;
+                float phase=Mathf.Repeat((s.Tick+i*3+clock*10f)/(tool==2?15f:10f),1);
+                swing=Mathf.SmoothStep(0,1,phase<.68f?1-phase/.68f:(phase-.68f)/.32f);
+                pose.angle=Mathf.Atan2(site.X-dest.x,-site.Y-dest.z)*Mathf.Rad2Deg;
+            }
             V p=pose.pos;p.y=Height(p.x,-p.z);
-            builder.Actor(p,pose.angle,walking?Mathf.Sin(pose.cycle):0,swing,u.Soldier,u.Selected,u.Carry>0,i++,era,s.Known(5));
+            builder.Actor(p,pose.angle,walking?Mathf.Sin(pose.cycle):0,swing,u.Soldier,u.Selected,u.Carry>0,i++,era,steel,tool,economy||zoom>19);
         }
         builder.Finish(actors);
     }

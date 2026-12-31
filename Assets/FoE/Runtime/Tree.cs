@@ -26,6 +26,10 @@ namespace FoE {
             if(n==11)Fill(new Rect(r.center.x-2,y-20,4,20),s.Known(10)?brass:Hex(0x594938));
             bool hot=r.Contains(Event.current.mousePosition);
             if(hot)focus=n;
+            if(spearGuide&&n==(s.Known(1)?2:1)&&!done){
+                Fill(Inset(r,-3),Hex(0xffce6a));
+                Fill(Inset(r,-1),iron);
+            }
             Frame(r,done?Hex(0x284333):active?Hex(0x76532f):hot?Hex(0x583e26):ready?Hex(0x39332a):Hex(0x252528));
             if(!ready)Fill(Inset(r,1),new Color(.11f,.11f,.12f,.68f));
             Label(new Rect(x+4,y+6,r.width-8,22),done?"Відкрито":active?"Досліджуємо":ready?"Доступно":"Закрито",12,done?mint:muted,true);
@@ -37,6 +41,7 @@ namespace FoE {
         }
         string tip=focus<0?"Виберіть дослідження. Після зміни теми попередній прогрес зберігається.":Settlement.Tech[focus]+"   •   "+Settlement.Effects[focus];
         if(focus>=0&&!s.Available(focus))tip+="   •   Потрібно  "+string.Join(", ",Settlement.Needs[focus].Where(i=>!s.Known(i)).Select(i=>Settlement.Tech[i]).ToArray());
+        if(spearGuide&&!s.Known(2)&&focus<0)tip="Списники    •    Знаряддя → Бронзові списи    •    Потім виберіть робітника й натисніть 4";
         Label(new Rect(left+25,top+height-58,width-50,42),tip,15,ivory,true);
     }
  }
