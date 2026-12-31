@@ -8,6 +8,10 @@
 
 Це переносна версія зі скриптами та моделями 0.17 і програвачем Unity від 0.15. Файл не має цифрового підпису. [Код програми запуску](Downloads/Launcher.cs). Попередня версія: [0.16 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.16-Windows.exe).
 
+## План розробки
+
+[Переглянути п’ять етапів і критерії готовності](Docs/ROADMAP-UA.md) · [Завантажити повний план у Word (.docx)](Docs/The-Fall-of-Empires-GDD-UA.docx)
+
 ## Нові моделі військ у 0.17
 
 Мушкетери й списники отримали нові тривимірні моделі з текстурами.
