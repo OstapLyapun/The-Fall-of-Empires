@@ -38,6 +38,7 @@ namespace FoE {
         combat=!combat;keys.Clear();drag=false;Scenery();
         if(combat)actors.Clear();
         foreach(var g in guards.Values)g.root.gameObject.SetActive(!combat);
+        foreach(var v in spears.Values)v.root.gameObject.SetActive(!combat);
         if(combat)NewFight();
         else {foreach(var f in line)Destroy(f.body.gameObject);line.Clear();}
     }

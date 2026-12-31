@@ -106,18 +106,19 @@ namespace FoE {
         if(lastWorld!=s||key!=lastKey){if(lastWorld!=s)poses.Clear();lastWorld=s;lastKey=key;Scenery();}
         int i=0;
         bool steel=s.Known(5);
-        SyncGuards(dt);
+        SyncGuards(dt);DropSpears();
         foreach(var u in s.People){
             if(u.Musket)continue;
             V dest=new V((float)u.X,0,-(float)u.Y);
             Pose pose;if(!poses.TryGetValue(u,out pose)){pose=new Pose{pos=dest};poses.Add(u,pose);}
+            float stride=0;
             V delta=dest-pose.pos;
             bool walking=delta.sqrMagnitude>.0004f;
             if(!s.Paused){
                 if(walking){
                     pose.angle=Mathf.MoveTowardsAngle(pose.angle,Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg,dt*640*s.Rate);
                     var next=V.MoveTowards(pose.pos,dest,dt*3.3f*s.Rate);
-                    pose.cycle+=V.Distance(next,pose.pos)*5.4f;pose.pos=next;
+                    stride=V.Distance(next,pose.pos);pose.cycle+=stride*5.4f;pose.pos=next;
                 }
             }
             int tool=0;
@@ -130,6 +131,11 @@ namespace FoE {
                 pose.angle=Mathf.Atan2(site.X-dest.x,-site.Y-dest.z)*Mathf.Rad2Deg;
             }
             V p=pose.pos;p.y=Height(p.x,-p.z);
+            if(u.Soldier){
+                Spear(u,p,pose.angle,stride,walking,dt);
+                if(u.Selected)builder.Ring(p,pose.angle);
+                i++;continue;
+            }
             builder.Actor(p,pose.angle,walking?Mathf.Sin(pose.cycle):0,swing,u.Soldier,u.Selected,u.Carry>0,i++,era,steel,tool,economy||zoom>19);
         }
         builder.Finish(actors);

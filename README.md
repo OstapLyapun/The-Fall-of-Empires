@@ -114,6 +114,8 @@
 
 Скелет і анімації мушкетера містяться в SourceArt/Musketeer_Game.glb. Модель із Meshy посаджено на цей скелет у SourceArt/Musketeer_Meshy.glb (16 000 трикутників, текстура 1024 px). Щоб перебудувати її з OBJ, виконайте `blender -b --python SourceArt/musketeer.py -- шлях/до/model.obj`, а потім `node SourceArt/prepare.mjs Musketeer_Meshy.glb`. Без аргументу prepare.mjs відновлює стару модель. Підготовлені дані вже входять до проєкту Unity.
 
+Списник у поселенні використовує модель Meshy зі скелетом і анімаціями ходьби та удару списом. Коли ворог поруч, списник атакує, а в спокої стоїть на місці. Ресурси Spearman.bytes і SpearmanSkin.png створює `node SourceArt/spearman.mjs шлях/до/spearman.glb` (потрібен ImageMagick). Вихідний GLB у репозиторій не входить.
+
 ## Як почати
 
 Запустіть TheFallOfEmpires.exe з папки Builds/Win15 або розпакованого архіву Windows. Усі вісім робітників вибрані. На карті вже є зала, житло та склад.

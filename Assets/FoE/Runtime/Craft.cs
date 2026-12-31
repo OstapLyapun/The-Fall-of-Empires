@@ -214,12 +214,15 @@ namespace FoE {
             }
         }
         if(loaded)Beam(hips-z*.27f,hips-z*.27f+up*.46f,.19f,oak,9,.24f);
-        if(selected){
-            for(int i=0;i<24;i++){
-                float a=i*Mathf.PI/12,b=(i+1)*Mathf.PI/12;
-                V u=x*Mathf.Sin(a)+z*Mathf.Cos(a),v=x*Mathf.Sin(b)+z*Mathf.Cos(b),basePt=p+up*.065f;
-                Face(basePt+u*.51f,basePt+v*.51f,basePt+v*.46f,0xffdc74,basePt+u*.46f);
-            }
+        if(selected)Ring(p,angle);
+    }
+    public void Ring(V p,float angle){
+        Quaternion q=Quaternion.Euler(0,angle,0);
+        V x=q*right,z=q*fwd;
+        for(int i=0;i<24;i++){
+            float a=i*Mathf.PI/12,b=(i+1)*Mathf.PI/12;
+            V u=x*Mathf.Sin(a)+z*Mathf.Cos(a),v=x*Mathf.Sin(b)+z*Mathf.Cos(b),basePt=p+up*.065f;
+            Face(basePt+u*.51f,basePt+v*.51f,basePt+v*.46f,0xffdc74,basePt+u*.46f);
         }
     }
  }

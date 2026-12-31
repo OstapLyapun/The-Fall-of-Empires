@@ -50,7 +50,7 @@ namespace FoE {
         gameObject.AddComponent<MeshFilter>().sharedMesh=landscape;
         gameObject.AddComponent<MeshRenderer>().sharedMaterial=ground;CreateModels();
     }
-    void OnDestroy(){Destroy(timber);Destroy(chart);if(rig!=null)rig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);Destroy(shadow);}
+    void OnDestroy(){Destroy(timber);Destroy(chart);if(rig!=null)rig.Free();if(spearRig!=null)spearRig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);Destroy(shadow);}
     void OnDisable(){keys.Clear();drag=false;}
     void OnApplicationFocus(bool focus){if(!focus)keys.Clear();}
     int Held(KeyCode k){return keys.Contains(k)?1:0;}
