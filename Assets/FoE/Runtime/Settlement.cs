@@ -77,6 +77,16 @@ namespace FoE {
         Food-=10;Wood-=4;u.Soldier=true;Idle(u);Note("Робітник став списником");
     }
     public void All(){foreach(var a in People)a.Selected=!a.Soldier;}
+    public const int Reach=20;
+    static bool Spent(Place a){return a.K>=3&&a.K<=7&&a.Ready&&a.Left<=0;}
+    static int Group(int k){return k>=3&&k<=5?3:k;}
+    bool Retarget(Villager u,int k){
+        int x=(int)Math.Round(u.X),y=(int)Math.Round(u.Y);
+        var near=Enumerable.Range(0,Sites.Count).Where(i=>Sites[i].Source&&Sites[i].K<8&&Group(Sites[i].K)==Group(k)&&Distance(x,y,Sites[i])<=Reach)
+            .OrderBy(i=>Distance(x,y,Sites[i])).Take(3).ToList();
+        foreach(int i in near){Idle(u);u.Job=i;if(Route(u,i))return true;}
+        Idle(u);Notice="Поблизу немає джерела — "+new Place{K=k}.Resource;return false;
+    }
     static void Idle(Villager u){u.Target=-1;u.Path.Clear();u.Destination=-1;u.Job=-1;u.Action=0;}
     public void Stop(){foreach(var a in People)if(a.Selected)Idle(a);Note("Зупинено");}
     public bool Build(int k,int x,int y){
@@ -264,13 +274,14 @@ namespace FoE {
             if(u.Destination==-1)continue;
             if(u.Carry>0){
                 if(u.Kind==6)Stone+=u.Carry;else if(u.Kind>=7)Food+=u.Carry;else Wood+=u.Carry;
-                u.Carry=0;if(u.Job>=0)Route(u,u.Job);else Idle(u);continue;
+                u.Carry=0;if(u.Job>=0&&Spent(Sites[u.Job]))Retarget(u,Sites[u.Job].K);else if(u.Job>=0)Route(u,u.Job);else Idle(u);continue;
             }
             if(u.Job<0){Idle(u);continue;}
             var a=Sites[u.Job];
             if(!a.Ready){
                 if(--a.Work==0){Note("Збудовано — "+Names[a.K]);int finished=u.Job;foreach(var b in People)if(b.Job==finished&&b.Carry==0&&a.K!=8)Idle(b);}
-            }else if(!a.Source)Idle(u);
+            }else if(Spent(a))Retarget(u,a.K);
+            else if(!a.Source)Idle(u);
             else if(++u.Action>=30){
                 u.Action=0;u.Kind=a.K;u.Carry=Math.Min(a.Left,a.K==8?(Known(3)?15:10):Known(8)?12:Known(1)?7:5);a.Left-=u.Carry;Return(u);
             }
