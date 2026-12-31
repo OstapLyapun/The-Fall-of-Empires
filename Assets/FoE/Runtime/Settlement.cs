@@ -261,6 +261,11 @@ namespace FoE {
         if(Food<12||Wood<5){Notice="Потрібно 12 їжі та 5 деревини";return;}
         Food-=12;Wood-=5;QueueSize++;Note("Мушкетер у черзі");
     }
+    public bool CancelHire(){
+        if(QueueSize<=0){Notice="Черга найму порожня";return false;}
+        QueueSize--;Food+=12;Wood+=5;if(QueueSize==0)Training=0;
+        Note("Найм скасовано. Повернуто 12 їжі та 5 деревини");return true;
+    }
     void Train(){
         if(QueueSize==0)return;
         if(++Training<TrainTime)return;
