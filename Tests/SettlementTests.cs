@@ -89,7 +89,9 @@ class VillageTest {
   int food=s.Food;Run(s,300);Check(s.Food>food,"field produces");
   Check(s.Build(1,38,34),"house");Run(s,180);Check(s.Capacity==20,"housing");
   s.Study(2);Check(s.Research==-1,"prerequisite");
-  s.Study(1);Run(s,200);s.Study(2);Run(s,250);int pop=s.People.Count;s.Recruit();
+  s.Study(1);Run(s,200);s.Study(2);Check(s.Research==-1,"bronze spears need casting and the bronze age");
+  foreach(int i in new[]{12,13})s.Science[i]=Settlement.Duration[i];s.Smelted=true;s.Bronze=1;
+  s.Study(2);Run(s,250);int pop=s.People.Count;s.Recruit();
   Check(s.Troops==0&&s.QueueSize==0&&s.People.Count==pop,"barracks required");
   s.Sites.Add(new Place{K=9,X=10,Y=10});
   s.Recruit();Check(s.QueueSize==1&&s.Troops==0,"spear training");

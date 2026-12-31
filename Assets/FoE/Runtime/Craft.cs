@@ -143,6 +143,47 @@ namespace FoE {
             }
         }
     }
+    // A timber headframe over the shaft, a winch wheel and a heap of ore of the deposit's colour.
+    public void Mine(bool ready){
+        Box(-up*.5f,4.2f,.62f,4.2f,0x6d5f50);
+        Box(up*.1f,1.5f,.12f,1.5f,0x1c1814);
+        for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2)Beam(new V(i*.95f,.1f,j*.95f),new V(i*.22f,3.3f,j*.22f),.11f,bark);
+        if(!ready)return;
+        for(int i=-1;i<=1;i+=2){Box(new V(i*.8f,.1f,0),.16f,.3f,1.7f,wood);Box(new V(0,.1f,i*.8f),1.7f,.3f,.16f,wood);}
+        Beam(new V(-.35f,3.25f,0),new V(.35f,3.25f,0),.07f,oak);
+        for(int j=0;j<8;j++){
+            float a=j*Mathf.PI/4,b=(j+1)*Mathf.PI/4;
+            Beam(new V(0,3.25f+.55f*Mathf.Cos(a),.55f*Mathf.Sin(a)),new V(0,3.25f+.55f*Mathf.Cos(b),.55f*Mathf.Sin(b)),.05f,wood,5);
+        }
+        Beam(up*3.25f,up*.4f,.02f,0x3a3026,4);
+        for(int j=0;j<14;j++){
+            V p=new V(1.25f+Noise()*.7f,.12f+(j>9?.22f:0),-1.3f+Noise()*.9f);
+            Beam(p,p+up*(.18f+Noise()*.12f),.22f+Noise()*.1f,j%3==0?0x9a5d34:0xb8733f,6,.06f);
+        }
+        Box(new V(-1.35f,.1f,1.25f),.95f,.42f,.62f,oak);
+    }
+    // A stone smelting furnace with a tall chimney, bellows and the glow of the hearth.
+    public void Foundry(bool ready){
+        Box(-up*.55f,4.7f,.66f,4.3f,0x6f6660);
+        if(!ready){
+            for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2)Beam(new V(i*1.6f,0,j*1.4f),new V(i*1.6f,2.6f,j*1.4f),.1f,bark);
+            Box(new V(-.2f,.1f,0),1.9f,.9f,1.9f,0x8b8178);return;
+        }
+        Box(new V(-.3f,.1f,0),2.6f,1.9f,2.4f,0x8b8178);
+        Box(new V(-.3f,2f,0),2.3f,.25f,2.1f,0x6b625b);
+        Box(new V(-.3f,.35f,-1.21f),1f,.85f,.06f,0x241a14);
+        Box(new V(-.3f,.42f,-1.25f),.7f,.5f,.06f,0xf08a2c);
+        Box(new V(-.3f,.52f,-1.28f),.38f,.28f,.05f,0xffd27a);
+        Box(new V(-.95f,2.2f,.4f),.8f,2.8f,.8f,0x7a716a);
+        Box(new V(-.95f,4.9f,.4f),.95f,.2f,.95f,0x5a514b);
+        for(int i=-1;i<=1;i+=2){
+            V post=new V(1.65f,0,i*1.25f);Beam(post,post+up*2.4f,.1f,bark);
+        }
+        Beam(new V(1.65f,2.4f,-1.4f),new V(1.65f,2.4f,1.4f),.1f,wood);
+        Box(new V(1.45f,.1f,.35f),.75f,.45f,.95f,0x5b3d24);
+        Box(new V(1.45f,.55f,.35f),.6f,.1f,.8f,0x8a6a48);
+        for(int j=0;j<6;j++)Box(new V(1.35f,.1f+j*.14f,-.75f),.5f,.13f,.3f,j%2==0?0xc88a3c:0xd89b4c);
+    }
     public void Actor(V p,float angle,float stride,float swing,bool soldier,bool selected,bool loaded,int id,int era,bool steel,int tool,bool simple){
         Quaternion q=Quaternion.Euler(0,angle,0);
         V x=q*right,z=q*fwd;

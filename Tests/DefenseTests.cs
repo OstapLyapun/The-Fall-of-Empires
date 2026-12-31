@@ -65,14 +65,14 @@ class DefenseTests {
   m.Raid();m.Focus(m.Raiders[0]);Check(m.People.Where(u=>u.Soldier).All(u=>u.Target==0),"focus fire after formation");
  }
  static Settlement Barracks(){
-  var s=Settlement.New();s.Sites.Add(new Place{K=9,X=38,Y=34});s.Science[7]=Settlement.Duration[7];return s;
+  var s=Settlement.New();s.Sites.Add(new Place{K=9,X=38,Y=34});s.Science[7]=Settlement.Duration[7];s.Bronze=10;return s;
  }
  static void GateExit(){
   var s=Barracks();s.Science[2]=Settlement.Duration[2];
   int pop=s.People.Count;
   s.Recruit();s.Hire();s.Recruit();
-  int food=s.Food,wood=s.Wood;
-  Check(s.CancelHire()&&s.Food==food+10&&s.Wood==wood+4&&s.TrainingOrder=="SM","mixed refund");
+  int food=s.Food,wood=s.Wood,bronze=s.Bronze;
+  Check(s.CancelHire()&&s.Food==food+10&&s.Wood==wood+4&&s.Bronze==bronze+1&&s.TrainingOrder=="SM","mixed refund");
   Run(s,s.TrainTime-1);
   Check(s.People.Count==pop&&s.SpearFirst,"workers remain until training finishes");
   s.Step();var first=s.People.Last();

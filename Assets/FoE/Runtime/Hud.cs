@@ -60,8 +60,16 @@ namespace FoE {
         GUIUtility.RotateAroundPivot(Mathf.Atan2(d.y,d.x)*Mathf.Rad2Deg,a);
         Fill(new Rect(a.x,a.y-thickness*.5f,d.magnitude,thickness),c);GUI.matrix=prev;
     }
+    static readonly Color copperTint=new Color(1,.66f,.42f),tinTint=new Color(.78f,.86f,.95f);
     void Insignia(Rect r,int id){
         if(id==0||id==1||id==2||id==5){SiteIcon(r,id==5?0:id==2?8:id+1);return;}
+        if(id==8){GUI.color=copperTint;SiteIcon(r,6);GUI.color=Color.white;Fill(new Rect(r.x+r.width*.42f,r.y+r.height*.08f,r.width*.08f,r.height*.6f),Hex(0x6b4a2c));return;}
+        if(id==9){
+            float u=r.width/100;
+            Fill(new Rect(r.x+22*u,r.y+30*u,56*u,62*u),Hex(0x6f6660));Fill(new Rect(r.x+28*u,r.y+36*u,44*u,50*u),Hex(0x4a423d));
+            Fill(new Rect(r.x+36*u,r.y+58*u,28*u,24*u),Hex(0xf0a040));Fill(new Rect(r.x+42*u,r.y+64*u,16*u,14*u),Hex(0xffe08a));
+            Fill(new Rect(r.x+58*u,r.y+6*u,14*u,26*u),Hex(0x5a514b));return;
+        }
         if(id==3||id==7){Person(r,id==3?2:3);return;}
         float q=r.width/100;float x=r.x,y=r.y;
         if(id==4){
@@ -82,7 +90,8 @@ namespace FoE {
     void Map(Rect r){
         Frame(r,iron);r=Inset(r,5);GUI.DrawTexture(r,chart);
         float dx=r.width/96,dy=r.height/76;
-        foreach(var a in s.Sites)if(a.K<3||a.K==9)Fill(new Rect(r.x+a.X*dx-3,r.y+a.Y*dy-3,7,7),Hex(0x65caff));
+        foreach(var a in s.Sites)if(a.K<3||a.K==9||a.K>=Settlement.Mine)Fill(new Rect(r.x+a.X*dx-3,r.y+a.Y*dy-3,7,7),Hex(0x65caff));
+        foreach(var a in s.Sites)if(Settlement.Ore(a.K)&&a.Left>0)Fill(new Rect(r.x+a.X*dx-2,r.y+a.Y*dy-2,5,5),a.K==14?Hex(0xe08a3c):Hex(0xd6e2ee));
         foreach(var t in s.Towns){
             var p=new Rect(r.x+t.X*dx-5,r.y+t.Y*dy-5,11,11);Fill(p,iron);Fill(Inset(p,2),Ink(t));
         }
@@ -103,25 +112,35 @@ namespace FoE {
             center=new Vector3((m.x-r.x)/dx,0,-(m.y-r.y)/dy);drag=false;e.Use();
         }
     }
-    static readonly string[] orders={"Житло","Склад","Поле","Списник","Наука","Казарма","Стрілець","Маневри"};
-    static readonly string[] tips={"Житло   •   25 деревини   •   +5 місць","Склад   •   35 деревини, 5 каменю","Поле   •   20 деревини   •   потрібне рільництво","Списник   •   10 їжі, 4 деревини   •   потрібні бронзові списи й казарма","Відкрити дерево технологій","Казарма   •   50 деревини, 10 каменю   •   R  Точка збору","Найм   •   12 їжі, 5 деревини   •   потрібні порох і казарма","Тренувальний напад або перехід до бою"};
+    static readonly string[] orders={"Житло","Склад","Поле","Списник","Наука","Казарма","Стрілець","Маневри","Копальня","Ливарня"};
+    static readonly string[] tips={"Житло   •   25 деревини   •   +5 місць","Склад   •   35 деревини, 5 каменю","Поле   •   20 деревини   •   потрібне рільництво","Списник   •   10 їжі, 4 деревини, 1 бронза   •   потрібні бронзові списи й казарма","Відкрити дерево технологій","Казарма   •   50 деревини, 10 каменю   •   R  Точка збору","Найм   •   12 їжі, 5 деревини   •   потрібні порох і казарма","Тренувальний напад або перехід до бою",
+        "Копальня   •   30 деревини, 10 каменю   •   до 5 клітин від міді чи олова","Ливарня   •   40 деревини, 20 каменю   •   2 міді, 1 олово, 1 деревина → 2 бронзи за 30 с"};
+    // The next step towards spearmen along the bronze road.
+    string SpearRoad(){
+        if(!s.Known(12))return "Наука → Гірництво → Лиття бронзи → Бронзові списи";
+        if(!s.Known(13))return "Наука → Лиття бронзи → Бронзові списи";
+        if(!s.Smelted)return s.Sites.Any(a=>a.K==Settlement.Foundry&&a.Ready)?"Ливарні потрібні 2 міді, 1 олово й 1 деревина":"0   Збудуйте ливарню й виплавте першу бронзу";
+        return s.Known(1)?"5   Наука → Бронзові списи":"5   Наука → Знаряддя → Бронзові списи";
+    }
     void Hud(float w,float h){
         float bh=BarH,y=h-bh,mw=bh*1.26f,gw=Mathf.Min(w*.41f,bh*3.4f),x=mw+10,sw=w-gw-x-6;
         Frame(new Rect(0,0,w,48),iron,true);
-        float step=Mathf.Min(145,(w-345)/6);
-        string[] values={""+s.Food,""+s.Wood,""+s.Stone,s.People.Count+" / "+s.Capacity,""+s.Troops};
-        string[] labels={"Їжа","Деревина","Камінь","Жителі","Військо"};
-        for(int i=0;i<5;i++){
+        float step=Mathf.Min(145,(w-345)/7);
+        string[] values={""+s.Food,""+s.Wood,""+s.Stone,s.Copper+" · "+s.Tin+" · "+s.Bronze,s.People.Count+" / "+s.Capacity,""+s.Troops};
+        string[] labels={"Їжа","Деревина","Камінь","Мідь · олово · бронза","Жителі","Військо"};
+        for(int i=0;i<6;i++){
             float a=12+step*i;
             Rect icon=new Rect(a,6,36,36);
-            if(i<3)SiteIcon(icon,i==0?7:i==1?4:6);else Person(icon,i-3==0?1:2);
+            if(i<3)SiteIcon(icon,i==0?7:i==1?4:6);
+            else if(i==3){GUI.color=copperTint;SiteIcon(icon,6);GUI.color=Color.white;}
+            else Person(icon,i-4==0?1:2);
             Label(new Rect(a+40,4,step-39,17),labels[i],12,muted);
             Label(new Rect(a+40,19,step-39,24),values[i],16,ivory,false,true);
             Fill(new Rect(a+step-6,9,1,30),brass);
         }
-        float free=w-352-step*5;
+        float free=w-352-step*6;
         float quality=free>295?133:0;
-        if(Button(new Rect(10+step*5,7,free-quality,34),s.Clock,s.Paused))s.Paused=!s.Paused;
+        if(Button(new Rect(10+step*6,7,free-quality,34),s.Clock,s.Paused))s.Paused=!s.Paused;
         if(quality>0&&Button(new Rect(w-342-quality+4,7,quality-4,34),economy?"F6   Економний":"F6   Деталі",economy))Key(KeyCode.F6);
         int pending=OfferCount();
         string diplomacy="P   Дипломатія";
@@ -134,23 +153,26 @@ namespace FoE {
         if(Button(new Rect(w-172,7,164,34),"F8   Мушкетери")){rallySite=-1;FightToggle();return;}
         Frame(new Rect(0,y,w,bh),iron,true);Map(new Rect(4,y+4,mw-6,bh-8));
         hint=null;
-        for(int i=0;i<8;i++){
-            float cw=(gw-10)/4,ch=(bh-12)/2;
-            var r=new Rect(w-gw+3+i%4*cw,y+5+i/4*ch,cw-2,ch-2);
+        for(int i=0;i<10;i++){
+            float cw=(gw-10)/5,ch=(bh-12)/2;
+            var r=new Rect(w-gw+3+i%5*cw,y+5+i/5*ch,cw-2,ch-2);
             bool hover=r.Contains(Event.current.mousePosition);
-            bool locked=i==2&&!s.Known(0)||i==3&&(!s.Known(2)||!s.HasBarracks)||i==6&&(!s.Known(7)||!s.HasBarracks);
+            bool locked=i==2&&!s.Known(0)||i==3&&(!s.Known(2)||!s.HasBarracks)||i==6&&(!s.Known(7)||!s.HasBarracks)||i==8&&!s.Known(12)||i==9&&!s.Known(13);
             if(hover){
                 hint=tips[i];
                 if(i==3){
-                    if(!s.Known(2))hint=s.Known(1)?"5   Наука → Бронзові списи":"5   Наука → Знаряддя → Бронзові списи";
+                    if(!s.Known(2))hint=SpearRoad();
                     else if(!s.HasBarracks)hint="6   Збудуйте казарму для найму списників";
+                    else if(s.Bronze<1)hint="Немає бронзи   •   "+(s.Sites.Any(a=>a.K==Settlement.Foundry&&a.Ready)?"ливарні потрібні мідь, олово й деревина":"збудуйте ливарню (0)");
                 }
+                if(i==8&&!s.Known(12))hint="5   Наука → Гірництво";
+                if(i==9&&!s.Known(13))hint=s.Known(12)?"5   Наука → Лиття бронзи":"5   Наука → Гірництво → Лиття бронзи";
             }
             Frame(r,hover?Hex(0x825630):i==4&&s.Research>=0?Hex(0x284637):Hex(0x2b211b));
             float side=Mathf.Min(cw-12,ch-24);
             if(locked)GUI.color=new Color(.64f,.6f,.55f);
             Insignia(new Rect(r.center.x-side*.5f,r.y+3,side,side),i);GUI.color=Color.white;
-            Label(new Rect(r.x+6,r.y+4,16,17),""+(i+1),12,brass,false,true);
+            Label(new Rect(r.x+6,r.y+4,16,17),""+(i+1)%10,12,brass,false,true);
             Label(new Rect(r.x+3,r.yMax-22,r.width-6,19),i==7&&s.Raiders.Count>0?"До бою":i==6?(s.Known(9)?"Стрілець":"Мушкетер"):orders[i],cw<95?11:13,locked?muted:ivory,true,true);
             if(locked){
                 var badge=new Rect(r.xMax-21,r.y+7,13,11);
@@ -170,7 +192,7 @@ namespace FoE {
         if(troops>0&&tw>=116){
             if(Button(new Rect(tx,y+30,tw/2-1,24),tw<190?"L":"L  Лінія",formation==FormationMode.Line))ChooseFormation(FormationMode.Line);
             if(Button(new Rect(tx+tw/2,y+30,tw/2,24),tw<190?"C":"C  Колона",formation==FormationMode.Column))ChooseFormation(FormationMode.Column);
-        }else Label(new Rect(tx,y+32,tw,21),Settlement.Ages[s.Era]+"   •   "+s.Science.Where((v,i)=>s.Known(i)).Count()+" / 12",14,muted);
+        }else Label(new Rect(tx,y+32,tw,21),Settlement.Ages[s.Era]+"   •   "+s.Science.Where((v,i)=>s.Known(i)).Count()+" / "+Settlement.Tech.Length,14,muted);
         if(tw>360){
             int active=0,idle=0;
             foreach(var u in s.People)if(!u.Soldier){

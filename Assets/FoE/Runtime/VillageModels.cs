@@ -52,7 +52,8 @@ namespace FoE {
         foreach(var a in s.Sites)if(s.Exists(a)){
             if(combat && a.X>=16 && a.X<=44 && a.Y>=48 && a.Y<=70)continue;
             int k=a.K;
-            float width=k==0||k==10?8.6f:k==8?6:k<3?5.6f:k==6?2.3f:k==7?1.94f:3.2f+(a.X*13+a.Y)%11*.12f;
+            bool ore=Settlement.Ore(k);
+            float width=ore?2.3f:k==0||k==10?8.6f:k==8?6:k<3?5.6f:k==6?2.3f:k==7?1.94f:3.2f+(a.X*13+a.Y)%11*.12f;
             V p=new V(a.X,Height(a.X,a.Y),-a.Y);
             float r=width*5;
             for(int j=-(int)r;j<=r;j++)for(int i=-(int)r;i<=r;i++){
@@ -62,9 +63,9 @@ namespace FoE {
                 byte v=(byte)Mathf.Min(pixels[index].r,255-132*Mathf.Pow(Mathf.Max(0,1-d),2));
                 pixels[index]=new Color32(v,v,v,255);
             }
-            if(k<3||k>=9){
+            if(!ore&&(k<3||k>=9)){
                 Town town=k==10?s.Towns.Find(t=>t.X==a.X&&t.Y==a.Y):null;
-                int key=town!=null?100+10*town.Level+(int)town.Status:k==0&&a.Ready?200+s.Era:k+(a.Ready?0:3);
+                int key=town!=null?100+10*town.Level+(int)town.Status:k==0&&a.Ready?200+s.Era:k>=Settlement.Mine?300+2*k+(a.Ready?1:0):k+(a.Ready?0:3);
                 if(!library.ContainsKey(key)){
                     var mesh=new Mesh();
                     if(k==0&&a.Ready)LoadBuilding(mesh,"Hall"+s.Era);
@@ -72,7 +73,9 @@ namespace FoE {
                     else if(a.Ready&&(k==2||k==12))LoadBuilding(mesh,"Storehouse");
                     else if((k==9||k==13)&&a.Ready)LoadBuilding(mesh,"Barracks");
                     else{
-                        if(town!=null)builder.Fortress(town.Level,Banner(town));
+                        if(k==Settlement.Mine)builder.Mine(a.Ready);
+                        else if(k==Settlement.Foundry)builder.Foundry(a.Ready);
+                        else if(town!=null)builder.Fortress(town.Level,Banner(town));
                         else builder.House(k>=11?k-10:k,a.Ready);
                         builder.Finish(mesh);
                     }
@@ -81,7 +84,9 @@ namespace FoE {
                 var obj=Attach(transform,Settlement.Names[k],library[key],craft).gameObject;
                 obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,k==0?15:k==9?0:-23,0);houses.Add(a,obj);
             }else{
-                Rect uv=atlas[k];float h=width*uv.height/uv.width;
+                Rect uv=atlas[ore?6:k];float h=width*uv.height/uv.width;
+                // Deposits reuse the stone sprite, tinted copper or tin.
+                Color hue=k==14?new Color(1,.62f,.38f):k==15?new Color(.8f,.88f,.98f):Color.white;
                 int n=pts.Count;
                 for(int j=0;j<4;j++){
                     bool east=j==1||j==2,top=j>=2;
@@ -89,7 +94,7 @@ namespace FoE {
                     tex.Add(new Vector2((east?uv.xMax:uv.xMin)/1254f,1-(top?uv.yMin:uv.yMax)/1254f));
                     float y=top?h:0;
                     off.Add(new Vector2(width*(east?.5f:-.5f),y-width*(k==8?.29f:.09f)));
-                    tint.Add(Color.white*(.72f+.016f*((a.X+a.Y)%12)));
+                    tint.Add(hue*(.72f+.016f*((a.X+a.Y)%12)));
                 }
                 tris.AddRange(new[]{n,n+1,n+2,n,n+2,n+3});
             }
@@ -125,7 +130,7 @@ namespace FoE {
             float swing=0;
             if(!u.Soldier&&u.Job>=0&&u.Job<s.Sites.Count&&!walking&&u.Path.Count==0&&u.Carry==0){
                 var site=s.Sites[u.Job];
-                tool=site.K==6?2:site.K>=3&&site.K<=5?1:0;
+                tool=site.K==6||Settlement.Ore(site.K)?2:site.K>=3&&site.K<=5?1:0;
                 float phase=Mathf.Repeat((s.Tick+i*3+clock*10f)/(tool==2?15f:10f),1);
                 swing=Mathf.SmoothStep(0,1,phase<.68f?1-phase/.68f:(phase-.68f)/.32f);
                 pose.angle=Mathf.Atan2(site.X-dest.x,-site.Y-dest.z)*Mathf.Rad2Deg;

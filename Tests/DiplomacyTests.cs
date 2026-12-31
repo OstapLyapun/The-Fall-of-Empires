@@ -54,7 +54,7 @@ class DiplomacyTests {
   for(int i=0;i<5;i++)b.Trades.Add(new Trade{Tick=i,Offer=0,Gave="Деревина",Paid=15,Got="Їжа",Received=12});
   b.Trades.Insert(0,new Trade{Tick=-1,Offer=7});
   var trimmed=Reload(s,false).Towns[1];
-  Check(trimmed.Trades.Count==10&&trimmed.Trades.All(x=>x.Offer>=0&&x.Offer<=2)&&trimmed.Trades.Last().Tick==4,"overlong history trimmed on load");
+  Check(trimmed.Trades.Count==10&&trimmed.Trades.All(x=>x.Offer>=0&&x.Offer<Settlement.Offers)&&trimmed.Trades.Last().Tick==4,"overlong history trimmed on load");
  }
  static void Quotes(){
   int[] gain={12,12,6};string[] get={"їжі","деревини","каменю"};
@@ -74,7 +74,7 @@ class DiplomacyTests {
   Check(w.QuoteExchange(a,0).Ready,"peace market open");
   w.Negotiate(a,Treaty.War);Refused(w,a,0,"Торгівля можлива в мирі або союзі","war");
   w.Negotiate(a,Treaty.Truce);Refused(w,a,1,"Торгівля можлива в мирі або союзі","truce");
-  Refused(w,a,3,"Невідомий вид обміну","unknown offer");
+  Refused(w,a,Settlement.Offers,"Невідомий вид обміну","unknown offer");
   var p=Settlement.New();var b=p.Towns[1];
   p.Wood=14;Refused(p,b,0,"Бракує деревини","player short of timber");
   p.Food=14;Refused(p,b,1,"Бракує їжі","player short of food for timber");Refused(p,b,2,"Бракує їжі","player short of food for stone");
@@ -92,7 +92,7 @@ class DiplomacyTests {
  static void Deals(){
   var s=Settlement.New();var a=s.Towns[0];var b=s.Towns[1];Calm(a);Calm(b);s.Food=s.Wood=500;Army(s,3);
   Check(a.DealOffer==-1&&b.DealOffer==-1,"no deals by default");
-  Check(!s.SetDeal(b,3,0)&&!s.SetDeal(b,0,-1)&&!s.CancelDeal(b)&&b.DealOffer==-1,"invalid deal refused");
+  Check(!s.SetDeal(b,Settlement.Offers,0)&&!s.SetDeal(b,0,-1)&&!s.CancelDeal(b)&&b.DealOffer==-1,"invalid deal refused");
   int logs=s.Log.Count;
   Check(s.SetDeal(b,0,100)&&b.DealOffer==0&&b.DealKeep==100&&b.DealNext==s.Tick+Settlement.MarketDelay&&s.Log.Count==logs+1,"deal set");
   Check(Ticks(s,b,Settlement.MarketDelay-1)==0,"first exchange waits MarketDelay");

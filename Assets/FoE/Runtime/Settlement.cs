@@ -9,10 +9,12 @@ namespace FoE {
     public int K,X,Y,Left,Work;
     // Barracks flag as a cell index; -1 keeps recruits at the gate. Older saves omit it.
     [System.ComponentModel.DefaultValue(-1)] public int Rally=-1;
+    // Ticks into the current smelt of a foundry; 0 while it waits for ore.
+    public int Melt;
     public bool Ready {get{return Work==0;}}
-    public int Radius {get{return K==0||K==10?3:K>=11||K==1||K==2||K==9||K==8?2:0;}}
-    public bool Source {get{return K>=3&&K<=8&&Ready&&Left>0;}}
-    public string Resource {get{return K==6?"Камінь":K==7||K==8?"Їжа":"Деревина";}}
+    public int Radius {get{return K==0||K==10?3:Settlement.Ore(K)?0:K>=11||K==1||K==2||K==9||K==8?2:0;}}
+    public bool Source {get{return (K>=3&&K<=8||Settlement.Ore(K))&&Ready&&Left>0;}}
+    public string Resource {get{return K==6?"Камінь":K==7||K==8?"Їжа":K==14?"Мідь":K==15?"Олово":"Деревина";}}
  }
  public class Villager {
     public double X,Y;
@@ -23,14 +25,23 @@ namespace FoE {
  public partial class Settlement {
     public const int W=96,H=76;
     public int Food=100,Wood=120,Stone=40,Tick,Rate=1,Research=-1,Growth,Consumption;
+    // Copper and tin ore and the bronze cast from them. Saves before 0.18 have none.
+    public int Copper,Tin,Bronze;
+    // The first own smelt starts the bronze age.
+    public bool Smelted;
     public bool Paused;
 
     public List<Place> Sites=new List<Place>();
     public List<Villager> People=new List<Villager>();
     public List<string> Log=new List<string>();
     public string Notice="Оберіть робітників і натисніть ПКМ на дерево, ягоди або камінь";
-    public static readonly int[] Cost={200,25,35,0,0,0,0,0,20,50};
-    public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Поле","Казарма","Фортеця","Дім","Комора","Гарнізон"};
+    public static readonly int[] Cost={200,25,35,0,0,0,0,0,20,50,0,0,0,0,0,0,30,40};
+    public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Поле","Казарма","Фортеця","Дім","Комора","Гарнізон","Мідь","Олово","Копальня","Ливарня"};
+    public const int Mine=16,Foundry=17,MineReach=5;
+    public static bool Ore(int k){return k==14||k==15;}
+    public static int StoneCost(int k){return k==9?10:k==2?5:k==Mine?10:k==Foundry?20:0;}
+    // Work units of one builder: 10 per second.
+    public static int BuildWork(int k){return k==9||k==Mine?400:k==2?300:k==Foundry?500:200;}
 
 
     public bool Known(int i){return Science[i]>=Duration[i];}
@@ -41,7 +52,7 @@ namespace FoE {
     public void Note(string s){Notice=s;Log.Add(Clock.Substring(0,5)+"   "+s);if(Log.Count>30)Log.RemoveAt(0);}
     public static double Bank(double y){return 46+Math.Sin(y*.18)*1.6+Math.Sin(y*.35)*.6;}
     public static bool Water(int x,int y){return x>=Bank(y)&&x<Bank(y)+6&&Math.Abs(y-35)>2&&Math.Abs(y-61)>1;}
-    public bool Exists(Place p){return p.K<3||p.K>=8||p.Left>0;}
+    public bool Exists(Place p){return p.K<3||p.K>=8&&!Ore(p.K)||p.Left>0;}
     public static int Distance(int x,int y,Place a){return Math.Max(Math.Abs(a.X-x),Math.Abs(a.Y-y));}
     public static Settlement New(){
         var s=new Settlement();
@@ -57,9 +68,20 @@ namespace FoE {
             }
         }
         for(int i=0;i<8;i++)s.People.Add(new Villager{X=28+i%4*1.6,Y=37+i/4*2,Selected=true});
-        s.FoundTowns();return s;
+        s.AddOre();s.FoundTowns();return s;
     }
-    void Add(int k,int x,int y){Sites.Add(new Place{X=x,Y=y,K=k,Left=k==8?int.MaxValue:k==6?200:k==7?140:75});}
+    // Copper lies on the home bank; the only tin is across the central ford, on the raiders' road.
+    // Saves before 0.18 get the deposits on load wherever the ground is still free.
+    void AddOre(){
+        if(Sites.Any(a=>Ore(a.K)))return;
+        foreach(var d in new[]{new[]{14,12,40},new[]{14,13,41},new[]{14,11,41},new[]{15,57,40},new[]{15,58,41}})
+            if(!Sites.Any(a=>Exists(a)&&Distance(d[1],d[2],a)<=a.Radius))Add(d[0],d[1],d[2]);
+    }
+    void Add(int k,int x,int y){Sites.Add(new Place{X=x,Y=y,K=k,Left=k==8?int.MaxValue:k==6?200:k==7?140:k==14?120:k==15?60:75});}
+    // Ore can be dug once mining is known and a finished mine stands near the deposit.
+    public bool Minable(Place a){return Ore(a.K)&&Known(12)&&Sites.Any(m=>m.K==Mine&&m.Ready&&Distance(m.X,m.Y,a)<=MineReach);}
+    public bool NearOre(int x,int y){return Sites.Any(d=>Ore(d.K)&&d.Left>0&&Distance(x,y,d)<=MineReach);}
+    public bool CanPlace(int k,int x,int y){return Fit(x,y)&&(k!=Mine||NearOre(x,y));}
     public bool Fit(int x,int y){
         if(!CanOwn(x,y)||x<3||x>=W-3||y<3||y>=H-3||Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius+2))return false;
         if(People.Any(a=>Math.Abs(a.X-x)<2.6&&Math.Abs(a.Y-y)<2.6))return false;
@@ -68,17 +90,17 @@ namespace FoE {
     }
     public void Study(int i){
         if(Known(i)){Notice="Цю технологію вже відкрито";return;}
-        if(!Available(i)){Notice="Спочатку дослідіть — "+Tech[Needs[i].First(n=>!Known(n))];return;}
+        if(!Available(i)){Notice="Спочатку потрібно — "+Missing(i);return;}
         Research=i;Note("Дослідження — "+Tech[i]);
     }
     public void Recruit(){Enlist(false);}
     public void All(){foreach(var a in People)a.Selected=!a.Soldier;}
     public const int Reach=20;
-    static bool Spent(Place a){return a.K>=3&&a.K<=7&&a.Ready&&a.Left<=0;}
+    static bool Spent(Place a){return (a.K>=3&&a.K<=7||Ore(a.K))&&a.Ready&&a.Left<=0;}
     static int Group(int k){return k>=3&&k<=5?3:k;}
     bool Retarget(Villager u,int k){
         int x=(int)Math.Round(u.X),y=(int)Math.Round(u.Y);
-        var near=Enumerable.Range(0,Sites.Count).Where(i=>Sites[i].Source&&Sites[i].K<8&&Group(Sites[i].K)==Group(k)&&Distance(x,y,Sites[i])<=Reach)
+        var near=Enumerable.Range(0,Sites.Count).Where(i=>Sites[i].Source&&(Sites[i].K<8||Minable(Sites[i]))&&Group(Sites[i].K)==Group(k)&&Distance(x,y,Sites[i])<=Reach)
             .OrderBy(i=>Distance(x,y,Sites[i])).ToList();
         var reached=near.Count>1?new bool[W*H]:null;
         // A failed route has already explored every accessible tile.
@@ -103,7 +125,7 @@ namespace FoE {
             if(!Sites[u.Job].Ready)return Duty.Build;
         }
         int kind=u.Carry>0?u.Kind:Sites[u.Job].K;
-        return kind==6?Duty.Stone:kind>=7?Duty.Food:Duty.Wood;
+        return kind==6||Ore(kind)?Duty.Stone:kind>=7?Duty.Food:Duty.Wood;
     }
     public bool SelectWorkers(Duty duty){
         if(duty==Duty.Military||!People.Any(u=>WorkGroup(u)==duty))return false;
@@ -113,13 +135,16 @@ namespace FoE {
     static void Idle(Villager u){u.Target=-1;u.Path.Clear();u.Destination=-1;u.Job=-1;u.Action=0;}
     public void Stop(){foreach(var a in People)if(a.Selected)Idle(a);Note("Зупинено");}
     public bool Build(int k,int x,int y){
-        if(k!=1&&k!=2&&k!=8&&k!=9)return false;
+        if(k!=1&&k!=2&&k!=8&&k!=9&&k!=Mine&&k!=Foundry)return false;
         if(k==8&&!Known(0)){Notice="Для поля потрібне рільництво";return false;}
+        if(k==Mine&&!Known(12)){Notice="Для копальні потрібне гірництво";return false;}
+        if(k==Foundry&&!Known(13)){Notice="Для ливарні потрібне лиття бронзи";return false;}
         if(!People.Any(a=>a.Selected&&!a.Soldier)){Notice="Спочатку виберіть будівельників";return false;}
         if(!CanOwn(x,y)){Notice="Ця земля належить іншому місту";return false;}
         if(!Fit(x,y)){Notice="Потрібна вільна ділянка 5 × 5";return false;}
-        if(Wood<Cost[k]||Stone<(k==9?10:k==2?5:0)){Notice="Бракує будівельних матеріалів";return false;}
-        Wood-=Cost[k];if(k==9)Stone-=10;else if(k==2)Stone-=5;Add(k,x,y);Sites.Last().Work=k==9?400:k==2?300:200;
+        if(k==Mine&&!NearOre(x,y)){Notice="Копальню ставлять до 5 клітин від покладу міді чи олова";return false;}
+        if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
+        Wood-=Cost[k];Stone-=StoneCost(k);Add(k,x,y);Sites.Last().Work=BuildWork(k);
         Command(x,y,Sites.Count-1);return true;
     }
     bool[] Grid(){
@@ -169,6 +194,9 @@ namespace FoE {
         if(x<0||x>=W||y<0||y>=H)return;
         if(Selected==0){Notice="Виберіть людей лівою кнопкою";return;}
         if(site>=0&&Sites[site].Ready&&!Sites[site].Source)site=-1;
+        if(site>=0&&Ore(Sites[site].K)&&!Minable(Sites[site])){
+            Notice=Known(12)?"Біля покладу потрібна готова копальня (9)":"Для видобутку руди дослідіть гірництво";return;
+        }
         var grid=Grid();int assigned=0;
         foreach(var u in People.Where(a=>a.Selected)){
             if(site>=0&&u.Soldier)continue;
@@ -259,9 +287,9 @@ namespace FoE {
         if(!Known(gun?7:2)){Notice=gun?"Для найму дослідіть порох (5)":"Потрібні бронзові списи";return;}
         if(!HasBarracks){Notice="Спочатку збудуйте казарму (6)";return;}
         if(People.Count+QueueSize>=Capacity){Notice="Потрібне додаткове житло";return;}
-        int food=gun?12:10,wood=gun?5:4;
-        if(Food<food||Wood<wood){Notice="Потрібно "+food+" їжі та "+wood+" деревини";return;}
-        Food-=food;Wood-=wood;
+        int food=gun?12:10,wood=gun?5:4,bronze=gun?0:1;
+        if(Food<food||Wood<wood||Bronze<bronze){Notice="Потрібно "+food+" їжі, "+wood+" деревини"+(gun?"":" та 1 бронза");return;}
+        Food-=food;Wood-=wood;Bronze-=bronze;
         TrainingOrder+=gun?"M":"S";QueueSize++;
         Note(gun?"Мушкетер у черзі":"Списник у черзі");
     }
@@ -270,8 +298,8 @@ namespace FoE {
         bool spear=TrainingOrder[QueueSize-1]=='S';
         int food=spear?10:12,wood=spear?4:5;
         TrainingOrder=TrainingOrder.Substring(0,--QueueSize);
-        Food+=food;Wood+=wood;if(QueueSize==0)Training=0;
-        Note("Найм скасовано. Повернуто "+food+" їжі та "+wood+" деревини");return true;
+        Food+=food;Wood+=wood;if(spear)Bronze++;if(QueueSize==0)Training=0;
+        Note("Найм скасовано. Повернуто "+food+" їжі та "+wood+" деревини"+(spear?" і 1 бронзу":""));return true;
     }
     public const int RallyReach=8;
     public int PreferredBarracks=-1;
@@ -449,7 +477,7 @@ namespace FoE {
     public void Step(){
         if(Paused)return;
         Tick++;Politics();Defense();
-        Advance();
+        Advance();Smelt();
         if(!Known(4)||Tick%4!=0)Consumption+=People.Count;
         while(Consumption>=600){Consumption-=600;Food=Math.Max(0,Food-1);}
         if(People.Count+QueueSize<Capacity&&Food>=2*People.Count&&++Growth>=900){
@@ -466,7 +494,7 @@ namespace FoE {
             }
             if(u.Destination==-1)continue;
             if(u.Carry>0){
-                if(u.Kind==6)Stone+=u.Carry;else if(u.Kind>=7)Food+=u.Carry;else Wood+=u.Carry;
+                if(u.Kind==6)Stone+=u.Carry;else if(u.Kind==14)Copper+=u.Carry;else if(u.Kind==15)Tin+=u.Carry;else if(u.Kind>=7)Food+=u.Carry;else Wood+=u.Carry;
                 u.Carry=0;if(u.Job>=0&&Spent(Sites[u.Job]))Retarget(u,Sites[u.Job].K);else if(u.Job>=0)Route(u,u.Job);else Idle(u);continue;
             }
             if(u.Job<0){Idle(u);continue;}
@@ -474,9 +502,9 @@ namespace FoE {
             if(!a.Ready){
                 if(--a.Work==0){Note("Збудовано — "+Names[a.K]);int finished=u.Job;foreach(var b in People)if(b.Job==finished&&b.Carry==0&&a.K!=8)Idle(b);}
             }else if(Spent(a))Retarget(u,a.K);
-            else if(!a.Source)Idle(u);
+            else if(!a.Source||Ore(a.K)&&!Minable(a))Idle(u);
             else if(++u.Action>=30){
-                u.Action=0;u.Kind=a.K;u.Carry=Math.Min(a.Left,a.K==8?(Known(3)?15:10):Known(8)?12:Known(1)?7:5);a.Left-=u.Carry;Return(u);
+                u.Action=0;u.Kind=a.K;u.Carry=Math.Min(a.Left,a.K==8?(Known(3)?15:10):Ore(a.K)?(Known(1)?5:4):Known(8)?12:Known(1)?7:5);a.Left-=u.Carry;Return(u);
             }
         }
     }
@@ -493,16 +521,20 @@ namespace FoE {
             if(s.QueueSize<0||s.QueueSize>W*H)throw new InvalidDataException();
             if(string.IsNullOrEmpty(s.TrainingOrder))s.TrainingOrder=new string('M',s.QueueSize);
             if(s.TrainingOrder.Length!=s.QueueSize||s.TrainingOrder.Any(c=>c!='M'&&c!='S'))throw new InvalidDataException();
-            foreach(var a in s.Sites)if(a.K!=9||a.Rally<-1||a.Rally>=W*H)a.Rally=-1;
+            foreach(var a in s.Sites){
+                if(a.K!=9||a.Rally<-1||a.Rally>=W*H)a.Rally=-1;
+                if(a.K!=Foundry||a.Melt<0||a.Melt>=MeltTime)a.Melt=0;
+            }
+            if(s.Copper<0||s.Tin<0||s.Bronze<0)throw new InvalidDataException();
             if(s.PreferredBarracks<0||s.PreferredBarracks>=s.Sites.Count||s.Sites[s.PreferredBarracks].Rally<0)s.PreferredBarracks=-1;
             foreach(var town in s.Towns){
-                if(town.DealOffer<-1||town.DealOffer>2)town.DealOffer=-1;
+                if(town.DealOffer<-1||town.DealOffer>Offers-1)town.DealOffer=-1;
                 if(town.DealKeep<0)town.DealKeep=0;
                 if(town.Trades==null)town.Trades=new List<Trade>();
-                town.Trades.RemoveAll(x=>x==null||x.Offer<0||x.Offer>2);
+                town.Trades.RemoveAll(x=>x==null||x.Offer<0||x.Offer>=Offers);
                 if(town.Trades.Count>TradeHistory)town.Trades.RemoveRange(0,town.Trades.Count-TradeHistory);
             }
-            s.RestoreTech();s.FoundTowns();
+            s.RestoreTech();s.AddOre();s.FoundTowns();
             foreach(var u in s.People.Concat(s.Raiders))if(u.Destination!=-1)s.Route(u,u.Destination);
             return s;
         }
