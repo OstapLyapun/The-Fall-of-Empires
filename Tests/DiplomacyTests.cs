@@ -17,6 +17,44 @@ class DiplomacyTests {
     var b=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");return b;
  }
  static void Army(Settlement s,int n){for(int i=0;i<n;i++)s.People.Add(new Villager{X=8+i%3,Y=30+i/3,Soldier=true,Musket=true});}
+ static string Purse(Settlement s,Town t){return s.Food+" "+s.Wood+" "+s.Stone+" "+t.Stock+" "+t.TradeAfter+" "+s.Notice+" "+s.Log.Count;}
+ static void Refused(Settlement s,Town t,int offer,string reason,string name){
+  string before=Purse(s,t);var q=s.QuoteExchange(t,offer);
+  Check(!q.Ready&&q.Reason==reason&&Purse(s,t)==before,name+" quote");
+  string money=s.Food+" "+s.Wood+" "+s.Stone+" "+t.Stock+" "+t.TradeAfter;
+  Check(!s.Exchange(t,offer)&&s.Notice==reason&&s.Food+" "+s.Wood+" "+s.Stone+" "+t.Stock+" "+t.TradeAfter==money,name+" exchange matches");
+ }
+ static void Quotes(){
+  int[] gain={12,12,6};string[] get={"їжі","деревини","каменю"};
+  foreach(bool ally in new[]{false,true})for(int offer=0;offer<3;offer++){
+   var s=Settlement.New();var t=s.Towns[1];s.Wood=200;
+   if(ally)s.Negotiate(t,Treaty.Ally);
+   string before=Purse(s,t);var q=s.QuoteExchange(t,offer);
+   string name=(ally?"ally ":"peace ")+offer;
+   Check(q.Ready&&q.Reason==null&&q.Wait==0&&q.Cost==(ally?12:15)&&q.Gain==gain[offer]&&q.Get==get[offer]&&q.Pay==(offer==0?"деревини":"їжі"),name+" quote");
+   Check(Purse(s,t)==before,name+" quote changes nothing");
+   int food=s.Food,wood=s.Wood,stone=s.Stone,stock=t.Stock;
+   Check(s.Exchange(t,offer),name+" exchange");
+   Check(s.Food-food==(offer==0?q.Gain:-q.Cost)&&s.Wood-wood==(offer==0?-q.Cost:offer==1?q.Gain:0)&&s.Stone-stone==(offer==2?q.Gain:0)&&t.Stock==stock-Settlement.MarketStock,name+" forecast matches result");
+   Check(s.Notice.EndsWith("Отримано "+q.Gain+" "+q.Get),name+" message");
+  }
+  var w=Settlement.New();var a=w.Towns[0];
+  Check(w.QuoteExchange(a,0).Ready,"peace market open");
+  w.Negotiate(a,Treaty.War);Refused(w,a,0,"Торгівля можлива в мирі або союзі","war");
+  w.Negotiate(a,Treaty.Truce);Refused(w,a,1,"Торгівля можлива в мирі або союзі","truce");
+  Refused(w,a,3,"Невідомий вид обміну","unknown offer");
+  var p=Settlement.New();var b=p.Towns[1];
+  p.Wood=14;Refused(p,b,0,"Бракує деревини","player short of timber");
+  p.Food=14;Refused(p,b,1,"Бракує їжі","player short of food for timber");Refused(p,b,2,"Бракує їжі","player short of food for stone");
+  p.Wood=p.Food=200;b.Stock=Settlement.MarketStock-1;Refused(p,b,0,"Місту бракує запасів для обміну","town short of stock");
+  b.Stock=50;Check(p.Exchange(b,0),"trade starts countdown");
+  var q2=p.QuoteExchange(b,1);Check(q2.Wait==Settlement.MarketDelay&&q2.WaitSeconds==20&&q2.Cost==15&&q2.Gain==12,"countdown 20 s");
+  Refused(p,b,1,"Дочекайтеся наступного обміну","waiting");
+  Run(p,55);q2=p.QuoteExchange(b,1);Check(q2.Wait==145&&q2.WaitSeconds==15,"countdown runs");
+  Run(p,144);Check(p.QuoteExchange(b,1).Wait==1&&!p.QuoteExchange(b,1).Ready,"one tick left");
+  Run(p,1);q2=p.QuoteExchange(b,1);int pw=p.Wood;
+  Check(q2.Ready&&q2.Wait==0&&p.Exchange(b,1)&&p.Wood==pw+q2.Gain,"exchange after countdown");
+ }
  static int Main(){
  try{
  var s=Settlement.New();var a=s.Towns[0];var b=s.Towns[1];
@@ -70,6 +108,7 @@ class DiplomacyTests {
  Run(s,250);Check(s.Proposal(a)==null&&!s.Accept(a)&&a.Status==Treaty.War,"expired peace");
  s=Settlement.New();a=s.Towns[0];b=s.Towns[1];s.Negotiate(a,Treaty.War);Run(s,400);
  Check(!s.Accept(b)&&!s.Reject(b)&&b.Status==Treaty.Peace,"expired alliance");
+ Quotes();
  return 0;
  }catch(Exception ex){Console.WriteLine(ex);return 1;}
  }
