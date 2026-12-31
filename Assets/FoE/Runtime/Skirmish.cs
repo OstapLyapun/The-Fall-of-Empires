@@ -11,6 +11,7 @@ namespace FoE {
         public float reload,phase,aim,flash;
         public bool chosen,march;
         public Fighter focus;
+        public Corpse fall;
         public V pos {get{return body.position;}}
     }
     readonly List<Fighter> line=new List<Fighter>();
@@ -39,6 +40,7 @@ namespace FoE {
         if(combat)actors.Clear();
         foreach(var g in guards.Values)g.root.gameObject.SetActive(!combat);
         foreach(var v in spears.Values)v.root.gameObject.SetActive(!combat);
+        ClearFallen();
         if(combat)NewFight();
         else {foreach(var f in line)Destroy(f.body.gameObject);line.Clear();}
     }
@@ -65,7 +67,11 @@ namespace FoE {
         pivot.x=Mathf.Clamp(pivot.x,19,41);pivot.z=Mathf.Clamp(pivot.z,-63,-51);
         eye.orthographicSize=battleZoom;eye.transform.rotation=Quaternion.Euler(32,battleYaw,0);eye.transform.position=pivot-eye.transform.forward*140;
         foreach(var f in line){
-            if(f.hp<=0)continue;
+            if(f.hp<=0){
+                // The fallen stay on the field until the next fight.
+                if(f.fall!=null){f.fall.time=Mathf.Min(f.fall.time+dt,3);Topple(f.fall);}
+                continue;
+            }
             f.reload=Mathf.Max(0,f.reload-dt);f.flash=Mathf.Max(0,f.flash-dt);
             if(f.focus!=null&&f.focus.hp<=0)f.focus=null;
             var foe=f.focus;
@@ -94,7 +100,7 @@ namespace FoE {
         }
         foreach(var f in line)if(f.damage>0){
             f.hp-=f.damage;f.damage=0;
-            if(f.hp<=0){f.chosen=false;f.body.gameObject.SetActive(false);}
+            if(f.hp<=0){f.chosen=false;f.fall=Slain(f.body);}
         }
         bool red=line.Any(f=>f.team==1&&f.hp>0),blue=line.Any(f=>f.team==0&&f.hp>0);
         if(!red||!blue){over=true;outcome=blue?"ПЕРЕМОГА":red?"ПОРАЗКА":"НІЧИЯ";}
