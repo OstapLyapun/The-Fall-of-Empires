@@ -5,6 +5,22 @@ using UnityEngine;
 using V=UnityEngine.Vector3;
 namespace FoE {
  public sealed partial class VillageScene {
+    // A textured model: vertex and index counts, then position, normal and UV per vertex, then indices.
+    static void LoadTextured(Mesh mesh,string resource){
+        var data=Resources.Load<TextAsset>(resource).bytes;
+        using(var r=new BinaryReader(new MemoryStream(data))){
+            int n=r.ReadInt32(),m=r.ReadInt32();
+            var pts=new V[n];var normals=new V[n];var uv=new Vector2[n];var ix=new int[m];
+            for(int i=0;i<n;i++){
+                pts[i]=new V(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
+                normals[i]=new V(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
+                uv[i]=new Vector2(r.ReadSingle(),r.ReadSingle());
+            }
+            for(int i=0;i<m;i++)ix[i]=r.ReadInt32();
+            if(n>65535)mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.vertices=pts;mesh.normals=normals;mesh.uv=uv;mesh.triangles=ix;mesh.RecalculateBounds();
+        }
+    }
     static void LoadBuilding(Mesh mesh,string resource){
         var data=Resources.Load<TextAsset>(resource).bytes;
         int n=data.Length/15;
