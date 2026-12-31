@@ -8,7 +8,8 @@ namespace FoE {
     public int TradeAfter;
     public bool SentAid;
     public int DisabledUntil; public int X,Y,Stock=10,Level=1,Reserve=2,Until,Next,Siege;
-    public Treaty Status;
+    public int Walls,Losses,Think,OfferUntil;
+    public Treaty Status,Offer;
     public int Dist(int x,int y){return Math.Max(Math.Abs(x-X),Math.Abs(y-Y));}
     public int Dist(Villager u){return Dist((int)Math.Round(u.X),(int)Math.Round(u.Y));}
     public string State {get{return new[]{"Мир","Війна","Перемир’я","Союз","Під контролем"}[(int)Status];}}
@@ -43,7 +44,7 @@ namespace FoE {
         if(!Towns.Contains(t)||Won||status==Treaty.Owned||status==t.Status||t.Status==Treaty.Owned)return;
         if(status==Treaty.War){
             if(t.Status!=Treaty.Peace){Notice="Війну можна оголосити лише зі стану миру";return;}
-            t.Next=Tick+200;
+            t.Next=Tick+200;t.Losses=0;
         }else if(status==Treaty.Truce){
             if(t.Status!=Treaty.War)return;
             t.Until=Tick+450;
@@ -55,7 +56,57 @@ namespace FoE {
         if(status!=Treaty.War){
             Withdraw(t);t.Siege=0;
         }
-        t.Status=status;Note(t.Name+" — "+t.State);CheckWin();
+        if(status==Treaty.Peace)t.Losses=0;
+        t.Status=status;t.OfferUntil=0;t.Think=Tick+200;Note(t.Name+" — "+t.State);CheckWin();
+    }
+    public const int Calm=3000,OfferTime=300;
+    public int Power(Town t){int o=Towns.IndexOf(t)+1;return t.Reserve+t.Walls+Raiders.Count(e=>e.Origin==o);}
+    public int Garrison(Town t){return Math.Min(t.Reserve,(Troops+2)/3);}
+    public Treaty? Proposal(Town t){
+        return t!=null&&Towns.Contains(t)&&!Won&&Tick<t.OfferUntil?t.Offer:(Treaty?)null;
+    }
+    public bool Accept(Town t){
+        var offer=Proposal(t);
+        if(offer==null){Notice="Пропозиція вже недійсна";return false;}
+        Negotiate(t,offer.Value);return t.Status==offer.Value;
+    }
+    public bool Reject(Town t){
+        if(Proposal(t)==null)return false;
+        t.OfferUntil=0;t.Think=Tick+400;Note(t.Name+" • Пропозицію відхилено");return true;
+    }
+    void Propose(Town t,Treaty offer,string text){
+        t.Offer=offer;t.OfferUntil=Tick+OfferTime;t.Think=t.OfferUntil+100;Note(t.Name+" • "+text);
+    }
+    bool Grow(Town t){
+        if(t.Level>=3||t.Stock<30)return false;
+        t.Level++;Expand(t);t.Stock-=30;Note(t.Name+" — рівень "+t.Level);return true;
+    }
+    bool Arm(Town t){
+        if(t.Reserve>=2+t.Level||t.Stock<12)return false;
+        t.Stock-=12;t.Reserve++;return true;
+    }
+    bool Fortify(Town t,int limit){
+        if(t.Walls>=limit||t.Stock<20)return false;
+        t.Stock-=20;t.Walls++;Note(t.Name+" зміцнює фортецю");return true;
+    }
+    void Develop(Town t){
+        t.Stock=Math.Min(100,t.Stock+5*t.Level);
+        bool threat=t.Status==Treaty.War||t.Status==Treaty.Truce||Troops>Power(t);
+        if(threat){if(!Arm(t)&&!Fortify(t,2))Grow(t);}
+        else if(!Grow(t)&&!Arm(t)&&t.Level==3)Fortify(t,1);
+    }
+    void Strategy(Town t){
+        if(Won||Tick<t.Think)return;
+        int power=Power(t),force=Troops;
+        if(t.Status==Treaty.Peace){
+            if(t.Level==3&&Tick>=Calm&&power>=3*force+5){
+                t.Status=Treaty.War;t.Next=Tick+200;t.Losses=0;t.Think=Tick+600;t.OfferUntil=0;
+                Note(t.Name+" оголошує вам війну");
+            }else if(!Towns.Any(a=>a.Status==Treaty.Ally)&&(Towns.Any(a=>a!=t&&a.Status==Treaty.War)||force>power+2))
+                Propose(t,Treaty.Ally,"пропонує союз за 25 деревини");
+        }else if(t.Status==Treaty.War){
+            if(t.Losses>=2+t.Level&&power<force)Propose(t,Treaty.Truce,"просить перемир’я");
+        }else if(t.Status==Treaty.Truce)Propose(t,Treaty.Peace,"пропонує мир");
     }
     public const int MarketDelay=200, MarketStock=10;
     public bool MarketOpen(Town t){
@@ -117,12 +168,12 @@ namespace FoE {
         foreach(var u in People)if(!u.Soldier)u.Selected=false;
         Command(t.X-5,t.Y,-1);
     }
-    void Send(Town t,bool defend){
-        var grid=Grid();int count=Math.Min(t.Reserve,defend?6:2+t.Level);
+    void Send(Town t,bool defend,int count){
+        var grid=Grid();
         for(int i=0;i<15&&count>0;i++){
             int x=t.X-4-i/5,y=t.Y-2+i%5;
             if(grid[x+y*W]||Raiders.Any(u=>Cell(u)==x+y*W))continue;
-            var e=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90,Origin=Towns.IndexOf(t)+1,Guard=defend};
+            var e=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90,Origin=Towns.IndexOf(t)+1,Guard=defend,HP=defend?100+25*t.Walls:100};
             if(!defend&&!Route(e,0))continue;
             Raiders.Add(e);count--;t.Reserve--;
         }
@@ -142,23 +193,24 @@ namespace FoE {
             }
             if(Tick%100==0){
                 if(t.Status==Treaty.Owned){Food+=5;Wood+=4;Stone+=1;continue;}
-                if(Tick<t.DisabledUntil){}else{
-                t.Stock=Math.Min(100,t.Stock+5*t.Level);
-                if(t.Level<3&&t.Stock>=30){t.Level++;Expand(t);t.Stock-=30;Note(t.Name+" — рівень "+t.Level);}
-                else if(t.Reserve<2+t.Level&&t.Stock>=12){t.Stock-=12;t.Reserve++;}
-                if(t.Status==Treaty.Ally){Food+=3;Wood+=2;}}
+                if(Tick>=t.DisabledUntil){
+                    Develop(t);Strategy(t);
+                    if(t.Status==Treaty.Ally){Food+=3;Wood+=2;}
+                }
             }
             if(t.Status!=Treaty.War)continue;
             bool close=People.Any(u=>u.Soldier&&t.Dist(u)<=9);
             bool held=People.Any(u=>u.Soldier&&u.Path.Count==0&&t.Dist(u)<=7);
-            if(close&&t.Reserve>0)Send(t,true);
+            if(close&&t.Reserve>0)Send(t,true,Math.Min(t.Reserve,6));
             if(!close&&Raiders.Any(e=>e.Origin==i+1&&e.Guard)){
                 foreach(var e in Raiders.Where(e=>e.Origin==i+1&&e.Guard).ToArray()){
                     RemoveEnemy(Raiders.IndexOf(e));t.Reserve++;
                 }
             }
-            if(!close&&Tick>=t.Next&&t.Reserve>=2&&!Raiders.Any(e=>e.Origin==i+1)){
-                Send(t,false);t.Next=Tick+500;
+            if(!close&&Tick>=t.Next&&!Raiders.Any(e=>e.Origin==i+1)){
+                int send=Math.Min(t.Reserve-Garrison(t),2+t.Level);
+                if(send>=2&&2*send>=Troops+t.Losses/2){Send(t,false,send);t.Next=Tick+500;}
+                else t.Next=Tick+200;
             }
             if(!held)t.Siege=Math.Max(0,t.Siege-2);
             else if(t.Reserve==0&&!Raiders.Any(e=>e.Origin==i+1&&t.Dist(e)<=9))t.Siege++;

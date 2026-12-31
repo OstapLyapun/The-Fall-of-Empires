@@ -235,6 +235,7 @@ namespace FoE {
         foreach(var u in army.Concat(Raiders)){u.HP-=u.Damage;u.Damage=0;}
         People.RemoveAll(u=>u.Soldier&&u.HP<=0);
         for(int i=Raiders.Count-1;i>=0;i--)if(Raiders[i].HP<=0){
+            int origin=Raiders[i].Origin;if(origin>0&&origin<=Towns.Count)Towns[origin-1].Losses++;
             RemoveEnemy(i);
         }
         if(Hall<=0){
