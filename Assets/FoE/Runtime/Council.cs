@@ -2,7 +2,7 @@ using UnityEngine;
 using V=UnityEngine.Vector3;
 namespace FoE {
  public sealed partial class VillageScene {
-    bool council,market; Town armed;
+    bool council,market,inbox; Town armed;
     static int Banner(Town t){
         switch(t.Status){
             case Treaty.War:return 0xe65038;
@@ -15,7 +15,44 @@ namespace FoE {
     static Color Ink(Town t){
         int c=Banner(t);return new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,255);
     }
-    void CouncilToggle(){armed=null;market=false;council=!council;build=-1;science=drag=journal=false;}
+    int OfferCount(){
+        int count=0;
+        foreach(var town in s.Towns)if(s.Proposal(town).HasValue)count++;
+        return count;
+    }
+    void CouncilToggle(){
+        if(council&&!inbox&&OfferCount()>0){inbox=true;market=false;armed=null;return;}
+        armed=null;market=false;council=!council;inbox=council&&OfferCount()>0;
+        build=-1;science=drag=journal=false;
+    }
+    void Letter(Town t,float x,float y){
+        var offer=s.Proposal(t);
+        var panel=new Rect(x,y+3,344,135);
+        Fill(panel,Hex(0x241b15));
+        Fill(new Rect(x,y+3,344,2),offer.HasValue?brass:Ink(t));
+        Label(new Rect(x+9,y+9,196,22),t.Name+"   •   "+t.State,14,Ink(t),false,true);
+        if(!offer.HasValue){
+            Label(new Rect(x+9,y+34,320,24),"Нових пропозицій немає",14,muted);
+            Label(new Rect(x+9,y+62,320,24),"Резерв  "+t.Reserve+"     Мури  "+t.Walls+"     Втрати  "+t.Losses,13,muted);
+            if(Button(new Rect(x+8,y+95,328,32),"Перейти до договорів"))inbox=false;
+            return;
+        }
+        int left=t.OfferUntil-s.Tick;
+        bool ally=offer==Treaty.Ally,truce=offer==Treaty.Truce;
+        Color accent=left<=80?Hex(0xff946c):Hex(0xffcf76);
+        Label(new Rect(x+214,y+9,120,22),"Ще "+((left+9)/10)+" с",14,accent,true,true);
+        Label(new Rect(x+9,y+32,328,24),ally?"Військовий союз":truce?"Перемир’я на 45 секунд":"Мирний договір",17,ivory,false,true);
+        string terms=ally?(s.Wood<25?"Бракує "+(25-s.Wood)+" деревини для союзу":"Вартість 25 деревини • знижка на обмін"):
+            truce?"Місто відкличе військо на час перемир’я":"Після перемир’я війна не відновиться";
+        Label(new Rect(x+9,y+56,328,24),terms,13,ally&&s.Wood<25?accent:muted);
+        Fill(new Rect(x+9,y+83,326,4),iron);
+        Fill(new Rect(x+9,y+83,326*Mathf.Clamp01((float)left/Settlement.OfferTime),4),accent);
+        if(Button(new Rect(x+8,y+95,159,34),ally?"Прийняти • 25 дер.":"Прийняти",!ally||s.Wood>=25)){
+            if(s.Accept(t)&&OfferCount()==0)inbox=false;
+        }else if(Button(new Rect(x+175,y+95,161,34),"Відхилити")){
+            s.Reject(t);if(OfferCount()==0)inbox=false;
+        }
+    }
     Rect CouncilBox(float w){return new Rect(w-382,55,372,401);}
     void Borders(){
         foreach(var t in s.Towns){
@@ -68,15 +105,22 @@ namespace FoE {
         if(!council)return;
         var panel=CouncilBox(w);float x=panel.x+13;
         Frame(panel,iron,true);
-        if(Button(new Rect(x,62,100,27),"Договори",!market)){market=false;armed=null;}
-        if(Button(new Rect(x+104,62,158,27),"Торгівля й допомога",market)){market=true;armed=null;}
-        if(Button(new Rect(x+266,62,80,27),"Додому")){center=new V(30,0,-34);zoom=12;council=false;}
+        int offers=OfferCount();
+        if(Button(new Rect(x,62,86,29),"Договори",!market&&!inbox)){market=inbox=false;armed=null;}
+        if(Button(new Rect(x+89,62,85,29),"Торгівля",market)){market=true;inbox=false;armed=null;}
+        if(Button(new Rect(x+177,62,94,29),"Посли  "+offers,inbox||offers>0)){inbox=true;market=false;armed=null;}
+        if(Button(new Rect(x+274,62,71,29),"Додому")){center=new V(30,0,-34);zoom=12;council=false;}
+        if(inbox){
+            for(int i=0;i<s.Towns.Count&&inbox;i++)Letter(s.Towns[i],x,96+i*145);
+            Label(new Rect(x,390,344,51),"Пробіл — пауза для переговорів. Без відповіді пропозиція втратить чинність.",14,ivory,true);
+            return;
+        }
         for(int i=0;i<s.Towns.Count;i++){
             var t=s.Towns[i];float y=99+i*145;
             Fill(new Rect(x,y,344,2),Ink(t));GUI.color=Ink(t);
             GUI.Label(new Rect(x,y+6,345,24),t.Name+"    /    "+t.State+(t.Status==Treaty.Truce?"   "+((t.Until-s.Tick+9)/10)+" с":"")+"     •     Рівень "+t.Level);
             GUI.color=Color.white;
-            GUI.Label(new Rect(x,y+29,346,24),t.Status==Treaty.Owned?"Кожні 10 с    +5 їжі   +4 дерева   +1 каменю":"Запаси  "+t.Stock+"      Резерв  "+t.Reserve+"      Захоплення  "+t.Siege+"%");
+            GUI.Label(new Rect(x,y+29,346,24),t.Status==Treaty.Owned?"Кожні 10 с    +5 їжі   +4 дерева   +1 каменю":"Запаси "+t.Stock+"   Резерв "+t.Reserve+"   Мури "+t.Walls+"   Облога "+t.Siege+"%");
             if(market){MarketRow(t,x,y);continue;}
             if(Button(new Rect(x,y+56,94,32),"Оглянути")){center=new V(t.X+6,0,-t.Y);zoom=14;yaw=0;}
             if(Button(new Rect(x+98,y+56,115,32),"Вести загін"))s.March(t);

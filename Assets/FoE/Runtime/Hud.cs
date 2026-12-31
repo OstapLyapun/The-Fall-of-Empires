@@ -110,7 +110,14 @@ namespace FoE {
         float quality=free>295?133:0;
         if(Button(new Rect(10+step*5,7,free-quality,34),s.Clock,s.Paused))s.Paused=!s.Paused;
         if(quality>0&&Button(new Rect(w-342-quality+4,7,quality-4,34),economy?"F6   Економний":"F6   Деталі",economy))Key(KeyCode.F6);
-        if(Button(new Rect(w-338,7,162,34),"P   Дипломатія",council))CouncilToggle();
+        int pending=OfferCount();
+        string diplomacy="P   Дипломатія";
+        if(pending>0){
+            int ticks=Settlement.OfferTime;
+            foreach(var town in s.Towns)if(s.Proposal(town).HasValue)ticks=Mathf.Min(ticks,town.OfferUntil-s.Tick);
+            diplomacy="P   Посли "+pending+"  •  "+((ticks+9)/10)+" с";
+        }
+        if(Button(new Rect(w-338,7,162,34),diplomacy,council||pending>0))CouncilToggle();
         if(Button(new Rect(w-172,7,164,34),"F8   Мушкетери")){FightToggle();return;}
         Frame(new Rect(0,y,w,bh),iron,true);Map(new Rect(4,y+4,mw-6,bh-8));
         hint=null;

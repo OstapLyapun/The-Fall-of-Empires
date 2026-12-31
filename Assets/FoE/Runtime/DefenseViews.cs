@@ -55,7 +55,7 @@ namespace FoE {
             var u=pair.Key;bool red=s.Raiders.Contains(u);
             var p=GuardPoint(u,2.2f);
             Fill(new Rect(p.x-15,p.y,30,5),Color.black);
-            Fill(new Rect(p.x-14,p.y+1,.28f*u.HP,3),red?new Color(1,.2f,.1f):new Color(.21f,.68f,1));
+            Fill(new Rect(p.x-14,p.y+1,28f*Mathf.Clamp01((float)u.HP/Mathf.Max(1,u.MaxHP)),3),red?new Color(1,.2f,.1f):new Color(.21f,.68f,1));
             if(u.Selected)Fill(new Rect(p.x-14,p.y+6,28*(Mathf.Clamp01(1-u.Reload/(float)s.GunDelay)),3),Color.yellow);
             if(u.Reload>=(red?36:s.GunDelay)-2){
                 var m=eye.WorldToScreenPoint(pair.Value.root.TransformPoint(new V(-.2f,1.4f,1.41f)));
