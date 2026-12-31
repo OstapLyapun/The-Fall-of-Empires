@@ -425,6 +425,11 @@ namespace FoE {
             if(s.QueueSize<0||s.QueueSize>W*H)throw new InvalidDataException();
             if(string.IsNullOrEmpty(s.TrainingOrder))s.TrainingOrder=new string('M',s.QueueSize);
             if(s.TrainingOrder.Length!=s.QueueSize||s.TrainingOrder.Any(c=>c!='M'&&c!='S'))throw new InvalidDataException();
+            foreach(var town in s.Towns){
+                if(town.Trades==null)town.Trades=new List<Trade>();
+                town.Trades.RemoveAll(x=>x==null||x.Offer<0||x.Offer>2);
+                if(town.Trades.Count>TradeHistory)town.Trades.RemoveRange(0,town.Trades.Count-TradeHistory);
+            }
             s.RestoreTech();s.FoundTowns();
             foreach(var u in s.People.Concat(s.Raiders))if(u.Destination!=-1)s.Route(u,u.Destination);
             return s;
