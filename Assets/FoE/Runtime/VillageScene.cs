@@ -63,16 +63,17 @@ namespace FoE {
         eye.orthographicSize=zoom;eye.transform.rotation=Quaternion.Euler(41,yaw,0);eye.transform.position=center-eye.transform.forward*140;
         display.Clear();
         foreach(var a in s.Sites)if(s.Exists(a)){
-            float w=a.K==10?8.8f:a.K>=9?6.5f:a.K==0?8.6f:a.K==1||a.K==2||a.K==8?5.7f:a.K==6||a.K==7?2.3f:3.3f+(a.X*13+a.Y)%11*.12f;
+            float w=Settlement.Ore(a.K)?2.3f:a.K==10?8.8f:a.K>=9?6.5f:a.K==0?8.6f:a.K==1||a.K==2||a.K==8?5.7f:a.K==6||a.K==7?2.3f:3.3f+(a.X*13+a.Y)%11*.12f;
             Add(a.X,a.Y,w,a.K,a,null);
         }
-        foreach(var u in s.People)Add((float)u.X,(float)u.Y,u.Soldier?1.55f:1.28f,u.Soldier?11:u.Kind>=7?9:10,null,u);
+        foreach(var u in s.People)Add((float)u.X,(float)u.Y,u.Soldier?1.55f:1.28f,u.Soldier?11:u.Kind==7||u.Kind==8?9:10,null,u);
         display.Sort((a,b)=>b.depth.CompareTo(a.depth));SyncModels(dt);
     }
     void Add(float x,float y,float w,int k,Place site,Villager u){
         var a=eye.WorldToScreenPoint(new Vector3(x,Height(x,y),-y));
         w*=Screen.height/(2*zoom);
-        float h=site!=null&&k>=9?w:k<9?w*atlas[k].height/atlas[k].width:w*724/543;
+        int art=Settlement.Ore(k)?6:k;
+        float h=site!=null&&art>=9?w:art<9?w*atlas[art].height/atlas[art].width:w*724/543;
         float foot=Screen.height-a.y+w*(site==null?.04f:site.Radius>0?.24f:.12f);
         if(foot<0||foot-h>Screen.height||a.x+w<0||a.x-w>Screen.width)return;
         display.Add(new DrawItem{kind=k,person=u,place=site,depth=a.z,box=new Rect(a.x-w*.5f,foot-h,w,h)});
@@ -156,10 +157,12 @@ namespace FoE {
         else if(n==6)s.Hire();
         else if(n==7){if(s.Raiders.Count==0)s.Raid();if(s.Raiders.Count>0){center=new Vector3(40,0,-35);zoom=17;}}
         else if(n==3){
-            if(!s.Known(2)){science=true;s.Notice="Наука → Знаряддя → Бронзові списи";}
+            if(!s.Known(2)){science=true;s.Notice=SpearRoad();}
             else s.Recruit();
         }
         else if(n==2&&!s.Known(0))science=true;
+        else if(n==8){if(s.Known(12))build=Settlement.Mine;else{science=true;s.Notice="Наука → Гірництво";}}
+        else if(n==9){if(s.Known(13))build=Settlement.Foundry;else{science=true;s.Notice="Наука → Гірництво → Лиття бронзи";}}
         else build=new[]{1,2,8}[n];
     }
     void Key(KeyCode k){
@@ -195,7 +198,8 @@ namespace FoE {
         if(k==KeyCode.V)s.Rate=s.Rate==4?1:s.Rate*2;
         if(k==KeyCode.Escape){build=-1;science=false;journal=false;council=false;}
         if(k==KeyCode.Home){center=new Vector3(30,0,-34);zoom=12.5f;yaw=0;}
-        if(k>=KeyCode.Alpha1&&k<=KeyCode.Alpha8)Act((int)k-(int)KeyCode.Alpha1);
+        if(k>=KeyCode.Alpha1&&k<=KeyCode.Alpha9)Act((int)k-(int)KeyCode.Alpha1);
+        if(k==KeyCode.Alpha0)Act(9);
         try{
             if(k==KeyCode.F5){s.Save(Settlement.Slot);s.Notice="Збережено";}
             if(k==KeyCode.F9){armed=null;
@@ -249,12 +253,13 @@ namespace FoE {
 
         foreach(var a in display){
             var b=a.box;
-            if(a.place!=null&&!a.place.Ready)Fill(new Rect(b.x,b.yMax-5,b.width*(1-a.place.Work/(a.kind==9?400f:a.kind==2?300f:200f)),5),Color.yellow);
+            if(a.place!=null&&!a.place.Ready)Fill(new Rect(b.x,b.yMax-5,b.width*(1-a.place.Work/(float)Settlement.BuildWork(a.kind)),5),Color.yellow);
+            else if(a.place!=null&&a.kind==Settlement.Foundry&&a.place.Melt>0)Fill(new Rect(b.x,b.yMax-5,b.width*a.place.Melt/Settlement.MeltTime,5),Hex(0xe08a3c));
         }
         Borders();GuardBars();DrawRallies(m,field);
         if(field&&formation!=FormationMode.Off)DrawFormation(m);
         if(drag)Fill(box,new Color(.86f,.79f,.42f,.3f));
-        if(build>=0&&field){var p=Cell(m);float sz=Screen.height*2.5f/zoom;Fill(new Rect(m.x-sz/2,m.y-sz*.32f,sz,sz*.64f),s.Fit(p.x,p.y)?new Color(0,1,0,.26f):new Color(1,0,0,.3f));}
+        if(build>=0&&field){var p=Cell(m);float sz=Screen.height*2.5f/zoom;Fill(new Rect(m.x-sz/2,m.y-sz*.32f,sz,sz*.64f),s.CanPlace(build,p.x,p.y)?new Color(0,1,0,.26f):new Color(1,0,0,.3f));}
         if(s.BlastUntil>s.Tick){
             var p=eye.WorldToScreenPoint(new Vector3(s.BlastX,1,-s.BlastY));
             float life=(s.BlastUntil-s.Tick)/18f,r=(1.3f-life)*h*11/zoom;

@@ -97,9 +97,9 @@ namespace FoE {
         if(first.Wait>0||t.Stock<Settlement.MarketStock){
             Label(new Rect(x,y+56,344,30),first.Wait>0?"Наступний обмін через "+first.WaitSeconds+" с":first.Reason,14,ivory);
         }else{
-            for(int i=0;i<3;i++){
+            for(int i=0;i<Settlement.Offers;i++){
                 var q=i==0?first:s.QuoteExchange(t,i);
-                var rect=new Rect(x+i*116,y+49,111,43);
+                var rect=new Rect(x+i*87,y+49,83,43);
                 string text=q.Cost+" "+q.Pay+"\n→ "+q.Gain+" "+q.Get;
                 if(q.Ready){if(Button(rect,text)){s.Exchange(t,i);break;}}
                 else Label(rect,rect.Contains(Event.current.mousePosition)?q.Reason:text,13,muted,true);

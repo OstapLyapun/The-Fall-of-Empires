@@ -136,12 +136,15 @@ namespace FoE {
         public bool Ready {get{return Reason==null;}}
         public int WaitSeconds {get{return (Wait+9)/10;}}
     }
+    // Kinds of exchange: wood for food, food for wood, food for stone and, after Exchange, food for tin.
+    public const int Offers=4;
     public Quote QuoteExchange(Town t,int offer){
         var q=new Quote{Offer=offer};
-        if(offer<0||offer>2){q.Reason="Невідомий вид обміну";return q;}
-        q.Cost=t!=null&&t.Status==Treaty.Ally?12:15;q.Gain=offer==2?6:12;
-        q.Pay=offer==0?"деревини":"їжі";q.Get=offer==0?"їжі":offer==1?"деревини":"каменю";
+        if(offer<0||offer>=Offers){q.Reason="Невідомий вид обміну";return q;}
+        q.Cost=t!=null&&t.Status==Treaty.Ally?12:15;q.Gain=offer==2?6:offer==3?4:12;
+        q.Pay=offer==0?"деревини":"їжі";q.Get=offer==0?"їжі":offer==1?"деревини":offer==2?"каменю":"олова";
         if(!MarketOpen(t)){q.Reason="Торгівля можлива в мирі або союзі";return q;}
+        if(offer==3&&!Known(14)){q.Reason="Для купівлі олова дослідіть обмін";return q;}
         q.Wait=Math.Max(0,t.TradeAfter-Tick);
         if(q.Wait>0)q.Reason="Дочекайтеся наступного обміну";
         else if(t.Stock<MarketStock)q.Reason="Місту бракує запасів для обміну";
@@ -150,7 +153,7 @@ namespace FoE {
     }
     public const int TradeHistory=10,DealRetry=50;
     public bool SetDeal(Town t,int offer,int keep){
-        if(t==null||!Towns.Contains(t)||offer<0||offer>2||keep<0){Notice="Невірні умови угоди";return false;}
+        if(t==null||!Towns.Contains(t)||offer<0||offer>=Offers||keep<0){Notice="Невірні умови угоди";return false;}
         if(!MarketOpen(t)){Notice="Угода можлива лише в мирі або союзі";return false;}
         var q=QuoteExchange(t,offer);
         t.DealOffer=offer;t.DealKeep=keep;t.DealNext=Tick+MarketDelay;
@@ -176,9 +179,10 @@ namespace FoE {
         if(!q.Ready){Notice=q.Reason;return false;}
         if(offer==0){Wood-=q.Cost;Food+=q.Gain;}
         else if(offer==1){Food-=q.Cost;Wood+=q.Gain;}
-        else {Food-=q.Cost;Stone+=q.Gain;}
+        else if(offer==2){Food-=q.Cost;Stone+=q.Gain;}
+        else {Food-=q.Cost;Tin+=q.Gain;}
         t.Stock-=MarketStock;t.TradeAfter=Tick+MarketDelay;
-        t.Trades.Add(new Trade{Tick=Tick,Offer=offer,Gave=offer==0?"Деревина":"Їжа",Paid=q.Cost,Got=offer==0?"Їжа":offer==1?"Деревина":"Камінь",Received=q.Gain});
+        t.Trades.Add(new Trade{Tick=Tick,Offer=offer,Gave=offer==0?"Деревина":"Їжа",Paid=q.Cost,Got=offer==0?"Їжа":offer==1?"Деревина":offer==2?"Камінь":"Олово",Received=q.Gain});
         if(t.Trades.Count>TradeHistory)t.Trades.RemoveRange(0,t.Trades.Count-TradeHistory);
         Note(t.Name+" • Обмін завершено. Отримано "+q.Gain+" "+q.Get);
         return true;
