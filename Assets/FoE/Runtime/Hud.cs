@@ -13,7 +13,7 @@ namespace FoE {
     static readonly string[] duties={"I Вільні","Ліс","Камінь","Їжа","Будова","У дорозі"};
     void FocusWorkers(Settlement.Duty duty){
         if(!s.SelectWorkers(duty)){s.Notice="У цій групі немає робітників";return;}
-        build=-1;armed=null;formation=FormationMode.Off;
+        rallySite=-1;build=-1;armed=null;formation=FormationMode.Off;
         var u=s.People.First(v=>v.Selected);
         center=new Vector3((float)u.X,0,-(float)u.Y);
     }
@@ -88,6 +88,10 @@ namespace FoE {
         }
         foreach(var u in s.People)if(u.Soldier)Fill(new Rect(r.x+(float)u.X*dx,r.y+(float)u.Y*dy,4,4),Color.cyan);
         foreach(var u in s.Raiders)Fill(new Rect(r.x+(float)u.X*dx,r.y+(float)u.Y*dy,4,4),Color.red);
+        foreach(var a in s.Sites)if(a.K==9&&a.Rally>=0){
+            var marker=new Rect(r.x+(a.Rally%96)*dx-3,r.y+(a.Rally/96)*dy-3,7,7);
+            Fill(marker,iron);Fill(Inset(marker,1),mint);
+        }
         var p0=new Vector2(r.x+center.x*dx,r.y-center.z*dy);
         var axis=new Vector2(Mathf.Cos(yaw*Mathf.Deg2Rad),Mathf.Sin(yaw*Mathf.Deg2Rad));
         var right=axis*(dx*zoom*eye.aspect);var down=new Vector2(-axis.y,axis.x)*(dy*zoom*1.18f);
@@ -100,7 +104,7 @@ namespace FoE {
         }
     }
     static readonly string[] orders={"Житло","Склад","Поле","Списник","Наука","Казарма","Стрілець","Маневри"};
-    static readonly string[] tips={"Житло   •   25 деревини   •   +5 місць","Склад   •   35 деревини, 5 каменю","Поле   •   20 деревини   •   потрібне рільництво","Списник   •   10 їжі, 4 деревини   •   потрібні бронзові списи й казарма","Відкрити дерево технологій","Казарма   •   50 деревини, 10 каменю","Найм   •   12 їжі, 5 деревини   •   потрібні порох і казарма","Тренувальний напад або перехід до бою"};
+    static readonly string[] tips={"Житло   •   25 деревини   •   +5 місць","Склад   •   35 деревини, 5 каменю","Поле   •   20 деревини   •   потрібне рільництво","Списник   •   10 їжі, 4 деревини   •   потрібні бронзові списи й казарма","Відкрити дерево технологій","Казарма   •   50 деревини, 10 каменю   •   R  Точка збору","Найм   •   12 їжі, 5 деревини   •   потрібні порох і казарма","Тренувальний напад або перехід до бою"};
     void Hud(float w,float h){
         float bh=BarH,y=h-bh,mw=bh*1.26f,gw=Mathf.Min(w*.41f,bh*3.4f),x=mw+10,sw=w-gw-x-6;
         Frame(new Rect(0,0,w,48),iron,true);
@@ -127,7 +131,7 @@ namespace FoE {
             diplomacy="P   Посли "+pending+"  •  "+((ticks+9)/10)+" с";
         }
         if(Button(new Rect(w-338,7,162,34),diplomacy,council||pending>0))CouncilToggle();
-        if(Button(new Rect(w-172,7,164,34),"F8   Мушкетери")){FightToggle();return;}
+        if(Button(new Rect(w-172,7,164,34),"F8   Мушкетери")){rallySite=-1;FightToggle();return;}
         Frame(new Rect(0,y,w,bh),iron,true);Map(new Rect(4,y+4,mw-6,bh-8));
         hint=null;
         for(int i=0;i<8;i++){
@@ -181,7 +185,7 @@ namespace FoE {
         Label(bar,n<0?"5   Обрати дослідження":Settlement.Tech[n]+"    "+s.Seconds(n)+" с",13,ivory,true);
         if(GUI.Button(bar,GUIContent.none,GUIStyle.none))Act(4);
         for(int i=0;i<4;i++)if(Button(new Rect(x+i*sw/4,h-40,sw/4-3,32),new[]{"F   Люди","G   Військо","X   Стій","V   Темп"}[i]))Key(new[]{KeyCode.F,KeyCode.G,KeyCode.X,KeyCode.V}[i]);
-        if(bh>150)Label(new Rect(tx,y+81,tw,26),lead==null?"Виберіть загін":lead.Soldier?"Здоров’я   "+s.People.Where(a=>a.Selected).Sum(a=>a.HP)+" / "+s.Selected*100:"ПКМ   Рух або робота",13,muted);
+        if(bh>150)Label(new Rect(tx,y+81,tw,26),rallySite>=0?"ЛКМ — прапор, ПКМ — скасувати":lead==null?"Виберіть загін":lead.Soldier?"Здоров’я   "+s.People.Where(a=>a.Selected).Sum(a=>a.HP)+" / "+s.Selected*100:"ПКМ   Рух або робота",13,muted);
         System.Array.Clear(workers,0,workers.Length);
         foreach(var worker in s.People)if(!worker.Soldier)workers[(int)s.WorkGroup(worker)]++;
         int columns=w>=900?6:w>=700?4:1;
@@ -191,7 +195,15 @@ namespace FoE {
             if(Button(rect,duties[i]+" "+workers[i],i==0&&workers[i]>0))FocusWorkers((Settlement.Duty)i);
         }
         Fill(new Rect(6,y-31,noticeWidth,30),new Color(.09f,.064f,.044f,.91f));
-        Label(new Rect(15,y-30,noticeWidth-16,29),formation!=FormationMode.Off?"ЛКМ  Шикувати    ПКМ  Скасувати":hint??(build>=0?"ЛКМ   Розмістити     ПКМ   Скасувати":s.Notice),14,ivory);
+        if(rallySite<0&&s.HasBarracks&&formation==FormationMode.Off&&build<0&&noticeWidth>=300){
+            noticeWidth-=119;
+            if(Button(new Rect(6+noticeWidth,y-30,118,28),"R  Точка збору"))NextBarracks();
+        }
+        if(rallySite>=0){
+            float half=(noticeWidth-4)/2;
+            if(Button(new Rect(6,y-30,half,28),"R  Наступна"))NextBarracks();
+            if(Button(new Rect(8+half,y-30,half,28),"Зняти прапор")){s.ClearRally(rallySite);rallySite=-1;}
+        }else Label(new Rect(15,y-30,noticeWidth-16,29),formation!=FormationMode.Off?"ЛКМ  Шикувати    ПКМ  Скасувати":hint??(build>=0?"ЛКМ   Розмістити     ПКМ   Скасувати":s.Notice),14,ivory);
         if(s.QueueSize>0||s.Raiders.Count>0){
             Frame(HireBar,iron);
             if(s.QueueSize>0){

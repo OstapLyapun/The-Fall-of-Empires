@@ -89,6 +89,22 @@ class DefenseTests {
   Check(s.QueueSize==0&&s.Troops==1&&s.People.Last().Y<33,"rear gate reopens");
  }
  static int Near(Villager u,int x,int y){return (int)Math.Max(Math.Abs(u.X-x),Math.Abs(u.Y-y));}
+ static void RallyAndHistory(){
+  var s=Barracks();int a=s.Sites.Count-1;
+  s.Sites.Add(new Place{K=9,X=10,Y=36});int b=a+1;
+  Check(s.AssignRally(a,40,45)&&s.AssignRally(b,8,25)&&!s.AssignRally(a,-1,0)&&s.PreferredBarracks==b,"last valid flag sets priority");
+  var town=s.Towns[0];town.Stock=50;
+  Check(s.Exchange(town,0),"trade before saving flags");
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  try{s.Save(path);s=Settlement.Load(path);}finally{File.Delete(path);}
+  Check(s.PreferredBarracks==b&&s.Towns[0].Trades.Count==1&&s.Towns[0].Trades[0].Received==12,"trade and preferred barracks restored together");
+  s.Hire();Run(s,s.TrainTime+200);
+  Check(s.Troops==1&&Near(s.People.Last(u=>u.Soldier),8,25)==0,"preferred barracks trains first");
+  s.People.Add(new Villager{X=10,Y=33});s.People.Add(new Villager{X=10,Y=39});
+  s.Hire();Run(s,s.TrainTime+200);
+  Check(s.Troops==2&&Near(s.People.Last(u=>u.Soldier),40,45)==0,"blocked barracks uses other flag");
+  Check(s.ClearRally(b)&&s.PreferredBarracks==-1&&s.Sites[a].Rally>=0,"clear only preferred flag");
+ }
  static void RallyPoints(){
   var s=Barracks();s.Science[2]=Settlement.Duration[2];s.Sites.Add(new Place{K=9,X=10,Y=36});
   int a=s.Sites.Count-2,b=s.Sites.Count-1;
@@ -187,6 +203,7 @@ class DefenseTests {
  s.Dismiss();Check(s.People.Count==all-1&&s.Troops==army-1&&s.Selected==folk,"mixed selection keeps workers");
  s.Muster();s.Dismiss();Check(s.Troops==0&&s.People.Count==folk,"dismissed");
  GateExit();
+ RallyAndHistory();
  RallyPoints();
  Formations();
  CancelHire();
