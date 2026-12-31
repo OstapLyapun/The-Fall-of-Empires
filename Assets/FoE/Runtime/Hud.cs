@@ -12,7 +12,7 @@ namespace FoE {
     static readonly string[] duties={"I Вільні","Ліс","Камінь","Їжа","Будова","У дорозі"};
     void FocusWorkers(Settlement.Duty duty){
         if(!s.SelectWorkers(duty)){s.Notice="У цій групі немає робітників";return;}
-        build=-1;armed=null;
+        build=-1;armed=null;formation=FormationMode.Off;
         var u=s.People.First(v=>v.Selected);
         center=new Vector3((float)u.X,0,-(float)u.Y);
     }
@@ -162,7 +162,10 @@ namespace FoE {
         int troops=s.People.Count(a=>a.Selected&&a.Soldier);
         string who=lead==null?"Олов’яний брід":troops==0?"Робітники":troops==s.Selected?"Військо":"Змішаний загін";
         Label(new Rect(tx,y+7,tw,25),who+(lead==null?"":"   × "+s.Selected),17,ivory,false,true);
-        Label(new Rect(tx,y+32,tw,21),Settlement.Ages[s.Era]+"   •   "+s.Science.Where((v,i)=>s.Known(i)).Count()+" / 12",14,muted);
+        if(troops>0&&tw>=116){
+            if(Button(new Rect(tx,y+30,tw/2-1,24),tw<190?"L":"L  Лінія",formation==FormationMode.Line))ChooseFormation(FormationMode.Line);
+            if(Button(new Rect(tx+tw/2,y+30,tw/2,24),tw<190?"C":"C  Колона",formation==FormationMode.Column))ChooseFormation(FormationMode.Column);
+        }else Label(new Rect(tx,y+32,tw,21),Settlement.Ages[s.Era]+"   •   "+s.Science.Where((v,i)=>s.Known(i)).Count()+" / 12",14,muted);
         if(tw>360){
             int active=0,idle=0;
             foreach(var u in s.People)if(!u.Soldier){
@@ -187,7 +190,7 @@ namespace FoE {
             if(Button(rect,duties[i]+" "+workers[i],i==0&&workers[i]>0))FocusWorkers((Settlement.Duty)i);
         }
         Fill(new Rect(6,y-31,noticeWidth,30),new Color(.09f,.064f,.044f,.91f));
-        Label(new Rect(15,y-30,noticeWidth-16,29),hint??(build>=0?"ЛКМ   Розмістити     ПКМ   Скасувати":s.Notice),14,ivory);
+        Label(new Rect(15,y-30,noticeWidth-16,29),formation!=FormationMode.Off?"ЛКМ  Шикувати    ПКМ  Скасувати":hint??(build>=0?"ЛКМ   Розмістити     ПКМ   Скасувати":s.Notice),14,ivory);
         if(s.QueueSize>0||s.Raiders.Count>0){
             Frame(new Rect(5,51,422,36),iron);
             Label(new Rect(14,55,400,26),(s.QueueSize==0?"":"Черга  "+s.QueueSize+"   "+Mathf.Max(0,(s.TrainTime+9-s.Training)/10)+" с     ")+(s.Raiders.Count>0?"Вороги  "+s.Raiders.Count+"    Зала  "+s.Hall+" / 500":""),14,ivory);

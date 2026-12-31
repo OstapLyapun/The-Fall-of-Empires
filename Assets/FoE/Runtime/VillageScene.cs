@@ -83,7 +83,35 @@ namespace FoE {
         for(int i=0;i<3;i++){new Plane(Vector3.up,h*Vector3.up).Raycast(ray,out d);p=ray.GetPoint(d);h=Height(p.x,-p.z);}
         return new Vector2Int(Mathf.RoundToInt(p.x),Mathf.RoundToInt(-p.z));
     }
+    enum FormationMode { Off, Line, Column }
+    FormationMode formation;
+    readonly List<int> previewCells=new List<int>();
+    Vector2Int previewTarget;
+    float refreshPreview;
+    void ChooseFormation(FormationMode mode){
+        if(!s.People.Any(u=>u.Soldier&&u.Selected)){s.Notice="G — вибрати військо";return;}
+        build=-1;drag=false;council=false;armed=null;
+        formation=formation==mode?FormationMode.Off:mode;
+        refreshPreview=-1;
+    }
+    void DrawFormation(Vector2 mouse){
+        if(Event.current.type!=EventType.Repaint)return;
+        var point=Cell(mouse);
+        if(point!=previewTarget||Time.unscaledTime>=refreshPreview){
+            previewTarget=point;refreshPreview=Time.unscaledTime+.2f;
+            s.PreviewFormation(point.x,point.y,formation==FormationMode.Column,previewCells);
+        }
+        if(previewCells.Count==0){Label(new Rect(mouse.x-12,mouse.y-16,24,32),"×",24,Color.red,true,true);return;}
+        float size=Mathf.Clamp(Screen.height*.24f/zoom,5,16);
+        foreach(int p in previewCells){
+            int x=p%Settlement.W,y=p/Settlement.W;
+            var pos=eye.WorldToScreenPoint(new Vector3(x,Height(x,y)+.08f,-y));
+            var box=new Rect(pos.x-size*.5f,Screen.height-pos.y-size*.5f,size,size);
+            Fill(box,iron);Fill(Inset(box,1),mint);
+        }
+    }
     void Act(int n){
+        formation=FormationMode.Off;
         council=false;
         build=-1;
         spearGuide=n==3&&!s.Known(2);
@@ -106,7 +134,7 @@ namespace FoE {
             s.Notice=economy?"Економний режим • тіні вимкнено":"Повна деталізація • тіні ввімкнено";
             return;
         }
-        if(k==KeyCode.F8){FightToggle();return;}
+        if(k==KeyCode.F8){formation=FormationMode.Off;FightToggle();return;}
         if(combat){
             if(k==KeyCode.Space)Ready();
             if(k==KeyCode.R)NewFight();
@@ -116,6 +144,8 @@ namespace FoE {
             }
             return;
         }
+        if(k==KeyCode.Escape||k==KeyCode.F||k==KeyCode.G||k==KeyCode.X||k==KeyCode.Delete||k==KeyCode.F9||k==KeyCode.P||k==KeyCode.F10)formation=FormationMode.Off;
+        if(!science&&(k==KeyCode.L||k==KeyCode.C))ChooseFormation(k==KeyCode.L?FormationMode.Line:FormationMode.Column);
         if(k==KeyCode.F10){gameObject.SetActive(false);new GameObject("Tin Ford").AddComponent<TinFord>();return;}
         if(k==KeyCode.Space)s.Paused=!s.Paused;
         if(k==KeyCode.G)s.Muster();
@@ -143,6 +173,15 @@ namespace FoE {
         if(e.type==EventType.KeyDown&&keys.Add(e.keyCode)){Key(e.keyCode);if(!isActiveAndEnabled)return;}
         if(combat){BattleGUI(e,m,w,h);return;}if(science){Tree(w,h);return;}if(e.type==EventType.ScrollWheel){zoom=Mathf.Clamp(zoom*Mathf.Exp(.05f*e.delta.y),6,34);e.Use();}
         bool field=!(council&&CouncilBox(w).Contains(m))&&m.y>48&&m.y<h-BarH-31;
+        if(formation!=FormationMode.Off&&!s.People.Any(u=>u.Selected&&u.Soldier))formation=FormationMode.Off;
+        if(field&&e.type==EventType.MouseDown&&formation!=FormationMode.Off){
+            if(e.button==0){
+                var target=Cell(m);
+                s.Form(target.x,target.y,formation==FormationMode.Column);
+                formation=FormationMode.Off;
+            }else if(e.button==1)formation=FormationMode.Off;
+            e.Use();
+        }
         if(field&&e.type==EventType.MouseDown){
             var point=Cell(m);
             if(e.button==1){
@@ -168,6 +207,7 @@ namespace FoE {
             if(a.place!=null&&!a.place.Ready)Fill(new Rect(b.x,b.yMax-5,b.width*(1-a.place.Work/(a.kind==9?400f:a.kind==2?300f:200f)),5),Color.yellow);
         }
         Borders();GuardBars();
+        if(field&&formation!=FormationMode.Off)DrawFormation(m);
         if(drag)Fill(box,new Color(.86f,.79f,.42f,.3f));
         if(build>=0&&field){var p=Cell(m);float sz=Screen.height*2.5f/zoom;Fill(new Rect(m.x-sz/2,m.y-sz*.32f,sz,sz*.64f),s.Fit(p.x,p.y)?new Color(0,1,0,.26f):new Color(1,0,0,.3f));}
         if(s.BlastUntil>s.Tick){

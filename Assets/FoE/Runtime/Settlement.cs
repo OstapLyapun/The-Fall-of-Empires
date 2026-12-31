@@ -189,6 +189,66 @@ namespace FoE {
     }
     public int QueueSize,Training,Hall=500,Waves;
     public List<Villager> Raiders=new List<Villager>();
+    public int Form(int x,int y,bool column){return Formation(x,y,column,null);}
+    public void PreviewFormation(int x,int y,bool column,List<int> cells){
+        cells.Clear();
+        Formation(x,y,column,cells);
+    }
+    int Formation(int x,int y,bool column,List<int> preview){
+        var army=People.Where(u=>u.Selected&&u.Soldier).ToList();
+        if(army.Count==0){if(preview==null)Notice="Виберіть воїнів для шикування";return 0;}
+        if(x<0||x>=W||y<0||y>=H){if(preview==null)Notice="Ціль за межами карти";return 0;}
+        var grid=Grid();int target=x+y*W;
+        if(grid[target]){if(preview==null)Notice="Ціль недоступна для шикування";return 0;}
+        var dist=new int[W*H];for(int i=0;i<dist.Length;i++)dist[i]=-1;
+        var steps=new[]{1,-1,W,-W};var order=new List<int>{target};dist[target]=0;
+        for(int h=0;h<order.Count;h++){
+            int p=order[h];
+            foreach(int d in steps){
+                int q=p+d;
+                if(q<0||q>=grid.Length||grid[q]||dist[q]>=0||Math.Abs(p%W-q%W)>1)continue;
+                dist[q]=dist[p]+1;order.Add(q);
+            }
+        }
+        var busy=new HashSet<int>(People.Where(u=>!(u.Selected&&u.Soldier)).Select(Cell));
+        Func<int,bool> free=p=>dist[p]>=0&&dist[p]<=Math.Max(Math.Abs(p%W-x),Math.Abs(p/W-y))+4&&!busy.Contains(p);
+        double cx=army.Average(u=>u.X),cy=army.Average(u=>u.Y);
+        int fx=1,fy=0;
+        if(Math.Abs(x-cx)<Math.Abs(y-cy)){fx=0;fy=y>=cy?1:-1;}else if(x<cx)fx=-1;
+        int width=column?Math.Min(army.Count,2):Math.Min(army.Count,10);
+        var spears=army.Where(u=>!u.Musket).ToList();var guns=army.Where(u=>u.Musket).ToList();
+        var slots=new List<int>();var kinds=new List<bool>();int rank=0;
+        foreach(var group in new[]{spears,guns}){
+            for(int n=0;n<group.Count;rank++){
+                int row=Math.Min(width,group.Count-n);
+                for(int i=0;i<row;i++,n++){
+                    int side=i-(row-1)/2,sx=x-fx*rank-fy*side,sy=y-fy*rank+fx*side;
+                    slots.Add(sx>=0&&sx<W&&sy>=0&&sy<H&&free(sx+sy*W)?sx+sy*W:-1);kinds.Add(group==guns);
+                }
+            }
+        }
+        var used=new HashSet<int>(slots.Where(p=>p>=0));int spare=0;
+        for(int i=0;i<slots.Count;i++)if(slots[i]<0){
+            while(spare<order.Count&&(used.Contains(order[spare])||!free(order[spare])))spare++;
+            if(spare<order.Count){slots[i]=order[spare];used.Add(order[spare]);}
+        }
+        if(preview!=null){
+            foreach(int p in slots)if(p>=0)preview.Add(p);
+            return preview.Count;
+        }
+        int placed=0;double angle=Math.Atan2(fx,-fy)*180/Math.PI;
+        for(int i=0;i<slots.Count;i++){
+            if(slots[i]<0)continue;
+            var pool=kinds[i]?guns:spears;int p=slots[i];
+            var u=pool.OrderBy(v=>Math.Max(Math.Abs(v.X-p%W),Math.Abs(v.Y-p/W))).First();pool.Remove(u);
+            Idle(u);u.Angle=angle;
+            if(Cell(u)==p||Route(u,-p-2))placed++;
+        }
+        foreach(var u in spears.Concat(guns))Idle(u);
+        if(placed==army.Count)Note((column?"Колона":"Лінія")+"   ("+placed+")");
+        else Note("Неповне шикування — "+placed+" з "+army.Count);
+        return placed;
+    }
     public void Muster(){foreach(var u in People)u.Selected=u.Soldier;Notice="Вибрано військо";}
     public void Dismiss(){
         int n=People.RemoveAll(u=>u.Selected&&u.Soldier);
