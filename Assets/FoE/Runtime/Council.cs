@@ -79,14 +79,17 @@ namespace FoE {
             Label(new Rect(x,y+55,344,33),t.Status==Treaty.Owned?"Місто вже сплачує данину":t.DisabledUntil>s.Tick?"Місто відновлюється":"Для торгівлі укладіть мир",14,ivory);
             return;
         }
-        int wait=(t.TradeAfter-s.Tick+9)/10;
-        if(wait>0||t.Stock<Settlement.MarketStock){
-            Label(new Rect(x,y+56,344,30),wait>0?"Наступний обмін через "+wait+" с":"Очікуємо поповнення запасів міста",14,ivory);
+        var first=s.QuoteExchange(t,0);
+        if(first.Wait>0||t.Stock<Settlement.MarketStock){
+            Label(new Rect(x,y+56,344,30),first.Wait>0?"Наступний обмін через "+first.WaitSeconds+" с":first.Reason,14,ivory);
         }else{
-            string cost=t.Status==Treaty.Ally?"12":"15";
-            if(Button(new Rect(x,y+49,110,43),cost+" деревини\n→ 12 їжі"))s.Exchange(t,0);
-            if(Button(new Rect(x+115,y+49,113,43),cost+" їжі\n→ 12 дер."))s.Exchange(t,1);
-            if(Button(new Rect(x+233,y+49,111,43),cost+" їжі\n→ 6 каменю"))s.Exchange(t,2);
+            for(int i=0;i<3;i++){
+                var q=i==0?first:s.QuoteExchange(t,i);
+                var rect=new Rect(x+i*116,y+49,111,43);
+                string text=q.Cost+" "+q.Pay+"\n→ "+q.Gain+" "+q.Get;
+                if(q.Ready){if(Button(rect,text)){s.Exchange(t,i);break;}}
+                else Label(rect,rect.Contains(Event.current.mousePosition)?q.Reason:text,13,muted,true);
+            }
         }
         if(t.Status==Treaty.Ally){
             var reason=s.AidBlock(t);

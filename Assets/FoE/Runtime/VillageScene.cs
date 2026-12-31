@@ -172,7 +172,7 @@ namespace FoE {
         if(e.type==EventType.KeyUp)keys.Remove(e.keyCode);
         if(e.type==EventType.KeyDown&&keys.Add(e.keyCode)){Key(e.keyCode);if(!isActiveAndEnabled)return;}
         if(combat){BattleGUI(e,m,w,h);return;}if(science){Tree(w,h);return;}if(e.type==EventType.ScrollWheel){zoom=Mathf.Clamp(zoom*Mathf.Exp(.05f*e.delta.y),6,34);e.Use();}
-        bool field=!(council&&CouncilBox(w).Contains(m))&&m.y>48&&m.y<h-BarH-31;
+        bool field=!(s.QueueSize>0&&HireBar.Contains(m))&&!(council&&CouncilBox(w).Contains(m))&&m.y>48&&m.y<h-BarH-31;
         if(formation!=FormationMode.Off&&!s.People.Any(u=>u.Selected&&u.Soldier))formation=FormationMode.Off;
         if(field&&e.type==EventType.MouseDown&&formation!=FormationMode.Off){
             if(e.button==0){

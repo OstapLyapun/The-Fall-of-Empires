@@ -67,6 +67,27 @@ class DefenseTests {
  static Settlement Barracks(){
   var s=Settlement.New();s.Sites.Add(new Place{K=9,X=38,Y=34});s.Science[7]=Settlement.Duration[7];return s;
  }
+ static void GateExit(){
+  var s=Barracks();s.Science[2]=Settlement.Duration[2];
+  int pop=s.People.Count;
+  s.Recruit();s.Hire();s.Recruit();
+  int food=s.Food,wood=s.Wood;
+  Check(s.CancelHire()&&s.Food==food+10&&s.Wood==wood+4&&s.TrainingOrder=="SM","mixed refund");
+  Run(s,s.TrainTime-1);
+  Check(s.People.Count==pop&&s.SpearFirst,"workers remain until training finishes");
+  s.Step();var first=s.People.Last();
+  Check(first.Soldier&&!first.Musket&&first.X==38&&first.Y>35&&first.Y<37&&first.Path.Peek()==38+37*Settlement.W,"spear exits at gate");
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  try{s.Save(path);s=Settlement.Load(path);}finally{File.Delete(path);}
+  Run(s,s.TrainTime+25);
+  Check(s.Troops==2&&s.People.Last().Musket&&s.People.Where(v=>v.Soldier).All(v=>v.Path.Count==0)&&s.People.Where(v=>v.Soldier).Select(v=>v.X+96*v.Y).Distinct().Count()==2,"separate rally spots after load");
+  s=Barracks();s.Hire();
+  var gate=new Villager{X=38,Y=31};
+  s.People.Add(gate);s.People.Add(new Villager{X=38,Y=37});Run(s,s.TrainTime+10);
+  Check(s.QueueSize==1&&s.Troops==0,"blocked gates retain order");
+  gate.X=34;s.Step();
+  Check(s.QueueSize==0&&s.Troops==1&&s.People.Last().Y<33,"rear gate reopens");
+ }
  static void CancelHire(){
   var s=Barracks();int food=s.Food,wood=s.Wood;
   Check(!s.CancelHire()&&s.Food==food&&s.Wood==wood&&s.QueueSize==0&&s.Notice=="Черга найму порожня","cancel empty queue");
@@ -110,6 +131,7 @@ class DefenseTests {
  s.People.First(u=>u.Soldier).Selected=true;
  s.Dismiss();Check(s.People.Count==all-1&&s.Troops==army-1&&s.Selected==folk,"mixed selection keeps workers");
  s.Muster();s.Dismiss();Check(s.Troops==0&&s.People.Count==folk,"dismissed");
+ GateExit();
  Formations();
  CancelHire();
  return 0;

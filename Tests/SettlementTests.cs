@@ -90,7 +90,10 @@ class VillageTest {
   Check(s.Build(1,38,34),"house");Run(s,180);Check(s.Capacity==20,"housing");
   s.Study(2);Check(s.Research==-1,"prerequisite");
   s.Study(1);Run(s,200);s.Study(2);Run(s,250);int pop=s.People.Count;s.Recruit();
-  Check(s.Troops==1&&s.People.Count==pop,"recruitment");
+  Check(s.Troops==0&&s.QueueSize==0&&s.People.Count==pop,"barracks required");
+  s.Sites.Add(new Place{K=9,X=10,Y=10});
+  s.Recruit();Check(s.QueueSize==1&&s.Troops==0,"spear training");
+  Run(s,s.TrainTime);Check(s.Troops==1&&s.People.Count==pop+1,"recruitment");
   s.All();int free=Enumerable.Range(0,Settlement.W*Settlement.H).Where(p=>s.Fit(p%96,p/96)).OrderBy(p=>Math.Abs(p%96-29)+Math.Abs(p/96-35)).First();Console.WriteLine("closest plot "+free%96+","+free/96);Check(s.Build(2,free%96,free/96),"warehouse order "+s.Notice);Run(s,10);
   string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
   try{s.Save(path);var t=Settlement.Load(path);Check(t.Sites.Last().Work==s.Sites.Last().Work&&t.Troops==1&&t.Known(2),"restore");Run(t,250);Check(t.Sites.Last().Ready,"warehouse after restore");}finally{if(File.Exists(path))File.Delete(path);}

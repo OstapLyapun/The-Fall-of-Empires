@@ -79,7 +79,7 @@ namespace FoE {
                     library.Add(key,mesh);
                 }
                 var obj=Attach(transform,Settlement.Names[k],library[key],craft).gameObject;
-                obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,k==0?15:-23,0);houses.Add(a,obj);
+                obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,k==0?15:k==9?0:-23,0);houses.Add(a,obj);
             }else{
                 Rect uv=atlas[k];float h=width*uv.height/uv.width;
                 int n=pts.Count;

@@ -8,6 +8,7 @@ namespace FoE {
     GUIStyle lettering;
     float BarH {get{return Mathf.Clamp(Screen.height*.185f,130,182);}}
     string hint;
+    static readonly Rect HireBar=new Rect(5,51,422,36);
     readonly int[] workers=new int[6];
     static readonly string[] duties={"I Вільні","Ліс","Камінь","Їжа","Будова","У дорозі"};
     void FocusWorkers(Settlement.Duty duty){
@@ -99,7 +100,7 @@ namespace FoE {
         }
     }
     static readonly string[] orders={"Житло","Склад","Поле","Списник","Наука","Казарма","Стрілець","Маневри"};
-    static readonly string[] tips={"Житло   •   25 деревини   •   +5 місць","Склад   •   35 деревини, 5 каменю","Поле   •   20 деревини   •   потрібне рільництво","Списник   •   10 їжі, 4 деревини   •   потрібні бронзові списи","Відкрити дерево технологій","Казарма   •   50 деревини, 10 каменю","Найм   •   12 їжі, 5 деревини   •   потрібні порох і казарма","Тренувальний напад або перехід до бою"};
+    static readonly string[] tips={"Житло   •   25 деревини   •   +5 місць","Склад   •   35 деревини, 5 каменю","Поле   •   20 деревини   •   потрібне рільництво","Списник   •   10 їжі, 4 деревини   •   потрібні бронзові списи й казарма","Відкрити дерево технологій","Казарма   •   50 деревини, 10 каменю","Найм   •   12 їжі, 5 деревини   •   потрібні порох і казарма","Тренувальний напад або перехід до бою"};
     void Hud(float w,float h){
         float bh=BarH,y=h-bh,mw=bh*1.26f,gw=Mathf.Min(w*.41f,bh*3.4f),x=mw+10,sw=w-gw-x-6;
         Frame(new Rect(0,0,w,48),iron,true);
@@ -133,12 +134,12 @@ namespace FoE {
             float cw=(gw-10)/4,ch=(bh-12)/2;
             var r=new Rect(w-gw+3+i%4*cw,y+5+i/4*ch,cw-2,ch-2);
             bool hover=r.Contains(Event.current.mousePosition);
-            bool locked=i==2&&!s.Known(0)||i==3&&!s.Known(2)||i==6&&!s.Known(7);
+            bool locked=i==2&&!s.Known(0)||i==3&&(!s.Known(2)||!s.HasBarracks)||i==6&&(!s.Known(7)||!s.HasBarracks);
             if(hover){
                 hint=tips[i];
                 if(i==3){
                     if(!s.Known(2))hint=s.Known(1)?"5   Наука → Бронзові списи":"5   Наука → Знаряддя → Бронзові списи";
-                    else if(!s.People.Any(u=>u.Selected&&!u.Soldier&&u.Carry==0))hint="Виберіть робітника без вантажу. F — вибрати робітників";
+                    else if(!s.HasBarracks)hint="6   Збудуйте казарму для найму списників";
                 }
             }
             Frame(r,hover?Hex(0x825630):i==4&&s.Research>=0?Hex(0x284637):Hex(0x2b211b));
@@ -192,8 +193,18 @@ namespace FoE {
         Fill(new Rect(6,y-31,noticeWidth,30),new Color(.09f,.064f,.044f,.91f));
         Label(new Rect(15,y-30,noticeWidth-16,29),formation!=FormationMode.Off?"ЛКМ  Шикувати    ПКМ  Скасувати":hint??(build>=0?"ЛКМ   Розмістити     ПКМ   Скасувати":s.Notice),14,ivory);
         if(s.QueueSize>0||s.Raiders.Count>0){
-            Frame(new Rect(5,51,422,36),iron);
-            Label(new Rect(14,55,400,26),(s.QueueSize==0?"":"Черга  "+s.QueueSize+"   "+Mathf.Max(0,(s.TrainTime+9-s.Training)/10)+" с     ")+(s.Raiders.Count>0?"Вороги  "+s.Raiders.Count+"    Зала  "+s.Hall+" / 500":""),14,ivory);
+            Frame(HireBar,iron);
+            if(s.QueueSize>0){
+                string unit=s.SpearFirst?"Списник":s.Known(9)?"Стрілець":"Мушкетер";
+                int seconds=Mathf.Max(0,(s.TrainTime+9-s.Training)/10);
+                Label(new Rect(13,55,232,26),unit+"  "+seconds+" с   •   У черзі "+s.QueueSize,14,ivory);
+                if(Button(new Rect(245,54,178,30),"Скасувати останнього"))s.CancelHire();
+            }
+            if(s.Raiders.Count>0){
+                float row=s.QueueSize>0?87:51;
+                if(row>51)Frame(new Rect(5,row,422,36),iron);
+                Label(new Rect(14,row+4,400,26),"Вороги  "+s.Raiders.Count+"    Зала  "+s.Hall+" / 500",14,ivory);
+            }
         }
         Council(w);
         if(journal){Frame(new Rect(12,91,505,165),iron);int row=0;foreach(var l in s.Log.Skip(Mathf.Max(0,s.Log.Count-6)))Label(new Rect(21,98+row++*25,480,25),l,13,ivory);}

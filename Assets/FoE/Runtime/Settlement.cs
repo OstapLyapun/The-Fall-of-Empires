@@ -69,13 +69,7 @@ namespace FoE {
         if(!Available(i)){Notice="Спочатку дослідіть — "+Tech[Needs[i].First(n=>!Known(n))];return;}
         Research=i;Note("Дослідження — "+Tech[i]);
     }
-    public void Recruit(){
-        var u=People.FirstOrDefault(a=>a.Selected&&!a.Soldier&&a.Carry==0);
-        if(!Known(2)){Notice="Потрібні бронзові списи";return;}
-        if(u==null||People.Count-Troops<=1){Notice="Виберіть вільного робітника. Один має лишитися в селі";return;}
-        if(Food<10||Wood<4){Notice="Потрібно 10 їжі та 4 деревини";return;}
-        Food-=10;Wood-=4;u.Soldier=true;Idle(u);Note("Робітник став списником");
-    }
+    public void Recruit(){Enlist(false);}
     public void All(){foreach(var a in People)a.Selected=!a.Soldier;}
     public const int Reach=20;
     static bool Spent(Place a){return a.K>=3&&a.K<=7&&a.Ready&&a.Left<=0;}
@@ -254,29 +248,66 @@ namespace FoE {
         int n=People.RemoveAll(u=>u.Selected&&u.Soldier);
         if(n>0)Note("Розпущено воїнів — "+n);else Notice="Виберіть воїнів для розпуску";
     }
-    public void Hire(){
-        if(!Known(7)){Notice="Для найму дослідіть порох (5)";return;}
-        if(!Sites.Any(a=>a.K==9&&a.Ready)){Notice="Спочатку збудуйте казарму";return;}
+    // Earlier saves have only QueueSize and contain musketeers exclusively.
+    public string TrainingOrder="";
+    public bool HasBarracks {get{return Sites.Any(a=>a.K==9&&a.Ready);}}
+    public bool SpearFirst {get{return QueueSize>0&&TrainingOrder.Length>0&&TrainingOrder[0]=='S';}}
+    public void Hire(){Enlist(true);}
+    void Enlist(bool gun){
+        if(!Known(gun?7:2)){Notice=gun?"Для найму дослідіть порох (5)":"Потрібні бронзові списи";return;}
+        if(!HasBarracks){Notice="Спочатку збудуйте казарму (6)";return;}
         if(People.Count+QueueSize>=Capacity){Notice="Потрібне додаткове житло";return;}
-        if(Food<12||Wood<5){Notice="Потрібно 12 їжі та 5 деревини";return;}
-        Food-=12;Wood-=5;QueueSize++;Note("Мушкетер у черзі");
+        int food=gun?12:10,wood=gun?5:4;
+        if(Food<food||Wood<wood){Notice="Потрібно "+food+" їжі та "+wood+" деревини";return;}
+        Food-=food;Wood-=wood;
+        TrainingOrder+=gun?"M":"S";QueueSize++;
+        Note(gun?"Мушкетер у черзі":"Списник у черзі");
     }
     public bool CancelHire(){
         if(QueueSize<=0){Notice="Черга найму порожня";return false;}
-        QueueSize--;Food+=12;Wood+=5;if(QueueSize==0)Training=0;
-        Note("Найм скасовано. Повернуто 12 їжі та 5 деревини");return true;
+        bool spear=TrainingOrder[QueueSize-1]=='S';
+        int food=spear?10:12,wood=spear?4:5;
+        TrainingOrder=TrainingOrder.Substring(0,--QueueSize);
+        Food+=food;Wood+=wood;if(QueueSize==0)Training=0;
+        Note("Найм скасовано. Повернуто "+food+" їжі та "+wood+" деревини");return true;
+    }
+    bool MarchOut(Place hall,int side,bool[] blocked){
+        int y=hall.Y+side*3,x=hall.X;
+        if(y<0||y>=H||blocked[x+y*W])return false;
+        // Search outward from the gate. Keep the threshold clear for the next recruit.
+        int gate=x+y*W;
+        var queue=new Queue<int>();var prev=new Dictionary<int,int>();
+        prev[gate]=gate;queue.Enqueue(gate);int fallback=-1;
+        int[] directions={side*W,1,-1,-side*W};
+        while(queue.Count>0||fallback>=0){
+            int p=queue.Count>0?queue.Dequeue():fallback;
+            int reach=Math.Abs(p%W-x)+Math.Abs(p/W-y);
+            if(reach>=4||p==fallback){
+                var u=new Villager{Soldier=true,Musket=!SpearFirst,X=x,Y=hall.Y+side*1.65,Angle=side>0?180:0,Destination=-p-2};
+                var path=new Stack<int>();
+                for(int c=p;c!=gate;c=prev[c])path.Push(c);
+                path.Push(gate);u.Path=new Queue<int>(path);People.Add(u);return true;
+            }
+            if(reach>=2)fallback=p;
+            foreach(int d in directions){
+                int b=p+d;
+                if(b<0||b>=W*H||Math.Abs(b%W-p%W)>1||blocked[b]||prev.ContainsKey(b))continue;
+                prev[b]=p;queue.Enqueue(b);
+            }
+        }
+        return false;
     }
     void Train(){
-        if(QueueSize==0)return;
-        if(++Training<TrainTime)return;
-        var grid=Grid();
+        if(QueueSize==0||++Training<TrainTime)return;
+        var blocked=Grid();
+        foreach(var u in People.Concat(Raiders)){
+            blocked[Cell(u)]=true;
+            if(u.Path.Count>0)blocked[u.Path.Last()]=true;
+        }
         foreach(var a in Sites.Where(t=>t.K==9&&t.Ready)){
-            for(int j=3;j>=-3;j--)for(int i=-3;i<=3;i++){
-                int x=a.X+i,y=a.Y+j,p=x+y*W;
-                if(grid[p]||People.Concat(Raiders).Any(u=>Cell(u)==p))continue;
-                People.Add(new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=180});
-                Training=0;QueueSize--;Note("Мушкетер готовий. G — вибрати військо");return;
-            }
+            if(!MarchOut(a,1,blocked)&&!MarchOut(a,-1,blocked))continue;
+            Note((SpearFirst?"Списник":"Мушкетер")+" вийшов із казарми. G — вибрати військо");
+            TrainingOrder=TrainingOrder.Substring(1);Training=0;QueueSize--;return;
         }
         Training=TrainTime-1;Notice="Звільніть вихід із казарми";
     }
@@ -391,6 +422,9 @@ namespace FoE {
         using(var r=XmlReader.Create(path,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,MaxCharactersInDocument=4000000})){
             var s=(Settlement)new XmlSerializer(typeof(Settlement)).Deserialize(r);
             if(s.Sites.Count==0||s.Sites[0].K!=0||s.People.Count==0||s.Rate<1||s.Rate>4||s.Sites.Any(a=>a.X<a.Radius||a.X+a.Radius>=W||a.Y<a.Radius||a.Y+a.Radius>=H))throw new InvalidDataException();
+            if(s.QueueSize<0||s.QueueSize>W*H)throw new InvalidDataException();
+            if(string.IsNullOrEmpty(s.TrainingOrder))s.TrainingOrder=new string('M',s.QueueSize);
+            if(s.TrainingOrder.Length!=s.QueueSize||s.TrainingOrder.Any(c=>c!='M'&&c!='S'))throw new InvalidDataException();
             s.RestoreTech();s.FoundTowns();
             foreach(var u in s.People.Concat(s.Raiders))if(u.Destination!=-1)s.Route(u,u.Destination);
             return s;

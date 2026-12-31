@@ -41,7 +41,7 @@ namespace FoE {
         }
         string tip=focus<0?"Виберіть дослідження. Після зміни теми попередній прогрес зберігається.":Settlement.Tech[focus]+"   •   "+Settlement.Effects[focus];
         if(focus>=0&&!s.Available(focus))tip+="   •   Потрібно  "+string.Join(", ",Settlement.Needs[focus].Where(i=>!s.Known(i)).Select(i=>Settlement.Tech[i]).ToArray());
-        if(spearGuide&&!s.Known(2)&&focus<0)tip="Списники    •    Знаряддя → Бронзові списи    •    Потім виберіть робітника й натисніть 4";
+        if(spearGuide&&!s.Known(2)&&focus<0)tip="Списники    •    Знаряддя → Бронзові списи    •    Збудуйте казарму (6) й натисніть 4";
         Label(new Rect(left+25,top+height-58,width-50,42),tip,15,ivory,true);
     }
  }
