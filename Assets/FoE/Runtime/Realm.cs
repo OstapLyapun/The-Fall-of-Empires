@@ -120,17 +120,32 @@ namespace FoE {
         return t!=null&&Towns.Contains(t)&&!Won&&Tick>=t.DisabledUntil&&
             (t.Status==Treaty.Peace||t.Status==Treaty.Ally);
     }
+    public class Quote {
+        public int Offer,Cost,Gain,Wait;
+        public string Pay,Get,Reason;
+        public bool Ready {get{return Reason==null;}}
+        public int WaitSeconds {get{return (Wait+9)/10;}}
+    }
+    public Quote QuoteExchange(Town t,int offer){
+        var q=new Quote{Offer=offer};
+        if(offer<0||offer>2){q.Reason="Невідомий вид обміну";return q;}
+        q.Cost=t!=null&&t.Status==Treaty.Ally?12:15;q.Gain=offer==2?6:12;
+        q.Pay=offer==0?"деревини":"їжі";q.Get=offer==0?"їжі":offer==1?"деревини":"каменю";
+        if(!MarketOpen(t)){q.Reason="Торгівля можлива в мирі або союзі";return q;}
+        q.Wait=Math.Max(0,t.TradeAfter-Tick);
+        if(q.Wait>0)q.Reason="Дочекайтеся наступного обміну";
+        else if(t.Stock<MarketStock)q.Reason="Місту бракує запасів для обміну";
+        else if((offer==0?Wood:Food)<q.Cost)q.Reason=offer==0?"Бракує деревини":"Бракує їжі";
+        return q;
+    }
     public bool Exchange(Town t,int offer){
-        if(!MarketOpen(t)||offer<0||offer>2){Notice="Торгівля можлива в мирі або союзі";return false;}
-        if(Tick<t.TradeAfter){Notice="Дочекайтеся наступного обміну";return false;}
-        if(t.Stock<MarketStock){Notice="Місту бракує запасів для обміну";return false;}
-        int cost=t.Status==Treaty.Ally?12:15;
-        if((offer==0?Wood:Food)<cost){Notice=offer==0?"Бракує деревини":"Бракує їжі";return false;}
-        if(offer==0){Wood-=cost;Food+=12;}
-        else if(offer==1){Food-=cost;Wood+=12;}
-        else {Food-=cost;Stone+=6;}
+        var q=QuoteExchange(t,offer);
+        if(!q.Ready){Notice=q.Reason;return false;}
+        if(offer==0){Wood-=q.Cost;Food+=q.Gain;}
+        else if(offer==1){Food-=q.Cost;Wood+=q.Gain;}
+        else {Food-=q.Cost;Stone+=q.Gain;}
         t.Stock-=MarketStock;t.TradeAfter=Tick+MarketDelay;
-        Note(t.Name+" • Обмін завершено. Отримано "+(offer==0?"12 їжі":offer==1?"12 деревини":"6 каменю"));
+        Note(t.Name+" • Обмін завершено. Отримано "+q.Gain+" "+q.Get);
         return true;
     }
     public string AidBlock(Town t){
