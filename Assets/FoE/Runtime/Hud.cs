@@ -77,7 +77,7 @@ namespace FoE {
     }
     static readonly Color copperTint=new Color(1,.66f,.42f),tinTint=new Color(.78f,.86f,.95f);
     void Insignia(Rect r,int id){
-        if(id==0||id==1||id==2||id==5){SiteIcon(r,id==5?0:id==2?8:id+1);return;}
+        if(id==0||id==1||id==2||id==5||id==10){SiteIcon(r,id==5||id==10?0:id==2?8:id+1);return;}
         if(id==8){GUI.color=copperTint;SiteIcon(r,6);GUI.color=Color.white;Fill(new Rect(r.x+r.width*.42f,r.y+r.height*.08f,r.width*.08f,r.height*.6f),Hex(0x6b4a2c));return;}
         if(id==9){
             float u=r.width/100;
@@ -127,9 +127,10 @@ namespace FoE {
             center=new Vector3((m.x-r.x)/dx,0,-(m.y-r.y)/dy);drag=false;e.Use();
         }
     }
-    static readonly string[] orders={"Житло","Склад","Поле","Списник","Наука","Казарма","Стрілець","Маневри","Копальня","Ливарня"};
+    static readonly string[] orders={"Житло","Склад","Поле","Списник","Наука","Казарма","Стрілець","Маневри","Копальня","Ливарня","Центр"};
     static readonly string[] tips={"Житло   •   25 деревини   •   +5 місць","Склад   •   35 деревини, 5 каменю","Поле   •   20 деревини   •   потрібне рільництво","Списник   •   10 їжі, 4 деревини, 1 бронза   •   потрібні бронзові списи й казарма","Відкрити дерево технологій","Казарма   •   50 деревини, 10 каменю   •   R  Точка збору","Найм   •   12 їжі, 5 деревини   •   потрібні порох і казарма","Тренувальний напад або перехід до бою",
-        "Копальня   •   30 деревини, 10 каменю   •   до 5 клітин від міді чи олова","Ливарня   •   40 деревини, 20 каменю   •   2 міді, 1 олово, 1 деревина → 2 бронзи за 30 с"};
+        "Копальня   •   30 деревини, 10 каменю   •   до 5 клітин від міді чи олова","Ливарня   •   40 деревини, 20 каменю   •   2 міді, 1 олово, 1 деревина → 2 бронзи за 30 с",
+        "Центр міста   •   80 деревини, 40 каменю   •   +5 місць   •   селянин кожні 30 с за 10 їжі"};
     // The next step towards spearmen along the bronze road.
     string SpearRoad(){
         if(!s.Known(12))return "Наука → Гірництво → Лиття бронзи → Бронзові списи";
@@ -138,7 +139,7 @@ namespace FoE {
         return s.Known(1)?"5   Наука → Бронзові списи":"5   Наука → Знаряддя → Бронзові списи";
     }
     static readonly string[] resourceNames={"Їжа","Деревина","Камінь","Мідь","Олово","Бронза","Жителі","Військо"};
-    static readonly int[] buildOrders={1,2,8,-1,-1,9,-1,-1,Settlement.Mine,Settlement.Foundry};
+    static readonly int[] buildOrders={1,2,8,-1,-1,9,-1,-1,Settlement.Mine,Settlement.Foundry,Settlement.Centre};
     static readonly string[] shortcuts={"F   Люди","G   Військо","X   Стій","V   Темп"};
     static readonly KeyCode[] quickKeys={KeyCode.F,KeyCode.G,KeyCode.X,KeyCode.V};
     void Hud(float w,float h){
@@ -188,9 +189,9 @@ namespace FoE {
             Fill(new Rect(cx-1,cy-1,2,2),edge);
         }
         hint=null;
-        for(int i=0;i<10;i++){
-            float cw=(gw-10)/5,ch=(bh-12)/2;
-            var r=new Rect(w-gw+3+i%5*cw,y+5+i/5*ch,cw-2,ch-2);
+        for(int i=0;i<orders.Length;i++){
+            float cw=(gw-10)/6,ch=(bh-12)/2;
+            var r=new Rect(w-gw+3+i%6*cw,y+5+i/6*ch,cw-2,ch-2);
             bool hover=r.Contains(Event.current.mousePosition);
             bool locked=i==2&&!s.Known(0)||i==3&&(!s.Known(2)||!s.HasBarracks)||i==6&&(!s.Known(7)||!s.HasBarracks)||i==8&&!s.Known(12)||i==9&&!s.Known(13);
             if(hover){
@@ -210,7 +211,7 @@ namespace FoE {
             float side=Mathf.Min(cw-12,ch-24);
             if(locked)GUI.color=new Color(.64f,.6f,.55f);
             Insignia(new Rect(r.center.x-side*.5f,r.y+3,side,side),i);GUI.color=Color.white;
-            Label(new Rect(r.x+6,r.y+4,16,17),""+(i+1)%10,12,brass,false,true);
+            Label(new Rect(r.x+6,r.y+4,16,17),i==10?"-":""+(i+1)%10,12,brass,false,true);
             Label(new Rect(r.x+3,r.yMax-22,r.width-6,19),i==7&&s.Raiders.Count>0?"До бою":i==6?(s.Known(9)?"Стрілець":"Мушкетер"):orders[i],cw<95?11:13,locked?muted:ivory,true,true);
             if(locked){
                 var badge=new Rect(r.xMax-21,r.y+7,13,11);

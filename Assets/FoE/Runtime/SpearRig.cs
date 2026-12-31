@@ -5,19 +5,23 @@ using V=UnityEngine.Vector3;
 namespace FoE {
  // Rigged Meshy spearman (SourceArt/spearman.mjs): clips Idle, Walk and Thrust at 24 fps.
  // Meshy weighted the spear to arm and leg bones, which bent it. The spear rides an extra
- // bone instead: it stays straight, follows the right hand and is held upright or forward.
+ // bone instead and leads: it is carried upright with the body, or levelled forward and
+ // stabbed. The spear arm reaches its grip by two-bone IK, so hand and spear never part, and
+ // in a fight the shield arm holds the shield in front instead of the clip's flailing.
  sealed class SpearRig {
     public const int Idle=0,Walk=1,Thrust=2;
     // Thighs, shins, spine and upper arms, for the fall.
     public static readonly int[] Limbs={1,6,2,7,16,21,34};
-    const int Hand=36;
+    const int Hand=36,Shoulder=34,Elbow=35,ShieldArm=21,ShieldElbow=22,ShieldHand=23;
+    // Grip of the levelled spear and of the shield, in body space.
+    static readonly V Ready=new V(-.27f,1f,.12f),Guard=new V(.2f,1.02f,.2f);
     struct Pose {public V pos,scale;public Quaternion rot;}
     readonly Pose[][,] clips;
     readonly Mesh mesh=new Mesh();
     readonly Material mat;
     readonly int[] parent;
     readonly bool spear;
-    Matrix4x4 handBind;V low,axis;Quaternion couched;
+    Matrix4x4 handBind;V low,axis,hips,handGrip;Quaternion couched,handRest;
     static V Vec(BinaryReader r){return new V(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());}
     public SpearRig(){
         using(var r=new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("Spearman").bytes))){
@@ -46,6 +50,7 @@ namespace FoE {
             var shaft=Shaft(pts,indices);
             if(shaft!=null){
                 spear=true;handBind=inv[Hand];couched=Quaternion.FromToRotation(axis,new V(0,-.12f,1));
+                hips=inv[0].inverse.GetColumn(3);handRest=inv[Hand].inverse.rotation;handGrip=handBind.MultiplyPoint3x4(Along(1.1f));
                 System.Array.Resize(ref inv,n+1);inv[n]=Matrix4x4.identity;
                 for(int i=0;i<pts.Count;i++)if(shaft[i])weights[i]=new BoneWeight{boneIndex0=n,weight0=1};
             }
@@ -104,9 +109,9 @@ namespace FoE {
         skin.bones=bones;skin.rootBone=bones[0];skin.sharedMaterial=mat;
         skin.localBounds=new Bounds(V.zero,V.one*4);return bones;
     }
-    // time in seconds; clips loop. couch 0 holds the spear upright with the butt on the ground,
-    // 1 levels it forward at the enemy.
-    public void Animate(Transform[] bones,int clip,float time,float couch){
+    // time in seconds; clips loop. couch 0 carries the spear upright, 1 levels it forward at the enemy;
+    // stab 0..1 drives it forward from the ready grip.
+    public void Animate(Transform[] bones,int clip,float time,float couch,float stab){
         var track=clips[clip];int frames=track.GetLength(0);float t=time*24;
         int a=((int)t%frames+frames)%frames,b=(a+1)%frames;float w=t-Mathf.Floor(t);
         for(int i=0;i<parent.Length;i++){
@@ -116,9 +121,38 @@ namespace FoE {
         if(!spear)return;
         couch=Mathf.SmoothStep(0,1,couch);
         var shaft=bones[parent.Length];var body=shaft.parent;
-        V grip=body.InverseTransformPoint((bones[Hand].localToWorldMatrix*handBind).MultiplyPoint3x4(Along(1.1f)));
         var q=Quaternion.Slerp(Quaternion.identity,couched,couch);
+        // Upright the spear moves with the hips; levelled it is held at the ready and thrust.
+        V grip=V.Lerp(Along(1.1f)+bones[0].localPosition-hips,Ready+V.forward*.3f*stab,couch);
+        var hand=q*handRest;
+        V wrist=body.TransformPoint(grip-hand*handGrip),reached=Reach(bones[Shoulder],bones[Elbow],bones[Hand],wrist);
+        grip+=body.InverseTransformVector(reached-wrist);
+        Limb(bones[Shoulder],bones[Elbow],bones[Hand],reached,body.TransformDirection(new V(-1,-1,-.3f)),1);
+        bones[Hand].rotation=body.rotation*hand;
+        if(couch>0){
+            V guard=Reach(bones[ShieldArm],bones[ShieldElbow],bones[ShieldHand],body.TransformPoint(Guard));
+            Limb(bones[ShieldArm],bones[ShieldElbow],bones[ShieldHand],guard,body.TransformDirection(new V(1,-1,-.5f)),couch);
+        }
         shaft.SetLocalPositionAndRotation(grip-q*Along(Mathf.Lerp(.86f,.55f,couch)),q);
+    }
+    // The point nearest target that the hand can reach from the shoulder.
+    static V Reach(Transform a,Transform b,Transform c,V target){
+        float far=(V.Distance(a.position,b.position)+V.Distance(b.position,c.position))*.97f;
+        V d=target-a.position;return d.magnitude<=far?target:a.position+d.normalized*far;
+    }
+    // Two-bone IK: bends the elbow toward pole and puts the wrist on target, blended by weight.
+    static void Limb(Transform a,Transform b,Transform c,V target,V pole,float weight){
+        Quaternion upper=a.rotation,lower=b.rotation;
+        V s=a.position;float la=V.Distance(s,b.position),lb=V.Distance(b.position,c.position);
+        V d=target-s;float dist=Mathf.Clamp(d.magnitude,1e-4f,la+lb-1e-3f);V dir=d.normalized;
+        float cos=Mathf.Clamp((la*la+dist*dist-lb*lb)/(2*la*dist),-1,1);
+        V side=V.ProjectOnPlane(pole,dir).normalized;
+        V elbow=s+dir*la*cos+side*la*Mathf.Sqrt(1-cos*cos);
+        a.rotation=Quaternion.FromToRotation(b.position-s,elbow-s)*a.rotation;
+        b.rotation=Quaternion.FromToRotation(c.position-b.position,s+dir*dist-b.position)*b.rotation;
+        if(weight>=1)return;
+        Quaternion fullUpper=a.rotation,fullLower=b.rotation;
+        a.rotation=Quaternion.Slerp(upper,fullUpper,weight);b.rotation=Quaternion.Slerp(lower,fullLower,weight);
     }
     public void Free(){Object.Destroy(mesh);Object.Destroy(mat);}
  }

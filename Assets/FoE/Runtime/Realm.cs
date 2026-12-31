@@ -279,7 +279,7 @@ namespace FoE {
             else if(t.Reserve==0&&!Raiders.Any(e=>e.Origin==i+1&&t.Dist(e)<=9))t.Siege++;
             if(t.Siege>=100){
                 Withdraw(t);t.Status=Treaty.Owned;t.Reserve=0;t.OfferUntil=0;
-                foreach(var site in Sites)if(site.K>=11&&t.Dist(site.X,site.Y)<=9)site.K=site.K==13?9:site.K-10;
+                foreach(var site in Sites)if(site.K>=11&&site.K<=13&&t.Dist(site.X,site.Y)<=9)site.K=site.K==13?9:site.K-10;
                 Note(t.Name+" захоплено. Відкрито будівництво та дохід");CheckWin();
             }
         }

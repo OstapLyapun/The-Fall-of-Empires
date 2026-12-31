@@ -11,6 +11,8 @@ namespace FoE {
     [System.ComponentModel.DefaultValue(-1)] public int Rally=-1;
     // Ticks into the current smelt of a foundry; 0 while it waits for ore.
     public int Melt;
+    // Ticks toward the next peasant of a town centre.
+    public int Birth;
     public bool Ready {get{return Work==0;}}
     public int Radius {get{return K==0||K==10?3:Settlement.Ore(K)?0:K>=11||K==1||K==2||K==9||K==8?2:0;}}
     public bool Source {get{return (K>=3&&K<=8||Settlement.Ore(K))&&Ready&&Left>0;}}
@@ -35,17 +37,19 @@ namespace FoE {
     public List<Villager> People=new List<Villager>();
     public List<string> Log=new List<string>();
     public string Notice="Оберіть робітників і натисніть ПКМ на дерево, ягоди або камінь";
-    public static readonly int[] Cost={200,25,35,0,0,0,0,0,20,50,0,0,0,0,0,0,30,40};
-    public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Поле","Казарма","Фортеця","Дім","Комора","Гарнізон","Мідь","Олово","Копальня","Ливарня"};
+    public static readonly int[] Cost={200,25,35,0,0,0,0,0,20,50,0,0,0,0,0,0,30,40,80};
+    public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Поле","Казарма","Фортеця","Дім","Комора","Гарнізон","Мідь","Олово","Копальня","Ливарня","Центр міста"};
     public const int Mine=16,Foundry=17,MineReach=5;
+    // A built town centre houses five and sends out a peasant every 30 s for 10 food while there is room.
+    public const int Centre=18,CentreTime=300,PeasantFood=10;
     public static bool Ore(int k){return k==14||k==15;}
-    public static int StoneCost(int k){return k==9?10:k==2?5:k==Mine?10:k==Foundry?20:0;}
+    public static int StoneCost(int k){return k==9?10:k==2?5:k==Mine?10:k==Foundry?20:k==Centre?40:0;}
     // Work units of one builder: 10 per second.
-    public static int BuildWork(int k){return k==9||k==Mine?400:k==2?300:k==Foundry?500:200;}
+    public static int BuildWork(int k){return k==9||k==Mine?400:k==2?300:k==Foundry?500:k==Centre?600:200;}
 
 
     public bool Known(int i){return Science[i]>=Duration[i];}
-    public int Capacity {get{return 10+5*Sites.Count(a=>a.K==1&&a.Ready);}}
+    public int Capacity {get{return 10+5*Sites.Count(a=>(a.K==1||a.K==Centre)&&a.Ready);}}
     public int Troops {get{return People.Count(a=>a.Soldier);}}
     public int Selected {get{return People.Count(a=>a.Selected);}}
     public string Clock {get{return string.Format("{0:00}:{1:00}   {2}",Tick/600,Tick/10%60,Paused?"II":Rate+"×");}}
@@ -135,7 +139,7 @@ namespace FoE {
     static void Idle(Villager u){u.Target=-1;u.Path.Clear();u.Destination=-1;u.Job=-1;u.Action=0;}
     public void Stop(){foreach(var a in People)if(a.Selected)Idle(a);Note("Зупинено");}
     public bool Build(int k,int x,int y){
-        if(k!=1&&k!=2&&k!=8&&k!=9&&k!=Mine&&k!=Foundry)return false;
+        if(k!=1&&k!=2&&k!=8&&k!=9&&k!=Mine&&k!=Foundry&&k!=Centre)return false;
         if(k==8&&!Known(0)){Notice="Для поля потрібне рільництво";return false;}
         if(k==Mine&&!Known(12)){Notice="Для копальні потрібне гірництво";return false;}
         if(k==Foundry&&!Known(13)){Notice="Для ливарні потрібне лиття бронзи";return false;}
@@ -474,6 +478,11 @@ namespace FoE {
             Note("Залу пограбовано. Втрачено до 20 їжі та 20 деревини");
         }else if(exercise&&!Raiders.Any(e=>e.Origin==0)){Waves++;Hall=500;Note("Оборона успішна! Відбито нападів — "+Waves);}
     }
+    // The free cell closest to a building, where a newcomer appears.
+    int Doorstep(Place a){
+        var grid=Grid();
+        return Enumerable.Range(0,grid.Length).Where(i=>!grid[i]&&!People.Any(u=>Cell(u)==i)).OrderBy(i=>Distance(i%W,i/W,a)).DefaultIfEmpty(-1).First();
+    }
     public void Step(){
         if(Paused)return;
         Tick++;Politics();Defense();
@@ -481,8 +490,14 @@ namespace FoE {
         if(!Known(4)||Tick%4!=0)Consumption+=People.Count;
         while(Consumption>=600){Consumption-=600;Food=Math.Max(0,Food-1);}
         if(People.Count+QueueSize<Capacity&&Food>=2*People.Count&&++Growth>=900){
-            var grid=Grid();int p=Enumerable.Range(0,grid.Length).Where(i=>!grid[i]&&!People.Any(a=>Cell(a)==i)).OrderBy(i=>Distance(i%W,i/W,Sites[0])).DefaultIfEmpty(-1).First();
+            int p=Doorstep(Sites[0]);
             if(p>=0){People.Add(new Villager{X=p%W,Y=p/W});Growth=0;Note("Народився новий житель");}
+        }
+        foreach(var a in Sites){
+            if(a.K!=Centre||!a.Ready||People.Count+QueueSize>=Capacity||Food<PeasantFood||++a.Birth<CentreTime)continue;
+            int p=Doorstep(a);
+            if(p<0){a.Birth=CentreTime-1;continue;}
+            Food-=PeasantFood;a.Birth=0;People.Add(new Villager{X=p%W,Y=p/W});Note("Із центру міста вийшов селянин");
         }
         foreach(var u in People){
             if(u.Path.Count>0){
@@ -524,6 +539,7 @@ namespace FoE {
             foreach(var a in s.Sites){
                 if(a.K!=9||a.Rally<-1||a.Rally>=W*H)a.Rally=-1;
                 if(a.K!=Foundry||a.Melt<0||a.Melt>=MeltTime)a.Melt=0;
+                if(a.K!=Centre||a.Birth<0||a.Birth>=CentreTime)a.Birth=0;
             }
             if(s.Copper<0||s.Tin<0||s.Bronze<0)throw new InvalidDataException();
             if(s.PreferredBarracks<0||s.PreferredBarracks>=s.Sites.Count||s.Sites[s.PreferredBarracks].Rally<0)s.PreferredBarracks=-1;

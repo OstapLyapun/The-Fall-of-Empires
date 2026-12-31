@@ -12,6 +12,22 @@ class VillageTest {
   for(int j=0;j<s.People.Count;j++)s.People[j].Selected=j<n;
   s.Command(0,0,i);return s;
  }
+ // A built town centre adds housing and sends out a peasant beside it every 30 s for 10 food.
+ static void Centre(){
+  var s=Settlement.New();s.Wood=s.Stone=s.Food=500;s.All();
+  int free=Enumerable.Range(0,Settlement.W*Settlement.H).Where(p=>s.Fit(p%96,p/96)).OrderBy(p=>Math.Abs(p%96-29)+Math.Abs(p/96-35)).First();
+  int cap=s.Capacity;
+  Check(s.Build(Settlement.Centre,free%96,free/96)&&s.Wood==420&&s.Stone==460,"town centre order "+s.Notice);
+  var c=s.Sites.Last();
+  for(int i=0;i<3000&&!c.Ready;i++)s.Step();
+  Check(c.Ready&&s.Capacity==cap+5,"town centre built");
+  int pop=s.People.Count;
+  Run(s,Settlement.CentreTime);
+  var born=s.People.Skip(pop).ToList();
+  Check(born.Count==1&&Settlement.Distance((int)born[0].X,(int)born[0].Y,c)<=c.Radius+1&&s.Log.Last().Contains("центру"),"peasant from town centre");
+  s.Food=5;pop=s.People.Count;Run(s,Settlement.CentreTime+5);
+  Check(s.People.Count==pop,"no peasant without food");
+ }
  static void Workforce(){
   var s=new Settlement();
   s.Sites.Add(new Place{K=0,X=9,Y=10});
@@ -101,6 +117,7 @@ class VillageTest {
   try{s.Save(path);var t=Settlement.Load(path);Check(t.Sites.Last().Work==s.Sites.Last().Work&&t.Troops==1&&t.Known(2),"restore");Run(t,250);Check(t.Sites.Last().Ready,"warehouse after restore");}finally{if(File.Exists(path))File.Delete(path);}
   Workforce();
   Retarget();
+  Centre();
   return 0;
  }catch(Exception e){Console.WriteLine(e);return 1;}
  }
