@@ -86,6 +86,8 @@ namespace FoE {
                 }
                 var obj=Attach(transform,Settlement.Names[k],library[key],(k==9||k==13)&&a.Ready&&town==null?fort:craft).gameObject;
                 obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,k==0?15:k==9?0:-23,0);houses.Add(a,obj);
+                // Neighbouring garrisons stand in tighter towns, so their barracks is drawn smaller.
+                if(k==13)obj.transform.localScale=V.one*.8f;
             }else{
                 Rect uv=atlas[ore?6:k];float h=width*uv.height/uv.width;
                 // Deposits reuse the stone sprite, tinted copper or tin.
@@ -111,10 +113,10 @@ namespace FoE {
         int key=s.Sites.Count*7+era;
         foreach(var t in s.Towns)key=unchecked(key*31+t.Level*5+(int)t.Status);
         foreach(var a in s.Sites)key=unchecked(key*31+(a.Ready?1:0)+(s.Exists(a)?2:0));
-        if(lastWorld!=s||key!=lastKey){if(lastWorld!=s){poses.Clear();ClearFallen();}lastWorld=s;lastKey=key;Scenery();}
+        if(lastWorld!=s||key!=lastKey){if(lastWorld!=s){poses.Clear();ClearFallen();ClearPeasants();}lastWorld=s;lastKey=key;Scenery();}
         int i=0;
         bool steel=s.Known(5);
-        SyncGuards(dt);DropSpears();SyncFallen(dt);
+        SyncGuards(dt);DropSpears();DropPeasants();SyncFallen(dt);
         foreach(var u in s.People){
             if(u.Musket)continue;
             V dest=new V((float)u.X,0,-(float)u.Y);
@@ -144,7 +146,8 @@ namespace FoE {
                 if(u.Selected)builder.Ring(p,pose.angle);
                 i++;continue;
             }
-            builder.Actor(p,pose.angle,walking?Mathf.Sin(pose.cycle):0,swing,u.Soldier,u.Selected,u.Carry>0,i++,era,steel,tool,economy||zoom>19);
+            Peasant(u,p,pose.angle,pose.cycle,walking,swing,tool);
+            builder.Gear(p,pose.angle,swing,tool,u.Carry>0,u.Selected);i++;
         }
         builder.Finish(actors);
     }

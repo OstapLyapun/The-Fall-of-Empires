@@ -96,6 +96,31 @@ namespace FoE {
         else if(foe)spearRig.Animate(v.bones,SpearRig.Thrust,v.fight,v.couch);
         else spearRig.Animate(v.bones,SpearRig.Idle,0,v.couch);
     }
+    // Workers are the textured peasant. The model has no skeleton, so it bobs and sways as it walks
+    // and leans into each blow at work; the tool and the load are drawn beside it.
+    readonly Dictionary<Villager,Transform> peasants=new Dictionary<Villager,Transform>();
+    Mesh peasantMesh;Material peasantSkin;
+    void DropPeasants(){
+        foreach(var u in peasants.Keys.Where(a=>a.Soldier||a.Musket||!s.People.Contains(a)).ToArray()){
+            if(s.People.Contains(u))Destroy(peasants[u].gameObject);else Drop(u,peasants[u]);
+            peasants.Remove(u);
+        }
+    }
+    void ClearPeasants(){foreach(var t in peasants.Values)if(t!=null)Destroy(t.gameObject);peasants.Clear();}
+    void Peasant(Villager u,V p,float angle,float cycle,bool walking,float swing,int tool){
+        Transform t;
+        if(!peasants.TryGetValue(u,out t)){
+            if(peasantMesh==null){
+                peasantMesh=new Mesh();LoadTextured(peasantMesh,"Peasant");
+                var tex=Resources.Load<Texture2D>("PeasantSkin");tex.filterMode=FilterMode.Bilinear;
+                peasantSkin=new Material(Resources.Load<Shader>("Uniform"));peasantSkin.mainTexture=tex;peasantSkin.SetColor("_Faction",Color.white);
+            }
+            t=Attach(transform,"Peasant",peasantMesh,peasantSkin).transform;peasants.Add(u,t);
+        }
+        float bob=walking?Mathf.Abs(Mathf.Sin(cycle))*.06f:0,roll=walking?Mathf.Sin(cycle)*4:0;
+        float lean=tool!=0?swing*16:walking?5:0;
+        t.position=p+V.up*bob;t.rotation=Quaternion.Euler(0,angle,0)*Quaternion.Euler(lean,0,roll);
+    }
     // A fallen soldier keeps his last pose, topples around his feet, lies still and sinks into the ground.
     sealed class Corpse {
         public Transform root;public V pos;public Quaternion rot;public float time,pitch,twist;
