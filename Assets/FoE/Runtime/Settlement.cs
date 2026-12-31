@@ -77,6 +77,43 @@ namespace FoE {
         Food-=10;Wood-=4;u.Soldier=true;Idle(u);Note("Робітник став списником");
     }
     public void All(){foreach(var a in People)a.Selected=!a.Soldier;}
+    public const int Reach=20;
+    static bool Spent(Place a){return a.K>=3&&a.K<=7&&a.Ready&&a.Left<=0;}
+    static int Group(int k){return k>=3&&k<=5?3:k;}
+    bool Retarget(Villager u,int k){
+        int x=(int)Math.Round(u.X),y=(int)Math.Round(u.Y);
+        var near=Enumerable.Range(0,Sites.Count).Where(i=>Sites[i].Source&&Sites[i].K<8&&Group(Sites[i].K)==Group(k)&&Distance(x,y,Sites[i])<=Reach)
+            .OrderBy(i=>Distance(x,y,Sites[i])).ToList();
+        var reached=near.Count>1?new bool[W*H]:null;
+        // A failed route has already explored every accessible tile.
+        for(int n=0;n<near.Count;n++){
+            int i=near[n];
+            if(n>0&&!CanGather(reached,Sites[i]))continue;
+            Idle(u);u.Job=i;if(Route(u,i,reached))return true;
+        }
+        Idle(u);Notice="Поблизу немає джерела — "+new Place{K=k}.Resource;return false;
+    }
+    static bool CanGather(bool[] reached,Place a){
+        for(int y=Math.Max(0,a.Y-1);y<=Math.Min(H-1,a.Y+1);y++)
+            for(int x=Math.Max(0,a.X-1);x<=Math.Min(W-1,a.X+1);x++)
+                if(reached[x+y*W])return true;
+        return false;
+    }
+    public enum Duty { Idle, Wood, Stone, Food, Build, Moving, Military }
+    public Duty WorkGroup(Villager u){
+        if(u.Soldier)return Duty.Military;
+        if(u.Carry==0){
+            if(u.Job<0)return u.Path.Count==0&&u.Destination==-1?Duty.Idle:Duty.Moving;
+            if(!Sites[u.Job].Ready)return Duty.Build;
+        }
+        int kind=u.Carry>0?u.Kind:Sites[u.Job].K;
+        return kind==6?Duty.Stone:kind>=7?Duty.Food:Duty.Wood;
+    }
+    public bool SelectWorkers(Duty duty){
+        if(duty==Duty.Military||!People.Any(u=>WorkGroup(u)==duty))return false;
+        foreach(var u in People)u.Selected=WorkGroup(u)==duty;
+        return true;
+    }
     static void Idle(Villager u){u.Target=-1;u.Path.Clear();u.Destination=-1;u.Job=-1;u.Action=0;}
     public void Stop(){foreach(var a in People)if(a.Selected)Idle(a);Note("Зупинено");}
     public bool Build(int k,int x,int y){
@@ -96,7 +133,7 @@ namespace FoE {
         return grid;
     }
     static int Cell(Villager u){return (int)Math.Round(u.X)+(int)Math.Round(u.Y)*W;}
-    bool Route(Villager u,int dest){
+    bool Route(Villager u,int dest,bool[] reached=null){
         u.Path.Clear();u.Destination=dest;
         var grid=Grid();var q=new Queue<int>();var prev=new int[grid.Length];
         int start=Cell(u);q.Enqueue(start);grid[start]=true;
@@ -108,6 +145,7 @@ namespace FoE {
         var steps=new[]{1,-1,W,-W};
         while(q.Count>0){
             int p=q.Dequeue();
+            if(reached!=null)reached[p]=true;
             if(site==null?p==-dest-2:Distance(p%W,p/W,site)<=site.Radius+1){
                 if(reserved.Contains(p)){if(fallback<0)fallback=p;if(reserved.Count>=8*(site.Radius+1))return Commit(u,start,p,prev);}
                 else return Commit(u,start,p,prev);
@@ -265,13 +303,14 @@ namespace FoE {
             if(u.Destination==-1)continue;
             if(u.Carry>0){
                 if(u.Kind==6)Stone+=u.Carry;else if(u.Kind>=7)Food+=u.Carry;else Wood+=u.Carry;
-                u.Carry=0;if(u.Job>=0)Route(u,u.Job);else Idle(u);continue;
+                u.Carry=0;if(u.Job>=0&&Spent(Sites[u.Job]))Retarget(u,Sites[u.Job].K);else if(u.Job>=0)Route(u,u.Job);else Idle(u);continue;
             }
             if(u.Job<0){Idle(u);continue;}
             var a=Sites[u.Job];
             if(!a.Ready){
                 if(--a.Work==0){Note("Збудовано — "+Names[a.K]);int finished=u.Job;foreach(var b in People)if(b.Job==finished&&b.Carry==0&&a.K!=8)Idle(b);}
-            }else if(!a.Source)Idle(u);
+            }else if(Spent(a))Retarget(u,a.K);
+            else if(!a.Source)Idle(u);
             else if(++u.Action>=30){
                 u.Action=0;u.Kind=a.K;u.Carry=Math.Min(a.Left,a.K==8?(Known(3)?15:10):Known(8)?12:Known(1)?7:5);a.Left-=u.Carry;Return(u);
             }

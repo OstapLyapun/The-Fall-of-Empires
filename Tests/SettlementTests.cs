@@ -1,10 +1,78 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using FoE;
 class VillageTest {
  static void Check(bool result,string name){if(!result)throw new Exception("FAIL "+name);Console.WriteLine("OK "+name);}
  static void Run(Settlement s,int n){for(int i=0;i<n;i++)s.Step();}
+ static int Left(Settlement s,int group){return s.Sites.Where(a=>(group==3?a.K>=3&&a.K<=5:a.K==group)).Sum(a=>Math.Max(0,a.Left));}
+ static int Pick(Settlement s,int k){return Enumerable.Range(0,s.Sites.Count).Where(j=>s.Sites[j].K==k&&s.Sites[j].Left>0).OrderBy(j=>Settlement.Distance(29,38,s.Sites[j])).First();}
+ static Settlement Crew(int k,int left,int n){
+  var s=Settlement.New();int i=Pick(s,k);s.Sites[i].Left=left;
+  for(int j=0;j<s.People.Count;j++)s.People[j].Selected=j<n;
+  s.Command(0,0,i);return s;
+ }
+ static void Workforce(){
+  var s=new Settlement();
+  s.Sites.Add(new Place{K=0,X=9,Y=10});
+  s.Sites.Add(new Place{K=3,X=19,Y=20});
+  var u=new Villager{X=18,Y=20,Job=1,Destination=1};
+  s.People.Add(u);
+  for(int x=21;x<=29;x+=4){
+   s.Sites.Add(new Place{K=3,X=x,Y=20,Left=50});
+   for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)
+    if(dx!=0||dy!=0)s.Sites.Add(new Place{K=6,X=x+dx,Y=20+dy,Left=30});
+  }
+  s.Sites.Add(new Place{K=5,X=33,Y=20,Left=50});
+  s.Step();
+  Check(u.Job==s.Sites.Count-1&&u.Destination==u.Job&&u.Path.Count>0,"fourth tree reachable");
+  var free=new Villager();var guard=new Villager{Soldier=true,Selected=true};
+  var carrier=new Villager{Kind=8,Carry=5,Destination=0};
+  s.People.AddRange(new[]{free,guard,carrier,new Villager{Destination=-45}});
+  int steps=u.Path.Count;
+  Check(s.SelectWorkers(Settlement.Duty.Idle)&&free.Selected&&s.Selected==1,"idle only");
+  Check(!s.SelectWorkers(Settlement.Duty.Stone)&&free.Selected,"empty group preserves selection");
+  Check(s.SelectWorkers(Settlement.Duty.Food)&&carrier.Selected&&s.Selected==1,"food delivery");
+  Check(s.SelectWorkers(Settlement.Duty.Wood)&&u.Selected&&u.Path.Count==steps&&u.Job==u.Destination,"preserve route");
+ }
+ static void Retarget(){
+  var s=Crew(3,4,1);var u=s.People[0];int first=u.Job,wood=s.Wood,left=Left(s,3);
+  Run(s,400);
+  Check(s.Sites[first].Left==0&&u.Job>=0&&u.Job!=first&&s.Sites[u.Job].K>=3&&s.Sites[u.Job].K<=5,"next tree after last portion");
+  Check(s.Wood+u.Carry-wood==left-Left(s,3)&&s.Wood>=wood+4,"last portion delivered once");
+  s=Crew(3,6,3);wood=s.Wood;left=Left(s,3);first=s.People[0].Job;Run(s,500);
+  Check(s.Wood+s.People.Take(3).Sum(v=>v.Carry)-wood==left-Left(s,3),"shared depletion without duplicates");
+  Check(s.People.Take(3).All(v=>v.Job>=0&&v.Job!=first&&s.Sites[v.Job].Source),"crew retargets");
+  Check(s.People.Skip(3).All(v=>v.Job<0&&v.Destination==-1),"other workers untouched");
+  s=Crew(6,3,1);u=s.People[0];Run(s,400);Check(u.Job>=0&&s.Sites[u.Job].K==6,"stone stays stone");
+  s=Settlement.New();s.Science[0]=Settlement.Duration[0];
+  int f=Enumerable.Range(0,Settlement.W*Settlement.H).Where(p=>s.Fit(p%96,p/96)).OrderBy(p=>Math.Abs(p%96-26)+Math.Abs(p/96-44)).First();
+  s.Sites.Add(new Place{K=8,X=f%96,Y=f/96,Left=int.MaxValue});
+  int bush=Pick(s,7);foreach(var a in s.Sites)if(a.K==7)a.Left=0;s.Sites[bush].Left=2;
+  for(int j=0;j<s.People.Count;j++)s.People[j].Selected=j==0;
+  s.Command(0,0,bush);u=s.People[0];Run(s,400);
+  Check(u.Job==-1&&u.Destination==-1&&u.Carry==0&&u.Path.Count==0,"berries never switch to a field");
+  s=Crew(3,3,1);u=s.People[0];int tree=Pick(s,3);
+  foreach(var a in s.Sites)if(a.K>=3&&a.K<=5&&a!=s.Sites[u.Job])a.Left=0;
+  int c=Enumerable.Range(0,Settlement.W*Settlement.H).Where(p=>s.Fit(p%96,p/96)).OrderBy(p=>Math.Abs(p%96-31)+Math.Abs(p/96-46)).First();
+  s.Sites.Add(new Place{K=4,X=c%96,Y=c/96,Left=50});
+  for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)if(dx!=0||dy!=0)s.Sites.Add(new Place{K=6,X=c%96+dx,Y=c/96+dy,Left=50});
+  Run(s,400);Check(u.Job==-1&&u.Destination==-1&&s.Sites[s.Sites.Count-9].Left==50,"walled tree leaves worker free "+s.Notice);
+  s=Crew(3,4,1);u=s.People[0];Run(s,40);s.Stop();Run(s,400);
+  Check(u.Job==-1&&u.Destination==-1&&u.Path.Count==0,"stop cancels work");
+  s=Crew(3,4,1);u=s.People[0];Run(s,150);s.Command(10,10,-1);Run(s,400);
+  Check(u.Job==-1&&Math.Abs(u.X-10)+Math.Abs(u.Y-10)<4,"manual order wins");
+  s=Crew(3,4,1);u=s.People[0];first=u.Job;
+  while(u.Job==first&&s.Tick<600)s.Step();
+  Check(u.Job!=first&&u.Path.Count>0,"heading to new tree");
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  try{
+   s.Save(path);var r=Settlement.Load(path);var w=r.People[0];
+   Check(w.Job==u.Job&&w.Path.Count>0,"retarget saved");
+   int next=w.Job,before=r.Wood;Run(r,300);Run(s,300);
+   Check(r.Wood>before&&r.Wood==s.Wood&&w.Job==u.Job,"restored worker keeps gathering");
+  }finally{if(File.Exists(path))File.Delete(path);if(File.Exists(path+".bak"))File.Delete(path+".bak");}
+ }
  static int Main(){
  try{
   Settlement s=Settlement.New();s.Paused=true;Run(s,10);Check(s.Tick==0,"pause");s.Paused=false;
@@ -26,6 +94,8 @@ class VillageTest {
   s.All();int free=Enumerable.Range(0,Settlement.W*Settlement.H).Where(p=>s.Fit(p%96,p/96)).OrderBy(p=>Math.Abs(p%96-29)+Math.Abs(p/96-35)).First();Console.WriteLine("closest plot "+free%96+","+free/96);Check(s.Build(2,free%96,free/96),"warehouse order "+s.Notice);Run(s,10);
   string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
   try{s.Save(path);var t=Settlement.Load(path);Check(t.Sites.Last().Work==s.Sites.Last().Work&&t.Troops==1&&t.Known(2),"restore");Run(t,250);Check(t.Sites.Last().Ready,"warehouse after restore");}finally{if(File.Exists(path))File.Delete(path);}
+  Workforce();
+  Retarget();
   return 0;
  }catch(Exception e){Console.WriteLine(e);return 1;}
  }

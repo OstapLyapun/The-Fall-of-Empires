@@ -8,6 +8,14 @@ namespace FoE {
     GUIStyle lettering;
     float BarH {get{return Mathf.Clamp(Screen.height*.185f,130,182);}}
     string hint;
+    readonly int[] workers=new int[6];
+    static readonly string[] duties={"I Вільні","Ліс","Камінь","Їжа","Будова","У дорозі"};
+    void FocusWorkers(Settlement.Duty duty){
+        if(!s.SelectWorkers(duty)){s.Notice="У цій групі немає робітників";return;}
+        build=-1;armed=null;
+        var u=s.People.First(v=>v.Selected);
+        center=new Vector3((float)u.X,0,-(float)u.Y);
+    }
     void InitHud(){
         timber=new Texture2D(256,128,TextureFormat.RGBA32,false);
         for(int x=0;x<256;x++)for(int y=0;y<128;y++){
@@ -170,7 +178,14 @@ namespace FoE {
         if(GUI.Button(bar,GUIContent.none,GUIStyle.none))Act(4);
         for(int i=0;i<4;i++)if(Button(new Rect(x+i*sw/4,h-40,sw/4-3,32),new[]{"F   Люди","G   Військо","X   Стій","V   Темп"}[i]))Key(new[]{KeyCode.F,KeyCode.G,KeyCode.X,KeyCode.V}[i]);
         if(bh>150)Label(new Rect(tx,y+81,tw,26),lead==null?"Виберіть загін":lead.Soldier?"Здоров’я   "+s.People.Where(a=>a.Selected).Sum(a=>a.HP)+" / "+s.Selected*100:"ПКМ   Рух або робота",13,muted);
-        float noticeWidth=Mathf.Min(w-12,680);
+        System.Array.Clear(workers,0,workers.Length);
+        foreach(var worker in s.People)if(!worker.Soldier)workers[(int)s.WorkGroup(worker)]++;
+        int columns=w>=900?6:w>=700?4:1;
+        float cellWidth=Mathf.Min(110,w*.62f/columns),noticeWidth=w-12-cellWidth*columns;
+        for(int i=0;i<columns;i++){
+            var rect=new Rect(6+noticeWidth+i*cellWidth,y-31,cellWidth-1,30);
+            if(Button(rect,duties[i]+" "+workers[i],i==0&&workers[i]>0))FocusWorkers((Settlement.Duty)i);
+        }
         Fill(new Rect(6,y-31,noticeWidth,30),new Color(.09f,.064f,.044f,.91f));
         Label(new Rect(15,y-30,noticeWidth-16,29),hint??(build>=0?"ЛКМ   Розмістити     ПКМ   Скасувати":s.Notice),14,ivory);
         if(s.QueueSize>0||s.Raiders.Count>0){

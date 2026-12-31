@@ -12,11 +12,11 @@ public static class EmpiresBuild {
     }
     [MenuItem("Empires/Build Windows")]
     public static void Build(){
-        BuildPlayer(BuildTarget.StandaloneWindows64,"Builds/Win12","TheFallOfEmpires.exe");
+        BuildPlayer(BuildTarget.StandaloneWindows64,"Builds/Win13","TheFallOfEmpires.exe");
     }
     [MenuItem("Empires/Build Linux x64")]
     public static void BuildLinux(){
-        BuildPlayer(BuildTarget.StandaloneLinux64,"Builds/Linux12","TheFallOfEmpires.x86_64");
+        BuildPlayer(BuildTarget.StandaloneLinux64,"Builds/Linux13","TheFallOfEmpires.x86_64");
     }
     static void BuildPlayer(BuildTarget target,string directory,string executable){
         if(!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone,target)){
@@ -26,7 +26,7 @@ public static class EmpiresBuild {
         Directory.CreateDirectory(directory);
         PlayerSettings.companyName="TheFallOfEmpires";
         PlayerSettings.productName="The Fall of Empires";
-        PlayerSettings.bundleVersion="0.12.0";
+        PlayerSettings.bundleVersion="0.13.0";
         PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
         PlayerSettings.defaultScreenWidth=1280;PlayerSettings.defaultScreenHeight=800;
         PlayerSettings.resizableWindow=true;

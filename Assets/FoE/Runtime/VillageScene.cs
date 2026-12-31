@@ -119,6 +119,7 @@ namespace FoE {
         if(k==KeyCode.F10){gameObject.SetActive(false);new GameObject("Tin Ford").AddComponent<TinFord>();return;}
         if(k==KeyCode.Space)s.Paused=!s.Paused;
         if(k==KeyCode.G)s.Muster();
+        if(k==KeyCode.I)FocusWorkers(Settlement.Duty.Idle);
         if(k==KeyCode.F)s.All();if(k==KeyCode.X)s.Stop();
         if(k==KeyCode.Delete)s.Dismiss();
         if(k==KeyCode.J)journal=!journal;
