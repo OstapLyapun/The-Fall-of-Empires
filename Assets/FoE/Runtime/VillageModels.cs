@@ -102,6 +102,7 @@ namespace FoE {
         GraphicsMode(PlayerPrefs.GetInt("FoE.LowDetail",0)==1);
     }
     void ReleaseModels(){
+        ReleaseHarbour();
         Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}if(houseSkin!=null)Destroy(houseSkin);if(academySkin!=null)Destroy(academySkin);foreach(var m in new[]{lodgeSkin,fisherySkin,deerSkin,sawmillSkin,marketSkin,foundrySkin})if(m!=null)Destroy(m);if(deer!=null)Destroy(deer);Destroy(snow);Destroy(iceSkin);Destroy(iceSheet);Destroy(iceMat);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();if(preview!=null){Destroy(previewSkin);Destroy(earthSkin);Destroy(earth);}
         if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
         foreach(var m in library.Values)Destroy(m);
@@ -123,12 +124,12 @@ namespace FoE {
     Material Hunting(int k){return k==Settlement.Lodge?lodgeSkin:k==Settlement.Fishery?fisherySkin:k==Settlement.Sawmill?sawmillSkin:k==Settlement.Market?marketSkin:k==Settlement.Foundry?foundrySkin:null;}
     static string Model(int k){return k==Settlement.Lodge?"Lodge":k==Settlement.Fishery?"Fishery":k==Settlement.Sawmill?"Sawmill":k==Settlement.Foundry?"Foundry":"Market";}
     static int WorkStage(Place a){
-        if(a.Ready||a.Foreign==0)return -1;
+        if(a.Ready||a.Foreign==0&&a.K!=Settlement.Port)return -1;
         int total=Settlement.BuildWork(a.ModelKind);
         return (total-a.Work)*3/total;
     }
     void Scenery(){
-        foreach(var g in houses.Values)Destroy(g);houses.Clear();
+        foreach(var g in houses.Values)Destroy(g);houses.Clear();ports.Clear();
         var pixels=new Color32[768*608];
         for(int n=0;n<pixels.Length;n++)pixels[n]=new Color32(255,255,255,255);
         var pts=new List<V>();var tex=new List<Vector2>();var off=new List<Vector2>();var tris=new List<int>();var tint=new List<Color>();
@@ -152,7 +153,9 @@ namespace FoE {
                 pixels[index]=new Color32(v,v,v,255);
             }
             int stage=WorkStage(a);
-            if(stage>=0){
+            if(k==Settlement.Port&&a.Ready){
+                houses.Add(a,PlaceHarbour(a.X,a.Y));
+            }else if(stage>=0){
                 int key=500+stage;
                 if(!library.ContainsKey(key)){
                     var mesh=new Mesh();builder.BuildingSite(stage);builder.Finish(mesh);library.Add(key,mesh);
@@ -290,6 +293,7 @@ namespace FoE {
     bool PreviewReady {get{return Shader.Find("Sprites/Default")!=null;}}
     Mesh Finished(int k,out Texture look){
         look=Texture2D.whiteTexture;
+        if(k==Settlement.Port){LoadHarbour();look=portSkin.mainTexture;return portPreview;}
         if(k==Settlement.Mine&&mine!=null){look=mineSkin.mainTexture;return mine;}
         if((k==1)&&houseSkin!=null)look=houseSkin.mainTexture;
         else if(k==9)look=fort.mainTexture;
@@ -336,6 +340,8 @@ namespace FoE {
         var spot=new Place{K=k,X=previewX,Y=previewY};
         preview.transform.localPosition=new V(previewX,Seat(spot),-previewY);
         preview.transform.localRotation=Quaternion.Euler(0,k==9||k==Settlement.Centre||k==Settlement.Academy||Hunting(k)!=null?0:-23,0);
+        if(k==Settlement.Port)OrientHarbour(preview.transform,previewX,previewY);
+        else preview.transform.localScale=V.one;
         previewSkin.color=previewOk?new Color(.82f,1,.82f,.62f):new Color(1,.5f,.45f,.58f);
         // Trodden earth: brown and soft-edged, with a thin rim at the edge of the plot.
         float reach=k==Settlement.Centre||k==Settlement.Academy?4.6f:k==Settlement.Mine?3.2f:3.1f;
@@ -356,6 +362,7 @@ namespace FoE {
     }
     void SyncModels(float dt){
         Winterize();SyncPreview();
+        AnimateHarbour();
         int era=s.Era;
         int key=s.Sites.Count*7+era;
         foreach(var t in s.Towns)key=unchecked(key*31+t.Level*5+(int)t.Status);
