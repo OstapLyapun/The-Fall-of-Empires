@@ -21,6 +21,8 @@ namespace FoE {
     Material houseSkin;
     // The academy of sciences: a domed stone palace with a portico; without the model it is a large house.
     Material academySkin;
+    // Hunting lodge, fishery and the deer of the woods: textured models, or nothing when they are missing.
+    Material lodgeSkin,fisherySkin,deerSkin;Mesh deer;
     // Winter: the meadow texture swapped for a snowy copy and a sheet of ice laid over the river.
     Texture grass;Texture2D snow,iceSkin;Mesh iceSheet;Material iceMat;GameObject ice;bool wintry;
     Craft builder=new Craft();
@@ -86,6 +88,8 @@ namespace FoE {
             study.filterMode=FilterMode.Trilinear;study.anisoLevel=4;
             academySkin=new Material(Resources.Load<Shader>("Uniform"));academySkin.mainTexture=study;academySkin.SetColor("_Faction",Color.white);
         }
+        lodgeSkin=Skin("Lodge");fisherySkin=Skin("Fishery");deerSkin=Skin("Deer");
+        if(deerSkin!=null){deer=new Mesh();LoadTextured(deer,"Deer");}
         grass=ground.mainTexture;snow=Snowy(grass);
         iceSkin=IceTexture();iceMat=new Material(Resources.Load<Shader>("Uniform"));iceMat.mainTexture=iceSkin;iceMat.SetColor("_Faction",Color.white);
         iceSheet=IceSheet();wintry=false;
@@ -97,7 +101,7 @@ namespace FoE {
         GraphicsMode(PlayerPrefs.GetInt("FoE.LowDetail",0)==1);
     }
     void ReleaseModels(){
-        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}if(houseSkin!=null)Destroy(houseSkin);if(academySkin!=null)Destroy(academySkin);Destroy(snow);Destroy(iceSkin);Destroy(iceSheet);Destroy(iceMat);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();if(preview!=null){Destroy(previewSkin);Destroy(earthSkin);Destroy(earth);}
+        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}if(houseSkin!=null)Destroy(houseSkin);if(academySkin!=null)Destroy(academySkin);foreach(var m in new[]{lodgeSkin,fisherySkin,deerSkin})if(m!=null)Destroy(m);if(deer!=null)Destroy(deer);Destroy(snow);Destroy(iceSkin);Destroy(iceSheet);Destroy(iceMat);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();if(preview!=null){Destroy(previewSkin);Destroy(earthSkin);Destroy(earth);}
         if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
         foreach(var m in library.Values)Destroy(m);
     }
@@ -107,6 +111,13 @@ namespace FoE {
         for(int j=-r;j<=r;j+=Mathf.Max(1,r))for(int i=-r;i<=r;i+=Mathf.Max(1,r))low=Mathf.Min(low,Height(a.X+i,a.Y+j));
         return low;
     }
+    Material Skin(string name){
+        var look=Resources.Load<Texture2D>(name+"Skin");
+        if(look==null||Resources.Load<TextAsset>(name)==null)return null;
+        look.filterMode=FilterMode.Trilinear;look.anisoLevel=4;
+        var m=new Material(Resources.Load<Shader>("Uniform"));m.mainTexture=look;m.SetColor("_Faction",Color.white);return m;
+    }
+    Material Hunting(int k){return k==Settlement.Lodge?lodgeSkin:k==Settlement.Fishery?fisherySkin:null;}
     static int WorkStage(Place a){
         if(a.Ready||a.Foreign==0)return -1;
         int total=Settlement.BuildWork(a.ModelKind);
@@ -142,6 +153,19 @@ namespace FoE {
                 }
                 var frame=Attach(transform,"Будівництво",library[key],craft).gameObject;
                 frame.transform.localPosition=p;houses.Add(a,frame);
+            }else if(k==Settlement.Deer){
+                // One to three deer, as many as the herd still has, grazing about the spot.
+                if(deer==null)continue;
+                int head=Mathf.Clamp((a.Left+19)/20,1,3);
+                for(int n=0;n<head;n++){
+                    float turn=(a.X*71+a.Y*29+n*137)%360;
+                    var spot=new V(a.X+Mathf.Cos(n*2.1f+a.Y)*(n==0?0:1.1f),0,-a.Y-Mathf.Sin(n*2.1f+a.X)*(n==0?0:1.1f));
+                    spot.y=Height(spot.x,-spot.z);
+                    var obj=Attach(transform,Settlement.Names[k],deer,deerSkin).gameObject;
+                    obj.transform.localPosition=spot;obj.transform.localRotation=Quaternion.Euler(0,turn,0);
+                    obj.transform.localScale=V.one*(.9f+.1f*((a.X+n)%3));
+                    if(n==0)houses.Add(a,obj);else obj.transform.SetParent(houses[a].transform,true);
+                }
             }else if(k==Settlement.Mine&&a.Ready&&mine!=null){
                 var obj=Attach(transform,Settlement.Names[k],mine,mineSkin).gameObject;
                 obj.transform.localPosition=p;houses.Add(a,obj);
@@ -156,6 +180,7 @@ namespace FoE {
                     else if((k==9||k==13)&&a.Ready)LoadTextured(mesh,"Barracks");
                     else if(k==Settlement.Centre&&a.Ready)LoadTextured(mesh,"TownCenter");
                     else if(k==Settlement.Academy&&a.Ready&&academySkin!=null)LoadTextured(mesh,"Academy");
+                    else if(a.Ready&&Hunting(k)!=null)LoadTextured(mesh,k==Settlement.Lodge?"Lodge":"Fishery");
                     else{
                         if(k==Settlement.Mine)builder.Mine(a.Ready);
                         else if(k==Settlement.Foundry)builder.Foundry(a.Ready);
@@ -166,8 +191,8 @@ namespace FoE {
                     }
                     library.Add(key,mesh);
                 }
-                var obj=Attach(transform,Settlement.Names[k],library[key],(k==9||k==13)&&a.Ready&&town==null?fort:k==Settlement.Centre&&a.Ready?centre:k==Settlement.Academy&&a.Ready&&academySkin!=null?academySkin:(k==1||k==11)&&a.Ready&&houseSkin!=null?houseSkin:craft).gameObject;
-                obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,k==0?15:k==9||k==Settlement.Centre||k==Settlement.Academy?0:-23,0);houses.Add(a,obj);
+                var obj=Attach(transform,Settlement.Names[k],library[key],(k==9||k==13)&&a.Ready&&town==null?fort:k==Settlement.Centre&&a.Ready?centre:k==Settlement.Academy&&a.Ready&&academySkin!=null?academySkin:a.Ready&&Hunting(k)!=null?Hunting(k):(k==1||k==11)&&a.Ready&&houseSkin!=null?houseSkin:craft).gameObject;
+                obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,k==0?15:k==9||k==Settlement.Centre||k==Settlement.Academy||Hunting(k)!=null?0:-23,0);houses.Add(a,obj);
                 // Neighbouring garrisons stand in tighter towns, so their barracks is drawn smaller.
                 if(k==13)obj.transform.localScale=V.one*.8f;
             }else if(k==14&&copper!=null){
@@ -264,6 +289,7 @@ namespace FoE {
         else if(k==9)look=fort.mainTexture;
         else if(k==Settlement.Centre)look=centre.mainTexture;
         else if(k==Settlement.Academy&&academySkin!=null)look=academySkin.mainTexture;
+        else if(Hunting(k)!=null)look=Hunting(k).mainTexture;
         int key=k>=Settlement.Mine?300+2*k+1:k;
         if(!library.ContainsKey(key)){
             var mesh=new Mesh();
@@ -272,6 +298,7 @@ namespace FoE {
             else if(k==9)LoadTextured(mesh,"Barracks");
             else if(k==Settlement.Centre)LoadTextured(mesh,"TownCenter");
             else if(k==Settlement.Academy&&academySkin!=null)LoadTextured(mesh,"Academy");
+            else if(Hunting(k)!=null)LoadTextured(mesh,k==Settlement.Lodge?"Lodge":"Fishery");
             else{
                 if(k==Settlement.Mine)builder.Mine(true);
                 else if(k==Settlement.Foundry)builder.Foundry(true);
@@ -302,7 +329,7 @@ namespace FoE {
         int k=previewKind;
         var spot=new Place{K=k,X=previewX,Y=previewY};
         preview.transform.localPosition=new V(previewX,Seat(spot),-previewY);
-        preview.transform.localRotation=Quaternion.Euler(0,k==9||k==Settlement.Centre||k==Settlement.Academy?0:-23,0);
+        preview.transform.localRotation=Quaternion.Euler(0,k==9||k==Settlement.Centre||k==Settlement.Academy||Hunting(k)!=null?0:-23,0);
         previewSkin.color=previewOk?new Color(.82f,1,.82f,.62f):new Color(1,.5f,.45f,.58f);
         // Trodden earth: brown and soft-edged, with a thin rim at the edge of the plot.
         float reach=k==Settlement.Centre||k==Settlement.Academy?4.6f:k==Settlement.Mine?3.2f:3.1f;
@@ -326,7 +353,7 @@ namespace FoE {
         int era=s.Era;
         int key=s.Sites.Count*7+era;
         foreach(var t in s.Towns)key=unchecked(key*31+t.Level*5+(int)t.Status);
-        foreach(var a in s.Sites)key=unchecked(key*31+4*WorkStage(a)+(a.Ready?1:0)+(s.Exists(a)?2:0));
+        foreach(var a in s.Sites)key=unchecked(key*31+4*WorkStage(a)+(a.Ready?1:0)+(s.Exists(a)?2:0)+(a.K==Settlement.Deer?64*((a.Left+19)/20):0));
         if(lastWorld!=s||key!=lastKey){if(lastWorld!=s){poses.Clear();ClearFallen();ClearPeasants();}lastWorld=s;lastKey=key;Scenery();}
         int i=0;
         bool steel=s.Known(5);
