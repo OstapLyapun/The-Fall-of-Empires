@@ -163,6 +163,7 @@ namespace FoE {
         else if(n==2&&!s.Known(0))science=true;
         else if(n==8){if(s.Known(12))build=Settlement.Mine;else{science=true;s.Notice="Наука → Гірництво";}}
         else if(n==9){if(s.Known(13))build=Settlement.Foundry;else{science=true;s.Notice="Наука → Гірництво → Лиття бронзи";}}
+        else if(n==10)build=Settlement.Centre;
         else build=new[]{1,2,8}[n];
     }
     void Key(KeyCode k){
@@ -200,6 +201,7 @@ namespace FoE {
         if(k==KeyCode.Home){center=new Vector3(30,0,-34);zoom=12.5f;yaw=0;}
         if(k>=KeyCode.Alpha1&&k<=KeyCode.Alpha9)Act((int)k-(int)KeyCode.Alpha1);
         if(k==KeyCode.Alpha0)Act(9);
+        if(k==KeyCode.Minus||k==KeyCode.KeypadMinus)Act(10);
         try{
             if(k==KeyCode.F5){s.Save(Settlement.Slot);s.Notice="Збережено";}
             if(k==KeyCode.F9){armed=null;

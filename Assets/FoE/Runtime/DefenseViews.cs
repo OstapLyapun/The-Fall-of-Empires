@@ -93,9 +93,14 @@ namespace FoE {
             v.couch=Mathf.MoveTowards(v.couch,foe?1:0,dt*s.Rate*3);
         }
         v.root.position=p;v.root.rotation=Quaternion.Euler(0,foe?(float)u.Angle:angle,0);
-        if(walking)spearRig.Animate(v.bones,SpearRig.Walk,v.walk,v.couch);
-        else if(foe)spearRig.Animate(v.bones,SpearRig.Thrust,v.fight,v.couch);
-        else spearRig.Animate(v.bones,SpearRig.Idle,0,v.couch);
+        if(walking)spearRig.Animate(v.bones,SpearRig.Walk,v.walk,v.couch,0);
+        else if(foe)spearRig.Animate(v.bones,SpearRig.Thrust,v.fight,v.couch,Stab(v.fight));
+        else spearRig.Animate(v.bones,SpearRig.Idle,0,v.couch,0);
+    }
+    // A thrust every 1.2 s: a quick lunge forward, then the spear is drawn back to the ready.
+    static float Stab(float time){
+        float p=Mathf.Repeat(time/1.2f,1);
+        return p<.16f?p*p/(.16f*.16f):p<.66f?Mathf.SmoothStep(0,1,1-(p-.16f)/.5f):0;
     }
     // Workers are the textured peasant with a procedural skeleton: they walk with swinging arms and
     // bending knees and swing the tool overhead; the tool and the load are drawn beside them.
