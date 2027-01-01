@@ -510,7 +510,9 @@ namespace FoE {
                 i==6?s.People.Count+"/"+s.Capacity:i==7?s.Troops.ToString():i==8?s.Gold.ToString():s.Planks.ToString();
             // Next to the population: contentment, red when people are about to leave.
             int net=s.Taxes-s.Wages-s.Costs;
-            Label(new Rect(a+pad,5,step-pad-3,16),resourceNames[i]+(i==6?"  "+s.Mood+"%":i==8?"  "+(net>=0?"+":"")+net:""),step-pad<65?11:12,i==6&&s.Mood<=25||i==8&&net<0?Hex(0xffaa82):brass,!showIcon);
+            // Food, timber and stone carried to a store, not yet in it.
+            int carried=i<3?s.InTransit(i):0;
+            Label(new Rect(a+pad,5,step-pad-3,16),resourceNames[i]+(i==6?"  "+s.Mood+"%":i==8?"  "+(net>=0?"+":"")+net:carried>0?"  +"+carried:""),step-pad<65?11:12,i==6&&s.Mood<=25||i==8&&net<0?Hex(0xffaa82):brass,!showIcon);
             Label(new Rect(a+pad,20,step-pad-3,22),value,value.Length>5?13:16,
                 i==6&&s.Waiting>=s.Capacity?Hex(0xffaa82):ivory,!showIcon,true);
             Fill(new Rect(a+step-3,10,1,28),edge);
@@ -619,7 +621,7 @@ namespace FoE {
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"beta 3.4   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"beta 3.5   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         float bw=(r.width-16)/3;

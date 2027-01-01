@@ -131,7 +131,7 @@ namespace FoE {
     // shader knows only the classic river, so such a world sets its frame off that river and its road
     // (see Settlement.Generate), and this skin of coloured vertices, two to a cell, paints the rest.
     Mesh coast;Material coastSkin;GameObject coastObject;
-    Color32[] coastTint;float[] coastAlpha,coastShade;bool[] coastWet;int coastW,coastH;
+    Color32[] coastTint;float[] coastAlpha,coastShade,coastTrail;bool[] coastWet;int coastW,coastH;
     const float CoastStep=.5f;
     void BuildCoast(){
         if(coast!=null){Destroy(coast);Destroy(coastObject);coast=null;}
@@ -140,7 +140,7 @@ namespace FoE {
         int W=Settlement.W,H=Settlement.H;
         coastW=(int)((W-2*ReliefX)/CoastStep)+1;coastH=(int)((H-2*ReliefY)/CoastStep)+1;
         int n=coastW*coastH;
-        var pts=new Vector3[n];var uv=new Vector2[n];coastTint=new Color32[n];coastAlpha=new float[n];coastShade=new float[n];coastWet=new bool[n];
+        var pts=new Vector3[n];var uv=new Vector2[n];coastTint=new Color32[n];coastAlpha=new float[n];coastShade=new float[n];coastTrail=new float[n];coastWet=new bool[n];
         var faces=new int[(coastW-1)*(coastH-1)*6];int f=0;
         Color deep=new Color(.105f,.27f,.33f),shallow=new Color(.36f,.57f,.49f),sand=new Color(.59f,.46f,.30f),dune=new Color(.77f,.635f,.425f);
         for(int j=0;j<coastH;j++)for(int i=0;i<coastW;i++){
@@ -174,6 +174,7 @@ namespace FoE {
             int v=i+j*coastW;coastShade[v]=Mathf.Min(coastShade[v],1-132f/255*Mathf.Pow(Mathf.Max(0,1-d),2));
         }
     }
+    static readonly Color Trodden=new Color(.43f,.34f,.22f);
     void ClearCoastShade(){if(coastShade!=null)for(int v=0;v<coastShade.Length;v++)coastShade[v]=1;}
     // Water or ice, sand, and the shade over them in one blend: colour c at alpha a over the meadow,
     // then the meadow and all darkened by shade s, is colour c·s·a/A at alpha A = 1 − (1 − a)·s.
@@ -182,6 +183,8 @@ namespace FoE {
         var cols=new Color32[coastTint.Length];
         for(int v=0;v<cols.Length;v++){
             Color c=coastTint[v];float a=coastAlpha[v],shade=coastShade[v];
+            // A trail: trodden earth over the grass.
+            if(coastTrail[v]>0&&!coastWet[v]){float t=Mathf.SmoothStep(0,1,coastTrail[v]);c=Color.Lerp(c,Trodden*(.9f+.2f*((v*7)%5)/4f),t);a=Mathf.Max(a,.66f*t);}
             if(wintry){if(coastWet[v]){c=Color.white;a=.97f;}else a=0;}
             float total=1-(1-a)*shade;
             c=total>0?c*(shade*a/total):Color.black;c.a=total;cols[v]=c;

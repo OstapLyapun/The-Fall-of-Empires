@@ -127,6 +127,31 @@ class VillageTest {
   Check(o.Learned&&!g.NeedsAcademy,"the classic valley studies without an academy");
   Academy();
  }
+ // Simplified logistics in a new game: trails where the peasants keep walking, quicker on them, kept in saves
+ // and taken by buildings.
+ static void Logistics(){
+  int W=Settlement.W;
+  var s=Settlement.Founding();s.All();s.Command(0,0,Pick(s,7));Run(s,1500);
+  Check(s.Trails!=null&&s.Trails.Count>0&&s.Trails.All(c=>s.OnTrail(c%W,c/W)&&!Settlement.Water(c%W,c/W)),"peasants tread trails: "+(s.Trails==null?0:s.Trails.Count));
+  Check(s.InTransit(0)==s.People.Where(u=>u.Carry>0&&u.Kind>=7).Sum(u=>u.Carry)&&s.InTransit(1)==0,"food in transit counted");
+  var old=Settlement.New();old.All();old.Command(0,0,Pick(old,7));Run(old,1500);
+  Check(old.Trails==null,"the classic valley treads no trails");
+  // The same walk on trails and off them.
+  int[] took=new int[2];
+  for(int k=0;k<2;k++){
+   var w=Settlement.Founding();var u=w.People[0];
+   if(k==1)w.Trails=Enumerable.Range(0,W*Settlement.H).Where(c=>!Settlement.Water(c%W,c/W)).ToList();
+   foreach(var v in w.People)v.Selected=v==u;
+   w.Command((int)u.X+10,(int)u.Y,-1);
+   while(u.Path.Count>0&&took[k]<400){w.Step();took[k]++;}
+  }
+  Check(took[1]<took[0]&&took[1]*4<=took[0]*3+4,"quicker on trails: "+took[0]+" -> "+took[1]+" ticks");
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  var trails=s.Trails.ToList();s.Save(path);var g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
+  Check(g.Trails!=null&&g.Trails.SequenceEqual(trails)&&g.OnTrail(trails[0]%W,trails[0]/W),"trails saved");
+  int cell=trails.First(c=>s.Fit(c%W,c/W));s.Wood=s.Stone=200;s.All();
+  Check(s.Build(1,cell%W,cell/W)&&!s.OnTrail(cell%W,cell/W),"a building takes the trail under it");
+ }
  // A new game studies nothing until its academy of sciences stands.
  static void Academy(){
   var s=Settlement.Founding();
@@ -398,7 +423,7 @@ class VillageTest {
  }
  static int Main(){
  try{
-  Landforms();Worlds();Founding();Needs();Demolition();Hardship();Economy();Hunting();Production();
+  Landforms();Worlds();Founding();Logistics();Needs();Demolition();Hardship();Economy();Hunting();Production();
   Settlement s=Settlement.New();s.Paused=true;Run(s,10);Check(s.Tick==0,"pause");s.Paused=false;
   Check(!s.Build(8,33,43)&&!s.Build(1,27,32)&&s.Wood==120,"locked field and occupied plot");
   foreach(int k in new[]{3,6,7}){

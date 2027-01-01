@@ -129,6 +129,37 @@ namespace FoE {
         for(int j=y-FieldReach;j<=y+FieldReach;j++)for(int i=x-FieldReach;i<=x+FieldReach;i++)if(Riverside(i,j)||!CanOwn(i,j))return false;
         return !Sites.Any(a=>Exists(a)&&!(a.K>=3&&a.K<=7)&&Distance(x,y,a)<=FieldReach+Span(a));
     }
+    // Simplified logistics (new games): the haul goes to the storehouse nearest by the way there, and
+    // cells the own peasants walk again and again become trails after TrailSteps steps. On a trail
+    // they walk half as fast again. Trails keep off water and the mills' fields; a building laid
+    // over one takes its cells. The neighbouring towns do not tread any.
+    public const int TrailSteps=24;
+    public const double TrailPace=1.5;
+    public List<int> Trails;
+    [XmlIgnore] int[] tread;
+    [XmlIgnore] HashSet<int> trailCells;
+    public bool Treads {get{return Hardship&&World==null;}}
+    HashSet<int> TrailCells {get{if(trailCells==null)trailCells=new HashSet<int>(Trails??new List<int>());return trailCells;}}
+    public bool OnTrail(int x,int y){return Trails!=null&&x>=0&&y>=0&&x<W&&y<H&&TrailCells.Contains(x+y*W);}
+    void Tread(Villager u,int cell){
+        if(!Treads||u.Soldier||u.Origin!=0||TrailCells.Contains(cell))return;
+        if(tread==null||tread.Length!=W*H)tread=new int[W*H];
+        if(++tread[cell]<TrailSteps)return;
+        int x=cell%W,y=cell/W;
+        if(Water(x,y)||Sites.Any(a=>a.Foreign==0&&InField(a,x,y)&&Fields))return;
+        if(Trails==null)Trails=new List<int>();
+        Trails.Add(cell);TrailCells.Add(cell);
+    }
+    void Pave(Place a){
+        if(Trails==null)return;
+        int r=Span(a);
+        Trails.RemoveAll(c=>Distance(c%W,c/W,a)<=r);trailCells=null;
+        if(Trails.Count==0)Trails=null;
+    }
+    // Goods being carried to a store: 0 food, 1 timber, 2 stone.
+    public int InTransit(int good){
+        return People.Where(u=>u.Carry>0&&(good==0?u.Kind>=7:good==1?u.Kind>=3&&u.Kind<=5:u.Kind==6)).Sum(u=>u.Carry);
+    }
     public bool Hunted(Place a){return a.K==Deer&&Sites.Any(l=>l.K==Lodge&&l.Ready&&Distance(l.X,l.Y,a)<=LodgeReach);}
     // A fishery's plot must have the river within reach of its edge.
     public static bool Shore(int x,int y){
@@ -488,7 +519,7 @@ namespace FoE {
         }
         if(k==Fishery&&!Shore(x,y)){Notice="Рибальню ставлять на березі річки";return false;}
         if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
-        Wood-=Cost[k];Stone-=StoneCost(k);Add(k,x,y);Sites.Last().Work=BuildWork(k);
+        Wood-=Cost[k];Stone-=StoneCost(k);Add(k,x,y);Sites.Last().Work=BuildWork(k);Pave(Sites.Last());
         Command(x,y,Sites.Count-1);return true;
     }
     // Own buildings that can be pulled down. The hall stays: everything depends on it.
@@ -678,10 +709,25 @@ namespace FoE {
                 u.Path=new Queue<int>(path);return true;
     }
     void Return(Villager u){
+        var stores=Enumerable.Range(0,Sites.Count).Where(i=>(Sites[i].K==0&&HasHall||Sites[i].K==2)&&Sites[i].Ready).ToList();
+        if(stores.Count>1){int near=Nearest(u,stores);if(near>=0){Route(u,near);return;}}
         int best=Sites.Select((a,i)=>i).Where(i=>(Sites[i].K==0&&HasHall||Sites[i].K==2)&&Sites[i].Ready)
             .OrderBy(i=>Math.Abs(u.X-Sites[i].X)+Math.Abs(u.Y-Sites[i].Y)).DefaultIfEmpty(0).First();
         // With no storehouse yet the haul is carried to the camp, where the hall used to stand.
         Route(u,best);
+    }
+    // The store first reached on foot, not the nearest as the crow flies: a river or a wood may lie between.
+    int Nearest(Villager u,List<int> stores){
+        var grid=Grid();var q=new Queue<int>();int start=Cell(u);q.Enqueue(start);grid[start]=true;
+        while(q.Count>0){
+            int p=q.Dequeue();
+            foreach(int i in stores)if(Distance(p%W,p/W,Sites[i])<=Sites[i].Radius+1)return i;
+            foreach(int b in new[]{p+1,p-1,p+W,p-W}){
+                if(b<0||b>=grid.Length||grid[b]||Math.Abs(p%W-b%W)>1)continue;
+                grid[b]=true;q.Enqueue(b);
+            }
+        }
+        return -1;
     }
     void Stock(Villager u){
         if(u.Kind==6)Stone+=u.Carry;else if(u.Kind==14)Copper+=u.Carry;else if(u.Kind==15)Tin+=u.Carry;else if(u.Kind>=7)Food+=u.Carry;else Wood+=u.Carry;
@@ -1144,8 +1190,8 @@ namespace FoE {
                 int p=u.Path.Peek();
                 if(Sites.Any(obj=>obj.Radius>0&&Exists(obj)&&Distance(p%W,p/W,obj)<=obj.Radius)){Route(u,u.Destination);continue;}
                 double dx=p%W-u.X,dy=p/W-u.Y,d=Math.Sqrt(dx*dx+dy*dy);
-                double pace=u.Sick>0?.16:.32;
-                if(d<=pace){u.X=p%W;u.Y=p/W;u.Path.Dequeue();}else{u.X+=pace*dx/d;u.Y+=pace*dy/d;}
+                double pace=(u.Sick>0?.16:.32)*(OnTrail((int)Math.Round(u.X),(int)Math.Round(u.Y))?TrailPace:1);
+                if(d<=pace){u.X=p%W;u.Y=p/W;u.Path.Dequeue();Tread(u,p);}else{u.X+=pace*dx/d;u.Y+=pace*dy/d;}
                 continue;
             }
             if(u.Destination==-1)continue;
@@ -1220,6 +1266,10 @@ namespace FoE {
             if(s.Copper<0||s.Tin<0||s.Bronze<0||s.Gold<0||s.Planks<0)throw new InvalidDataException();
             s.TaxLevel=Math.Max(0,Math.Min(2,s.TaxLevel));
             foreach(var a in s.Sites)if(a.Grow<0||a.Grow>RegrowTime)a.Grow=0;
+            if(s.Trails!=null){
+                s.Trails=s.Trails.Where(c=>c>=0&&c<W*H&&!Water(c%W,c/W)).Distinct().ToList();
+                if(s.Trails.Count==0)s.Trails=null;
+            }
             foreach(var a in s.Sites)if(a.Stubble!=null){
                 a.Stubble=a.Stubble.Where(c=>c>=0&&c<W*H&&InField(a,c%W,c/W)).Distinct().Take(FieldCells/2).ToList();
                 if(a.Stubble.Count==0)a.Stubble=null;
