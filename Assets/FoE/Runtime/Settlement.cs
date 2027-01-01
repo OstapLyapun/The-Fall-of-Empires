@@ -78,8 +78,8 @@ namespace FoE {
     public List<Villager> People=new List<Villager>();
     public List<string> Log=new List<string>();
     public string Notice="Оберіть робітників і натисніть ПКМ на дерево, ягоди або камінь";
-    public static readonly int[] Cost={200,25,35,0,0,0,0,0,20,50,0,0,0,0,0,0,30,40,80,0,120,30,30,0,40,60};
-    public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Поле","Казарма","Фортеця","Дім","Комора","Гарнізон","Мідь","Олово","Копальня","Ливарня","Центр міста","Руїни","Академія наук","Мисливська хижа","Рибальня","Олені","Лісопилка","Ринок"};
+    public static readonly int[] Cost={200,25,35,0,0,0,0,0,20,50,0,0,0,0,0,0,30,40,80,0,120,30,30,0,40,60,60};
+    public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Поле","Казарма","Фортеця","Дім","Комора","Гарнізон","Мідь","Олово","Копальня","Ливарня","Центр міста","Руїни","Академія наук","Мисливська хижа","Рибальня","Олені","Лісопилка","Ринок","Порт"};
     public const int Mine=16,Foundry=17,MineReach=5;
     // A mine stands on a deposit and works every deposit under its 5 × 5 footprint. Each miner inside
     // digs one ore every DigTime ticks (less with bronze tools), up to MineCrew miners.
@@ -105,7 +105,7 @@ namespace FoE {
     }
     // A production chain: the sawmill cuts 3 timber into 2 planks every 20 seconds, but never touches
     // the last SawReserve of timber. Planks, timber, stone and food are sold and bought at the market.
-    public const int Sawmill=24,Market=25,SawTime=200,SawWood=3,SawPlanks=2,SawReserve=30;
+    public const int Sawmill=24,Market=25,Port=26,SawTime=200,SawWood=3,SawPlanks=2,SawReserve=30;
     [System.ComponentModel.DefaultValue(0)] public int Planks;
     public static readonly string[] Goods={"Їжа","Деревина","Камінь","Дошки"};
     public static readonly int[] Lots={10,10,10,5},SellPrices={5,4,6,6};
@@ -143,9 +143,9 @@ namespace FoE {
     // Soldiers an ally sent (Origin > 0) are guests: they take no room in the houses.
     public int Waiting {get{return People.Count(a=>a.Origin==0)+QueueSize+Sites.Sum(a=>a.Queue);}}
     public static bool Ore(int k){return k==14||k==15;}
-    public static int StoneCost(int k){return k==Sawmill?10:k==Market?20:k==9?10:k==2?5:k==Mine?10:k==Foundry?20:k==Centre?40:k==Academy?60:0;}
+    public static int StoneCost(int k){return k==Sawmill?10:k==Market||k==Port?20:k==9?10:k==2?5:k==Mine?10:k==Foundry?20:k==Centre?40:k==Academy?60:0;}
     // Work units of one builder: 10 per second.
-    public static int BuildWork(int k){return k==9||k==Mine||k==Market?400:k==2||k==Sawmill?300:k==Lodge||k==Fishery?250:k==Foundry?500:k==Centre||k==0?600:k==Academy?700:200;}
+    public static int BuildWork(int k){return k==9||k==Mine||k==Market||k==Port?400:k==2||k==Sawmill?300:k==Lodge||k==Fishery?250:k==Foundry?500:k==Centre||k==0?600:k==Academy?700:200;}
 
 
     public bool Known(int i){return Science[i]>=Duration[i];}
@@ -311,7 +311,34 @@ namespace FoE {
     // Ore can be dug once mining is known and a finished mine stands near the deposit.
     public bool Minable(Place a){return Ore(a.K)&&Known(12)&&Sites.Any(m=>m.K==Mine&&m.Ready&&Distance(m.X,m.Y,a)<=MineReach);}
     public bool NearOre(int x,int y){return Sites.Any(d=>Ore(d.K)&&d.Left>0&&Distance(x,y,d)<=MineReach);}
+    // Direction in quarter turns around Unity Y. The quay occupies dry land;
+    // the jetties project three cells beyond it. Ice still counts as water.
+    public static int PortFacing(int x,int y){
+        int best=-1,score=0;
+        for(int d=0;d<4;d++){
+            int dx=d==1?1:d==3?-1:0,dy=d==0?-1:d==2?1:0;
+            int wet=0;bool clear=true;
+            for(int depth=3;depth<=5;depth++)for(int side=-2;side<=2;side++){
+                int i=x+dx*depth-dy*side,j=y+dy*depth+dx*side;
+                if(i>=0&&j>=0&&i<W&&j<H&&Water(i,j))wet++;
+                else if(Math.Abs(side)<=1||depth==4)clear=false;
+            }
+            if(clear&&wet>score){score=wet;best=d;}
+        }
+        return best;
+    }
+    bool PortPlot(int x,int y){
+        if(x<3||y<3||x>=W-3||y>=H-3||!CanOwn(x,y)||PortFacing(x,y)<0)return false;
+        for(int j=y-2;j<=y+2;j++)for(int i=x-2;i<=x+2;i++)if(Water(i,j))return false;
+        if(Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius+2))return false;
+        if(People.Concat(Raiders).Any(a=>Math.Abs(a.X-x)<2.6&&Math.Abs(a.Y-y)<2.6))return false;
+        // Probe the existing navigation grid without changing any orders.
+        var shore=new Place{K=Port,X=x,Y=y};
+        foreach(var u in People)if(u.Selected&&!u.Soldier&&Route(new Villager{X=u.X,Y=u.Y},-1,null,shore))return true;
+        return false;
+    }
     public bool CanPlace(int k,int x,int y){
+        if(k==Port)return PortPlot(x,y);
         if(k!=Mine)return Fit(x,y);
         int d=OreAt(x,y);return d>=0&&FitMine(Sites[d].X,Sites[d].Y);
     }
@@ -390,7 +417,7 @@ namespace FoE {
     static void Idle(Villager u){u.Target=-1;u.Path.Clear();u.Destination=-1;u.Job=-1;u.Action=0;}
     public void Stop(){foreach(var a in People)if(a.Selected)Idle(a);Note("Зупинено");}
     public bool Build(int k,int x,int y){
-        if(k!=1&&k!=2&&k!=8&&k!=9&&k!=Mine&&k!=Foundry&&k!=Centre&&k!=Academy&&k!=Lodge&&k!=Fishery&&k!=Sawmill&&k!=Market)return false;
+        if(k!=1&&k!=2&&k!=8&&k!=9&&k!=Mine&&k!=Foundry&&k!=Centre&&k!=Academy&&k!=Lodge&&k!=Fishery&&k!=Sawmill&&k!=Market&&k!=Port)return false;
         if(k==Academy&&Sites.Any(a=>a.K==Academy)){Notice="Академія наук уже є";return false;}
         if(k==8&&!Known(0)){Notice="Для поля потрібне рільництво";return false;}
         if(k==Mine&&!Known(12)){Notice="Для копальні потрібне гірництво";return false;}
@@ -404,6 +431,8 @@ namespace FoE {
             if(!FitMine(x,y)){Notice="Навколо покладу потрібна вільна ділянка 5 × 5";return false;}
             if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
             foreach(var a in Sites)if(a.K>=3&&a.K<=7&&Distance(x,y,a)<=2)a.Left=0;
+        }else if(k==Port){
+            if(!PortPlot(x,y)){Notice="Потрібен доступний берег 5 × 5 з виходом до води";return false;}
         }else if(!Fit(x,y)){Notice="Потрібна вільна ділянка 5 × 5";return false;}
         if(k==Fishery&&!Shore(x,y)){Notice="Рибальню ставлять на березі річки";return false;}
         if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
@@ -411,7 +440,7 @@ namespace FoE {
         Command(x,y,Sites.Count-1);return true;
     }
     // Own buildings that can be pulled down. The hall stays: everything depends on it.
-    public static bool Demolishable(Place a){return a.K==1||a.K==2||a.K==8||a.K==9||a.K==Mine||a.K==Foundry||a.K==Centre||a.K==Academy||a.K==Lodge||a.K==Fishery||a.K==Sawmill||a.K==Market;}
+    public static bool Demolishable(Place a){return a.K==1||a.K==2||a.K==8||a.K==9||a.K==Mine||a.K==Foundry||a.K==Centre||a.K==Academy||a.K==Lodge||a.K==Fishery||a.K==Sawmill||a.K==Market||a.K==Port;}
     public int Refund(Place a,bool stone){int c=stone?StoneCost(a.K):Cost[a.K];return a.Ready?c/2:c;}
     public bool Demolish(int i){
         if(i<0||i>=Sites.Count||!Demolishable(Sites[i])){Notice="Цю споруду не можна знести";return false;}
@@ -553,13 +582,13 @@ namespace FoE {
         return grid;
     }
     static int Cell(Villager u){return (int)Math.Round(u.X)+(int)Math.Round(u.Y)*W;}
-    bool Route(Villager u,int dest,bool[] reached=null){
+    bool Route(Villager u,int dest,bool[] reached=null,Place probe=null){
         u.Path.Clear();u.Destination=dest;
         var grid=Grid();var q=new Queue<int>();var prev=new int[grid.Length];
         int start=Cell(u);q.Enqueue(start);grid[start]=true;
-        var site=dest>=0?Sites[dest]:null;
+        var site=probe??(dest>=0?Sites[dest]:null);
         var reserved=new HashSet<int>();
-        if(site!=null)foreach(var b in People)
+        if(site!=null&&probe==null)foreach(var b in People)
             if(b!=u&&b.Destination==dest)reserved.Add(b.Path.Count>0?b.Path.Last():Cell(b));
         int fallback=-1;
         var steps=new[]{1,-1,W,-W};
@@ -567,6 +596,7 @@ namespace FoE {
             int p=q.Dequeue();
             if(reached!=null)reached[p]=true;
             if(site==null?p==-dest-2:Distance(p%W,p/W,site)<=site.Radius+1){
+                if(probe!=null)return true;
                 if(reserved.Contains(p)){if(fallback<0)fallback=p;if(reserved.Count>=8*(site.Radius+1))return Commit(u,start,p,prev);}
                 else return Commit(u,start,p,prev);
             }
@@ -577,6 +607,7 @@ namespace FoE {
             }
         }
         if(fallback>=0)return Commit(u,start,fallback,prev);
+        if(probe!=null)return false;
         Idle(u);Notice="Шлях перекрито";return false;
     }
     bool Commit(Villager u,int start,int p,int[] prev){

@@ -261,6 +261,17 @@ namespace FoE {
             }
             return;
         }
+        if(id==15){
+            float u=r.width/100;
+            Fill(new Rect(r.x+8*u,r.y+83*u,84*u,6*u),Hex(0x53acc4));
+            Fill(new Rect(r.x+47*u,r.y+9*u,5*u,55*u),brass);
+            for(int j=0;j<40;j+=4){
+                Fill(new Rect(r.x+(45-j*.7f)*u,r.y+(16+j)*u,(1+j*.7f)*u,5*u),ivory);
+                Fill(new Rect(r.x+55*u,r.y+(24+j*.8f)*u,(1+j*.6f)*u,4*u),brass);
+            }
+            for(int j=0;j<15;j+=4)Fill(new Rect(r.x+(9+j)*u,r.y+(62+j)*u,(82-j*2)*u,5*u),Hex(0xbe7945));
+            return;
+        }
         if(id==12){
             // A fish over the water.
             float u=r.width/100;
@@ -314,14 +325,15 @@ namespace FoE {
             center=new Vector3((m.x-r.x)/dx,0,-(m.y-r.y)/dy);drag=false;e.Use();
         }
     }
-    static readonly string[] orders={"Житло","Склад","Поле","Списник","Наука","Казарма","Стрілець","Маневри","Копальня","Ливарня","Центр","Хижа","Рибальня","Лісопилка","Ринок"};
+    static readonly string[] orders={"Житло","Склад","Поле","Списник","Наука","Казарма","Стрілець","Маневри","Копальня","Ливарня","Центр","Хижа","Рибальня","Лісопилка","Ринок","Порт"};
     static readonly string[] tips={"Житло   •   25 деревини   •   +5 місць","Склад   •   35 деревини, 5 каменю","Поле   •   20 деревини   •   потрібне рільництво","Списник   •   10 їжі, 4 деревини, 1 бронза   •   потрібні бронзові списи й казарма","Відкрити дерево технологій","Казарма   •   50 деревини, 10 каменю   •   R  Точка збору","Найм   •   12 їжі, 5 деревини   •   потрібні порох і казарма","Тренувальний напад або перехід до бою",
         "Копальня   •   30 деревини, 10 каменю   •   ставиться на поклад міді чи олова","Ливарня   •   40 деревини, 20 каменю   •   2 міді, 1 олово, 1 деревина → 2 бронзи за 30 с",
         "Центр міста   •   80 деревини, 40 каменю   •   +5 місць   •   селянин кожні 30 с за 10 їжі",
         "Мисливська хижа   •   30 деревини   •   мисливці полюють на оленів у радіусі 14 клітинок",
         "Рибальня   •   30 деревини   •   ставиться на березі, риба не вичерпується, узимку улов удвічі менший",
         "Лісопилка   •   40 деревини, 10 каменю   •   3 деревини → 2 дошки за 20 с, останні 30 деревини не чіпає",
-        "Ринок   •   60 деревини, 20 каменю   •   продаж і купівля їжі, деревини, каменю й дощок за гроші"};
+        "Ринок   •   60 деревини, 20 каменю   •   продаж і купівля їжі, деревини, каменю й дощок за гроші",
+        "Порт   •   60 деревини, 20 каменю   •   на вільному березі біля води"};
     // The next step towards spearmen along the bronze road.
     string SpearRoad(){
         if(!s.Known(12))return "Наука → Гірництво → Лиття бронзи → Бронзові списи";
@@ -330,14 +342,14 @@ namespace FoE {
         return s.Known(1)?"5   Наука → Бронзові списи":"5   Наука → Знаряддя → Бронзові списи";
     }
     static readonly string[] resourceNames={"Їжа","Деревина","Камінь","Мідь","Олово","Бронза","Жителі","Військо","Гроші","Дошки"};
-    static readonly int[] buildOrders={1,2,8,-1,-1,9,-1,-1,Settlement.Mine,Settlement.Foundry,Settlement.Centre,Settlement.Lodge,Settlement.Fishery,Settlement.Sawmill,Settlement.Market};
+    static readonly int[] buildOrders={1,2,8,-1,-1,9,-1,-1,Settlement.Mine,Settlement.Foundry,Settlement.Centre,Settlement.Lodge,Settlement.Fishery,Settlement.Sawmill,Settlement.Market,Settlement.Port};
     // The command card changes with the selection: peasants build, soldiers form up and fight,
     // and with nobody chosen it gathers the people and runs the settlement. Buildings and units
     // are shown by photos of their own models, cut from one strip in Resources/Icons.
     sealed class Tile {public string name,key,tip;public int photo=-1,sign=-1;public System.Action act;public bool locked,current;}
     readonly System.Collections.Generic.List<Tile> card=new System.Collections.Generic.List<Tile>();
     const int Photos=15,PeasantPhoto=10,SpearPhoto=11,MusketPhoto=12,AcademyPhoto=9;
-    static readonly int[] orderPhotos={0,1,2,SpearPhoto,AcademyPhoto,3,MusketPhoto,-1,4,5,6,7,8,13,14};
+    static readonly int[] orderPhotos={0,1,2,SpearPhoto,AcademyPhoto,3,MusketPhoto,-1,4,5,6,7,8,13,14,-1};
     Texture2D photos;bool photosTried;
     Texture2D Photo(){
         if(!photosTried){
@@ -347,7 +359,7 @@ namespace FoE {
         return photos;
     }
     void ReleasePhotos(){if(photos!=null)Destroy(photos);photos=null;photosTried=false;}
-    static string OrderKey(int i){return i==10?"-":i==11?"=":i==12?"[":i==13?"]":i==14?"'":""+(i+1)%10;}
+    static string OrderKey(int i){return i==10?"-":i==11?"=":i==12?"[":i==13?"]":i==15?"B":i==14?"'":""+(i+1)%10;}
     bool Locked(int i){return i==2&&!s.Known(0)||i==3&&(!s.Known(2)||!s.HasBarracks)||i==6&&(!s.Known(7)||!s.HasBarracks)||i==8&&!s.Known(12)||i==9&&!s.Known(13);}
     string OrderTip(int i){
         if(i==3){
@@ -384,7 +396,7 @@ namespace FoE {
             return hands?"Загін":"Військо";
         }
         if(hands){
-            foreach(int i in new[]{0,1,2,5,8,9,10,11,12,13,14})card.Add(Order(i));
+            foreach(int i in new[]{0,1,2,5,8,9,10,11,12,13,14,15})card.Add(Order(i));
             card.Add(Order(4));
             return "Будівництво";
         }

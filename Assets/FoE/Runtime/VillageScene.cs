@@ -315,6 +315,7 @@ namespace FoE {
         else if(n==12)build=Settlement.Fishery;
         else if(n==13)build=Settlement.Sawmill;
         else if(n==14)build=Settlement.Market;
+        else if(n==15)build=Settlement.Port;
         else build=new[]{1,2,8}[n];
         // Without the academy every road to science leads to building it first.
         if(science&&!s.Learned)Academy();
@@ -365,6 +366,7 @@ namespace FoE {
         if(k==KeyCode.LeftBracket)Act(12);
         if(k==KeyCode.RightBracket)Act(13);
         if(k==KeyCode.Quote)Act(14);
+        if(k==KeyCode.B)Act(15);
         try{
             if(k==KeyCode.F5){s.Save(Settlement.Slot);s.Notice="Збережено";}
             if(k==KeyCode.F9){armed=null;
