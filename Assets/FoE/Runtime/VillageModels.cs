@@ -102,7 +102,7 @@ namespace FoE {
         GraphicsMode(PlayerPrefs.GetInt("FoE.LowDetail",0)==1);
     }
     void ReleaseModels(){
-        ReleaseHarbour();
+        ReleaseHarbour();ReleaseBoats();
         Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}if(houseSkin!=null)Destroy(houseSkin);if(academySkin!=null)Destroy(academySkin);foreach(var m in new[]{lodgeSkin,fisherySkin,deerSkin,sawmillSkin,marketSkin,foundrySkin})if(m!=null)Destroy(m);if(deer!=null)Destroy(deer);Destroy(snow);Destroy(iceSkin);Destroy(iceSheet);Destroy(iceMat);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();if(preview!=null){Destroy(previewSkin);Destroy(earthSkin);Destroy(earth);}
         if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
         foreach(var m in library.Values)Destroy(m);
@@ -129,7 +129,7 @@ namespace FoE {
         return (total-a.Work)*3/total;
     }
     void Scenery(){
-        foreach(var g in houses.Values)Destroy(g);houses.Clear();ports.Clear();
+        foreach(var g in houses.Values)Destroy(g);houses.Clear();ports.Clear();ClearBoats();
         var pixels=new Color32[768*608];
         for(int n=0;n<pixels.Length;n++)pixels[n]=new Color32(255,255,255,255);
         var pts=new List<V>();var tex=new List<Vector2>();var off=new List<Vector2>();var tris=new List<int>();var tint=new List<Color>();
@@ -368,6 +368,7 @@ namespace FoE {
         foreach(var t in s.Towns)key=unchecked(key*31+t.Level*5+(int)t.Status);
         foreach(var a in s.Sites)key=unchecked(key*31+4*WorkStage(a)+(a.Ready?1:0)+(s.Exists(a)?2:0)+(a.K==Settlement.Deer?64*((a.Left+19)/20):0));
         if(lastWorld!=s||key!=lastKey){if(lastWorld!=s){poses.Clear();ClearFallen();ClearPeasants();}lastWorld=s;lastKey=key;Scenery();}
+        DrawBoats(dt);
         int i=0;
         bool steel=s.Known(5);
         SyncGuards(dt);DropSpears();DropPeasants();SyncFallen(dt);
