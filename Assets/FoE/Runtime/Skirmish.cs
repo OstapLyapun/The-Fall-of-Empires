@@ -24,12 +24,12 @@ namespace FoE {
         foreach(var f in line)Destroy(f.body.gameObject);line.Clear();
         if(rig==null)rig=new GuardRig();
         began=frozen=over=drag=false;fire=true;outcome="Розставте загін і натисніть «До бою»";
-        battleZoom=7.2f;battleYaw=-12;pivot=new V(30,0,-57);
+        battleZoom=7.2f;battleYaw=-12;pivot=new V(Settlement.BattleX,0,-Settlement.BattleY);
         for(int side=0;side<2;side++)for(int i=0;i<(side==0?10:8);i++){
             var f=new Fighter{team=side,chosen=side==0,phase=i*.31f,reload=.2f+i*.06f};
             f.body=new GameObject(side==0?"Синій мушкетер":"Червоний мушкетер").transform;
             f.body.SetParent(transform,false);
-            f.goal=new V(30+(side==0?-1:1)*(5.6f+1.7f*(i%2)),0,-57+(i/2-2)*1.52f+side*.76f);
+            f.goal=new V(Settlement.BattleX+(side==0?-1:1)*(5.6f+1.7f*(i%2)),0,-Settlement.BattleY+(i/2-2)*1.52f+side*.76f);
             f.goal.y=Height(f.goal.x,-f.goal.z);f.body.position=f.goal;
             f.body.rotation=Quaternion.Euler(0,side==0?90:-90,0);
             f.bones=rig.Spawn(f.body,side);line.Add(f);
@@ -64,7 +64,7 @@ namespace FoE {
         float dt=frozen||over?0:delta;
         battleYaw+=(Held(KeyCode.E)-Held(KeyCode.Q))*delta*70;
         pivot+=Quaternion.Euler(0,battleYaw,0)*new V(Held(KeyCode.D)-Held(KeyCode.A),0,Held(KeyCode.W)-Held(KeyCode.S))*delta*battleZoom;
-        pivot.x=Mathf.Clamp(pivot.x,19,41);pivot.z=Mathf.Clamp(pivot.z,-63,-51);
+        pivot.x=Mathf.Clamp(pivot.x,Settlement.BattleX-11,Settlement.BattleX+11);pivot.z=Mathf.Clamp(pivot.z,-Settlement.BattleY-6,-Settlement.BattleY+6);
         eye.orthographicSize=battleZoom;eye.transform.rotation=Quaternion.Euler(32,battleYaw,0);eye.transform.position=pivot-eye.transform.forward*140;
         foreach(var f in line){
             if(f.hp<=0){

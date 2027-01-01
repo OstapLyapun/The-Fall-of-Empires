@@ -153,9 +153,43 @@ class VillageTest {
   s.Save(path);var g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
   Check(g.Sites[cottage].K==Settlement.Razed&&!g.Exists(g.Sites[cottage]),"ruins saved");
  }
+ // Random worlds of three sizes: the camp on the home bank, three towns on the far bank, everything reachable,
+ // the same seed gives the same world, and a save keeps its world.
+ static void Worlds(){
+  for(int size=0;size<3;size++)for(int seed=1;seed<=5;seed++){
+   var s=Settlement.Generate(size,seed*7919);
+   int W=Settlement.W,H=Settlement.H;string tag=" size "+size+" seed "+seed;
+   Check(W==Settlement.Widths[size]&&H==Settlement.Heights[size],"map size"+tag);
+   var camp=s.Sites[0];
+   Check(!s.HasHall&&s.People.Count==5&&s.Food==Settlement.StartFood&&s.Wood==Settlement.StartWood,"settlers and supplies"+tag);
+   Check(!Settlement.Water(camp.X,camp.Y)&&camp.X<Settlement.East-8&&s.People.All(u=>!Settlement.Water((int)u.X,(int)u.Y)),"camp on the home bank"+tag);
+   Check(s.Towns.All(t=>s.Towns.All(o=>o==t||o.Dist(t.X,t.Y)>=16)),"towns keep their distance"+tag);
+   Check(s.Towns.Count==3&&s.Towns.All(t=>t.X>=Settlement.East&&t.X<W-3&&t.Y>=3&&t.Y<H-3&&t.Village!=null),"three towns on the far bank"+tag);
+   Check(s.Sites.Count(a=>a.K>=3&&a.K<=5)>=W*H/40&&s.Sites.Count(a=>a.K==6)>=3&&s.Sites.Count(a=>a.K==7)>=3&&s.Sites.Count(a=>a.K==14&&a.X<Settlement.East)==3&&s.Sites.Count(a=>a.K==15)==5,"resources"+tag);
+   Check(s.Sites.All(a=>a.X>=0&&a.X<W&&a.Y>=0&&a.Y<H&&!Settlement.Water(a.X,a.Y)),"nothing in the water"+tag);
+   // Every town and both ores can be walked to from the camp over dry land.
+   var seen=new bool[W*H];var open=new System.Collections.Generic.Queue<int>();
+   int start=camp.X+(camp.Y+3)*W;seen[start]=true;open.Enqueue(start);
+   while(open.Count>0){int p=open.Dequeue();foreach(int q in new[]{p+1,p-1,p+W,p-W}){
+    if(q<0||q>=W*H||Math.Abs(q%W-p%W)>1||seen[q]||Settlement.Water(q%W,q/W))continue;seen[q]=true;open.Enqueue(q);}}
+   Check(s.Towns.All(t=>seen[t.X+t.Y*W])&&s.Sites.Where(a=>Settlement.Ore(a.K)).All(a=>seen[a.X+a.Y*W]),"towns and ores reachable"+tag);
+   s.All();int berries=Enumerable.Range(0,s.Sites.Count).Where(j=>s.Sites[j].K==7).OrderBy(j=>Settlement.Distance(camp.X,camp.Y,s.Sites[j])).First();
+   int food=s.Food;s.Command(0,0,berries);Run(s,400);
+   Check(s.Food>food,"gathering"+tag+": "+food+" -> "+s.Food);
+   Run(s,1500);Check(s.Towns.All(t=>t.Village!=null&&t.Village.People.Count>0),"towns live"+tag);
+  }
+  var x=Settlement.Generate(1,42);var y=Settlement.Generate(1,42);
+  Check(x.Sites.Count==y.Sites.Count&&x.Sites.Zip(y.Sites,(a,b)=>a.K==b.K&&a.X==b.X&&a.Y==b.Y).All(v=>v),"same seed, same world");
+  var z=Settlement.Generate(2,5);double scale=Settlement.Scale;bool fx=Settlement.FlipX;int ford=Settlement.FordA,east=Settlement.East;
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  z.Save(path);Settlement.New();Check(Settlement.W==96&&Settlement.FordA==35&&Settlement.East==57,"the classic valley comes back");
+  var g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
+  Check(Settlement.W==128&&Settlement.Scale==scale&&Settlement.FlipX==fx&&Settlement.FordA==ford&&Settlement.East==east&&g.WorldSeed==5&&g.Sites.Count==z.Sites.Count,"a saved world loads as it was");
+  Settlement.New();
+ }
  static int Main(){
  try{
-  Founding();Needs();Demolition();
+  Worlds();Founding();Needs();Demolition();
   Settlement s=Settlement.New();s.Paused=true;Run(s,10);Check(s.Tick==0,"pause");s.Paused=false;
   Check(!s.Build(8,33,43)&&!s.Build(1,27,32)&&s.Wood==120,"locked field and occupied plot");
   foreach(int k in new[]{3,6,7}){

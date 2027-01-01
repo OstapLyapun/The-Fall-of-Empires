@@ -27,8 +27,8 @@ namespace FoE {
     Vector2 anchor;
     class DrawItem {public int kind;public float depth;public Rect box;public Place place;public Villager person;}
     List<DrawItem> display=new List<DrawItem>();
-    // The height map: one height per cell from -18 to 114 across and -18 to 94 down, sampled bilinearly.
-    const int ReliefX=-18,ReliefY=-18,ReliefW=133,ReliefH=113;
+    // The height map: one height per cell with a margin of 18 around the map, sampled bilinearly.
+    const int ReliefX=-18,ReliefY=-18;int ReliefW=133,ReliefH=113;
     float[] relief;
     float Height(float x,float y){
         if(relief==null)BuildRelief();
@@ -48,25 +48,27 @@ namespace FoE {
     // Rolling hills on both banks, low where people live: the river valley, the road, the fords,
     // the settlers' camp and every town stay nearly flat; the land rises towards the edges of the map.
     void BuildRelief(){
+        ReliefW=Settlement.W+37;ReliefH=Settlement.H+37;
         relief=new float[ReliefW*ReliefH];
-        var hearths=new List<Vector2>{new Vector2(29,36)};
+        var hearths=new List<Vector2>{new Vector2(s.Sites[0].X+2,s.Sites[0].Y+4)};
         foreach(var t in s.Towns)hearths.Add(new Vector2(t.X,t.Y));
         for(int j=0;j<ReliefH;j++)for(int i=0;i<ReliefW;i++){
             float x=i+ReliefX,y=j+ReliefY;
-            float valley=Mathf.Clamp01((Mathf.Abs(x-(float)Settlement.Bank(y)-3)-4)/6);
+            double px=Settlement.PX(x),py=Settlement.PY(y),k=Settlement.Scale;
+            float valley=Mathf.Clamp01(((float)(Math.Abs(px-Settlement.Bank(py)-3)*k)-4)/6);
             float n=.55f*Rolling(x/21f,y/21f,7)+.3f*Rolling(x/10f,y/10f,11)+.15f*Rolling(x/5f,y/5f,13);
             float hills=5*Mathf.SmoothStep(0,1,Mathf.Clamp01((n-.3f)/.5f));
             float near=1e9f;foreach(var c in hearths)near=Mathf.Min(near,Vector2.Distance(c,new Vector2(x,y)));
             float open=Mathf.SmoothStep(0,1,Mathf.Clamp01((near-6)/13));
-            float road=Mathf.SmoothStep(0,1,Mathf.Clamp01((Mathf.Abs(y-35-1.4f*Mathf.Sin(.43f*x))-1.5f)/8))*Mathf.SmoothStep(0,1,Mathf.Clamp01((Mathf.Abs(y-61)-1.5f)/8));
-            float outside=Mathf.Max(Mathf.Max(-x,x-96),Mathf.Max(-y,y-76));
+            float road=Mathf.SmoothStep(0,1,Mathf.Clamp01(((float)Settlement.Road(x,y)-1.5f)/8))*Mathf.SmoothStep(0,1,Mathf.Clamp01(((float)(Math.Abs(py-61)*k)-1.5f)/8));
+            float outside=Mathf.Max(Mathf.Max(-x,x-Settlement.W),Mathf.Max(-y,y-Settlement.H));
             float rim=2.8f*Mathf.SmoothStep(0,1,Mathf.Clamp01(outside/12))*(.6f+.8f*n);
             relief[i+j*ReliefW]=valley*(.3f*Mathf.Sin(.27f*x)+.24f*Mathf.Cos(.31f*y)+hills*open*road+rim);
         }
     }
     // Sunlit and shaded slopes: the meadow shader has no lighting of its own, so a transparent
     // skin over the ground darkens slopes turned from the sun and lightens those facing it.
-    Mesh hillshade;Material hillshadeSkin;
+    Mesh hillshade;Material hillshadeSkin;GameObject hillshadeObject;
     void BuildHillshade(List<Vector3> points,List<int> faces){
         var sprite=Shader.Find("Sprites/Default");if(sprite==null)return;
         var sunward=new Vector3(-.55f,1,-.45f).normalized;float flat=sunward.y;
@@ -79,14 +81,14 @@ namespace FoE {
             lifted.Add(p+Vector3.up*.05f);
         }
         hillshade=new Mesh();hillshade.SetVertices(lifted);hillshade.SetColors(tint);hillshade.SetTriangles(faces,0);
-        hillshadeSkin=new Material(sprite);
-        var go=new GameObject("Hillshade");go.transform.SetParent(transform,false);
+        if(hillshadeSkin==null)hillshadeSkin=new Material(sprite);
+        var go=hillshadeObject=new GameObject("Hillshade");go.transform.SetParent(transform,false);
         go.AddComponent<MeshFilter>().sharedMesh=hillshade;
         var r=go.AddComponent<MeshRenderer>();r.sharedMaterial=hillshadeSkin;
         r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;r.receiveShadows=false;
     }
     void Awake(){
-        active=this;s=Settlement.Founding();InitHud();
+        active=this;seedText=UnityEngine.Random.Range(1,1000000000).ToString();s=Settlement.Generate(worldSize,int.Parse(seedText));InitHud();
         foreach(Camera c in Camera.allCameras)c.enabled=false;
         eye=new GameObject("Valley camera").AddComponent<Camera>();eye.transform.SetParent(transform);
         eye.orthographic=true;eye.clearFlags=CameraClearFlags.SolidColor;eye.backgroundColor=new Color32(39,63,49,255);
@@ -95,27 +97,51 @@ namespace FoE {
         for(int x=0;x<64;x++)for(int y=0;y<64;y++)shadow.SetPixel(x,y,new Color(1,1,1,Mathf.Clamp01(1-Vector2.Distance(new Vector2(31.5f,31.5f),new Vector2(x,y))/31)));
         shadow.Apply();
         ground=new Material(Resources.Load<Shader>("Meadow"));ground.mainTexture=Resources.Load<Texture2D>("Grass");
-        var points=new List<Vector3>();var faces=new List<int>();
-        for(int j=-18;j<=94;j++)for(int i=-18;i<=114;i++){
-            int k=points.Count;points.Add(new Vector3(i,Height(i,j),-j));
-            if(i>-18&&j>-18)faces.AddRange(new[]{k-134,k-133,k,k-134,k,k-1});
-        }
-        landscape=new Mesh();landscape.SetVertices(points);landscape.SetTriangles(faces,0);landscape.RecalculateNormals();
-        BuildHillshade(points,faces);
-        gameObject.AddComponent<MeshFilter>().sharedMesh=landscape;
-        gameObject.AddComponent<MeshRenderer>().sharedMaterial=ground;CreateModels();
+        CreateModels();Reshape();View();
     }
-    void OnDestroy(){Destroy(timber);Destroy(seal);Destroy(chart);if(rig!=null)rig.Free();if(spearRig!=null)spearRig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);Destroy(shadow);if(hillshade!=null){Destroy(hillshade);Destroy(hillshadeSkin);}}
+    // The ground of the world in play, rebuilt whenever another world is generated or loaded.
+    // The meadow, its grass and the river ice are drawn in the meadow's own frame (Settlement.PX):
+    // a child scaled, shifted and mirrored onto the map, so the shaders' river lands where the world has it.
+    Transform frame;string shape;
+    string Shape(){return Settlement.W+" "+Settlement.H+" "+Settlement.Scale+" "+Settlement.ShiftX+" "+Settlement.ShiftY+" "+Settlement.FlipX+" "+Settlement.FlipY+" "+s.Sites[0].X+" "+s.Sites[0].Y;}
+    void Reshape(){
+        shape=Shape();
+        if(frame!=null)Destroy(frame.gameObject);
+        if(landscape!=null)Destroy(landscape);
+        if(hillshade!=null){Destroy(hillshade);Destroy(hillshadeObject);}
+        BuildRelief();
+        float k=(float)Settlement.Scale;
+        frame=new GameObject("Meadow frame").transform;frame.SetParent(transform,false);
+        frame.localScale=new Vector3(Settlement.FlipX?-k:k,1,Settlement.FlipY?-k:k);
+        frame.localPosition=new Vector3((float)Settlement.MapX(0),0,-(float)Settlement.MapY(0));
+        var points=new List<Vector3>();var local=new List<Vector3>();var faces=new List<int>();
+        for(int j=ReliefY;j<ReliefY+ReliefH;j++)for(int i=ReliefX;i<ReliefX+ReliefW;i++){
+            int n=points.Count;float y=Height(i,j);
+            points.Add(new Vector3(i,y,-j));local.Add(new Vector3((float)Settlement.PX(i),y,-(float)Settlement.PY(j)));
+            if(i>ReliefX&&j>ReliefY)faces.AddRange(new[]{n-ReliefW-1,n-ReliefW,n,n-ReliefW-1,n,n-1});
+        }
+        landscape=new Mesh();landscape.SetVertices(local);landscape.SetTriangles(faces,0);landscape.RecalculateNormals();landscape.RecalculateBounds();
+        Attach(frame,"Meadow",landscape,ground);
+        BuildHillshade(points,faces);
+        ice=Attach(frame,"Ice",iceSheet,iceMat).gameObject;ice.SetActive(wintry);
+        PlantSward();Chart();
+        lastWorld=null;
+    }
+    // The camera over the camp.
+    void Home(){center=new Vector3(s.Sites[0].X+3,0,-(s.Sites[0].Y+2));zoom=12.5f;yaw=0;}
+    void OnDestroy(){Destroy(timber);Destroy(seal);Destroy(chart);if(rig!=null)rig.Free();if(spearRig!=null)spearRig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);Destroy(shadow);if(hillshade!=null)Destroy(hillshade);if(hillshadeSkin!=null)Destroy(hillshadeSkin);}
     void OnDisable(){keys.Clear();drag=false;}
     void OnApplicationFocus(bool focus){if(!focus)keys.Clear();}
     int Held(KeyCode k){return keys.Contains(k)?1:0;}
     void Update(){
         float dt=Mathf.Min(.2f,Time.unscaledDeltaTime);
+        if(shape!=Shape())Reshape();
         if(combat){BattleStep(dt);return;}
-if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
+        if(menu){yaw+=4*dt;if(reseed>0&&Time.unscaledTime>reseed)Regenerate();}
+        else if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
         yaw+=65*dt*(Held(KeyCode.E)-Held(KeyCode.Q));
         center+=Quaternion.Euler(0,yaw,0)*new Vector3(Held(KeyCode.D)-Held(KeyCode.A),0,Held(KeyCode.W)-Held(KeyCode.S))*zoom*dt*1.6f;
-        center.x=Mathf.Clamp(center.x,5,91);center.z=Mathf.Clamp(center.z,-71,-5);
+        center.x=Mathf.Clamp(center.x,5,Settlement.W-5);center.z=Mathf.Clamp(center.z,-(Settlement.H-5),-5);
         eye.orthographicSize=zoom;eye.transform.rotation=Quaternion.Euler(41,yaw,0);eye.transform.position=center-eye.transform.forward*140;
         display.Clear();
         // A deposit under a mine is hidden by the mine itself.
@@ -214,7 +240,7 @@ if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
         science=false;
         if(n==5)build=9;
         else if(n==6)s.Hire();
-        else if(n==7){if(s.Raiders.Count==0)s.Raid();if(s.Raiders.Count>0){center=new Vector3(40,0,-35);zoom=17;}}
+        else if(n==7){if(s.Raiders.Count==0)s.Raid();if(s.Raiders.Count>0){center=new Vector3(Settlement.East-17,0,-Settlement.FordA);zoom=17;}}
         else if(n==3){
             if(!s.Known(2)){science=true;s.Notice=SpearRoad();}
             else s.Recruit();
@@ -257,7 +283,7 @@ if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
         if(k==KeyCode.P)CouncilToggle();
         if(k==KeyCode.V)s.Rate=s.Rate==4?1:s.Rate*2;
         if(k==KeyCode.Escape){build=-1;science=false;journal=false;council=false;opened=-1;}
-        if(k==KeyCode.Home){center=new Vector3(30,0,-34);zoom=12.5f;yaw=0;}
+        if(k==KeyCode.Home)Home();
         if(k>=KeyCode.Alpha1&&k<=KeyCode.Alpha9)Act((int)k-(int)KeyCode.Alpha1);
         if(k==KeyCode.Alpha0)Act(9);
         if(k==KeyCode.Minus||k==KeyCode.KeypadMinus)Act(10);
@@ -272,6 +298,7 @@ if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
     void Fill(Rect box,Color c){GUI.color=c;GUI.DrawTexture(box,Texture2D.whiteTexture);GUI.color=Color.white;}
     void OnGUI(){
         var e=Event.current;var m=e.mousePosition;float w=Screen.width,h=Screen.height;
+        if(menu){StartScreen(e,w,h);return;}
         if(e.type==EventType.KeyUp)keys.Remove(e.keyCode);
         if(e.type==EventType.KeyDown&&keys.Add(e.keyCode)){Key(e.keyCode);if(!isActiveAndEnabled)return;}
         if(combat){BattleGUI(e,m,w,h);return;}if(science){Tree(w,h);return;}if(e.type==EventType.ScrollWheel){zoom=Mathf.Clamp(zoom*Mathf.Exp(.05f*e.delta.y),6,34);e.Use();}

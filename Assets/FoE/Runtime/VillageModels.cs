@@ -81,7 +81,7 @@ namespace FoE {
         }
         grass=ground.mainTexture;snow=Snowy(grass);
         iceSkin=IceTexture();iceMat=new Material(Resources.Load<Shader>("Uniform"));iceMat.mainTexture=iceSkin;iceMat.SetColor("_Faction",Color.white);
-        iceSheet=IceSheet();ice=Attach(transform,"Ice",iceSheet,iceMat).gameObject;ice.SetActive(false);wintry=false;
+        iceSheet=IceSheet();wintry=false;
         leaves=new Material(Resources.Load<Shader>("Grove"));leaves.mainTexture=village;
         actors=new Mesh();actors.MarkDynamic();Attach(transform,"Residents",actors,craft);
         grove=new Mesh();Attach(transform,"Woodland",grove,leaves).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -111,15 +111,17 @@ namespace FoE {
         for(int n=0;n<pixels.Length;n++)pixels[n]=new Color32(255,255,255,255);
         var pts=new List<V>();var tex=new List<Vector2>();var off=new List<Vector2>();var tris=new List<int>();var tint=new List<Color>();
         foreach(var a in s.Sites)if(s.Exists(a)){
-            if(combat && a.X>=16 && a.X<=44 && a.Y>=48 && a.Y<=70)continue;
+            if(combat && Mathf.Abs(a.X-Settlement.BattleX)<=14 && a.Y>=Settlement.BattleY-9 && a.Y<=Settlement.BattleY+13)continue;
             int k=a.ModelKind;
             bool ore=Settlement.Ore(k);
             if(ore&&s.CoveredDeposit(a))continue;
             float width=ore?2.3f:k==0||k==10||k==Settlement.Centre?8.6f:k==8?6:k<3?5.6f:k==6?2.3f:k==7?1.94f:3.2f+(a.X*13+a.Y)%11*.12f;
             V p=new V(a.X,Seat(a),-a.Y);
-            float r=width*5;
+            // The shade map lies in the meadow's frame, 8 pixels to its cell.
+            float r=width*5/(float)Settlement.Scale;
+            int cx=Mathf.RoundToInt((float)Settlement.PX(a.X)*8),cy=Mathf.RoundToInt((float)Settlement.PY(a.Y)*8);
             for(int j=-(int)r;j<=r;j++)for(int i=-(int)r;i<=r;i++){
-                int x=a.X*8+i,y=a.Y*8+j;if(x<0||x>=768||y<0||y>=608)continue;
+                int x=cx+i,y=cy+j;if(x<0||x>=768||y<0||y>=608)continue;
                 float d=(i*i+j*j)/(r*r);
                 int index=x+y*768;
                 byte v=(byte)Mathf.Min(pixels[index].r,255-132*Mathf.Pow(Mathf.Max(0,1-d),2));
@@ -187,7 +189,7 @@ namespace FoE {
             }
         }
         grove.Clear();grove.SetVertices(pts);grove.SetColors(tint);grove.SetUVs(0,tex);grove.SetUVs(1,off);grove.SetTriangles(tris,0);
-        grove.bounds=new Bounds(new V(48,3,-38),new V(110,22,90));
+        grove.bounds=new Bounds(new V(Settlement.W/2f,3,-Settlement.H/2f),new V(Settlement.W+14,22,Settlement.H+14));
         shade.SetPixels32(pixels);shade.Apply(false);
     }
     void Winterize(){
