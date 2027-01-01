@@ -22,7 +22,7 @@ namespace FoE {
         economy=low;
         QualitySettings.shadows=low?ShadowQuality.Disable:ShadowQuality.All;
         if(RenderSettings.sun!=null)RenderSettings.sun.shadows=low?LightShadows.None:LightShadows.Soft;
-        ground.SetFloat("_Ripples",low?0:1);
+        ground.SetFloat("_Ripples",low?0:1);blades.SetFloat("_Wind",low?0:1);
     }
     void CreateModels(){
         QualitySettings.shadows=ShadowQuality.All;
@@ -42,11 +42,11 @@ namespace FoE {
         actors=new Mesh();actors.MarkDynamic();Attach(transform,"Residents",actors,craft);
         grove=new Mesh();Attach(transform,"Woodland",grove,leaves).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         shade=new Texture2D(768,608,TextureFormat.RGBA32,false,true);shade.wrapMode=TextureWrapMode.Clamp;
-        ground.SetTexture("_Shade",shade);
+        ground.SetTexture("_Shade",shade);CreateSward();
         GraphicsMode(PlayerPrefs.GetInt("FoE.LowDetail",0)==1);
     }
     void ReleaseModels(){
-        Destroy(craft);Destroy(fort);Destroy(centre);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);
+        Destroy(craft);Destroy(fort);Destroy(centre);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();
         if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
         foreach(var m in library.Values)Destroy(m);
     }
