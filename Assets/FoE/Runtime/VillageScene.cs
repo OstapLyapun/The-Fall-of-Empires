@@ -146,7 +146,7 @@ namespace FoE {
         display.Clear();
         // A deposit under a mine is hidden by the mine itself.
         foreach(var a in s.Sites)if(s.Exists(a)&&!(Settlement.Ore(a.K)&&s.CoveredDeposit(a))){
-            float w=Settlement.Ore(a.K)?2.3f:a.K==Settlement.Deer?2.6f:a.K==Settlement.Lodge||a.K==Settlement.Fishery?5.7f:a.K==10?8.8f:a.K==Settlement.Academy?8f:a.K>=9?6.5f:a.K==0?8.6f:a.K==1||a.K==2||a.K==8?5.7f:a.K==6||a.K==7?2.3f:3.3f+(a.X*13+a.Y)%11*.12f;
+            float w=Settlement.Ore(a.K)?2.3f:a.K==Settlement.Deer?2.6f:a.K==Settlement.Lodge||a.K==Settlement.Fishery||a.K==Settlement.Sawmill||a.K==Settlement.Market?5.7f:a.K==10?8.8f:a.K==Settlement.Academy?8f:a.K>=9?6.5f:a.K==0?8.6f:a.K==1||a.K==2||a.K==8?5.7f:a.K==6||a.K==7?2.3f:3.3f+(a.X*13+a.Y)%11*.12f;
             Add(a.X,a.Y,w,a.K,a,null);
         }
         foreach(var u in s.People)if(!u.Inside)Add((float)u.X,(float)u.Y,u.Soldier?1.55f:1.28f,u.Soldier?11:u.Kind==7||u.Kind==8?9:10,null,u);
@@ -251,6 +251,8 @@ namespace FoE {
         else if(n==10)build=Settlement.Centre;
         else if(n==11)build=Settlement.Lodge;
         else if(n==12)build=Settlement.Fishery;
+        else if(n==13)build=Settlement.Sawmill;
+        else if(n==14)build=Settlement.Market;
         else build=new[]{1,2,8}[n];
         // Without the academy every road to science leads to building it first.
         if(science&&!s.Learned)Academy();
@@ -299,6 +301,8 @@ namespace FoE {
         if(k==KeyCode.Minus||k==KeyCode.KeypadMinus)Act(10);
         if(k==KeyCode.Equals||k==KeyCode.KeypadPlus)Act(11);
         if(k==KeyCode.LeftBracket)Act(12);
+        if(k==KeyCode.RightBracket)Act(13);
+        if(k==KeyCode.Quote)Act(14);
         try{
             if(k==KeyCode.F5){s.Save(Settlement.Slot);s.Notice="Збережено";}
             if(k==KeyCode.F9){armed=null;
@@ -362,6 +366,7 @@ namespace FoE {
             var b=a.box;
             if(a.place!=null&&!a.place.Ready)Fill(new Rect(b.x,b.yMax-5,b.width*(1-a.place.Work/(float)Settlement.BuildWork(a.place.ModelKind)),5),Color.yellow);
             else if(a.place!=null&&a.kind==Settlement.Foundry&&a.place.Melt>0)Fill(new Rect(b.x,b.yMax-5,b.width*a.place.Melt/Settlement.MeltTime,5),Hex(0xe08a3c));
+            else if(a.place!=null&&a.kind==Settlement.Sawmill&&a.place.Melt>0)Fill(new Rect(b.x,b.yMax-5,b.width*a.place.Melt/Settlement.SawTime,5),Hex(0xd9a66a));
             // A battered building: what is left of it, in red on black.
             if(a.place!=null&&a.place.Harm>0&&Settlement.Breakable(a.place)){
                 Fill(new Rect(b.x,b.yMax-11,b.width,5),iron);

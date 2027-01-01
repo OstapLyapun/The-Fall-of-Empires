@@ -270,6 +270,32 @@ class VillageTest {
   s.Save(path);var g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
   Check(g.Sites.Count(a=>a.K==Settlement.Deer)==s.Sites.Count(a=>a.K==Settlement.Deer)&&g.Sites[fish].K==Settlement.Fishery&&g.Sites[lodge].Ready,"herds, lodge and fishery saved");
  }
+ // The sawmill turns timber into planks; the market sells and buys goods for coin.
+ static void Production(){
+  var s=Settlement.Founding();
+  Check(!s.Trade(1,true)&&s.Notice.Contains("ринку"),"no trade without a market");
+  s.Wood=s.Stone=2000;s.All();int p=Plot(s,s.Fit,30,36);
+  Check(s.Build(Settlement.Sawmill,p%96,p/96)&&s.Wood==2000-40&&s.Stone==2000-10,"a sawmill costs 40 timber and 10 stone");
+  int mill=s.Sites.Count-1;Run(s,Settlement.BuildWork(Settlement.Sawmill)/5+300);
+  Check(s.Sites[mill].Ready,"the sawmill stands");
+  s.Stop();int wood=s.Wood,planks=s.Planks;Run(s,Settlement.SawTime*3+3);
+  Check(s.Planks>=planks+2*Settlement.SawPlanks&&s.Wood<wood,"timber becomes planks: "+planks+" -> "+s.Planks);
+  s.Wood=Settlement.SawReserve+2;s.Sites[mill].Melt=0;planks=s.Planks;Run(s,Settlement.SawTime*2);
+  Check(s.Wood==Settlement.SawReserve+2&&s.Planks==planks,"the last timber is kept for building");
+  s.Wood=s.Stone=2000;s.All();int q=Plot(s,s.Fit,40,30);
+  Check(s.Build(Settlement.Market,q%96,q/96),"a market ordered");int market=s.Sites.Count-1;
+  Run(s,Settlement.BuildWork(Settlement.Market)/5+300);
+  Check(s.Sites[market].Ready&&s.HasMarket,"the market stands");
+  s.Planks=10;int gold=s.Gold;
+  Check(s.Trade(3,true)&&s.Planks==5&&s.Gold==gold+Settlement.SellPrices[3],"planks sold");
+  s.Gold=Settlement.BuyPrice(0)-1;int food=s.Food;
+  Check(!s.Trade(0,false)&&s.Food==food,"no buying without coin");
+  s.Gold=100;Check(s.Trade(2,false)&&s.Gold==100-Settlement.BuyPrice(2),"stone bought for twice the price");
+  Check(Settlement.Upkeep(Settlement.Sawmill)==1&&Settlement.Upkeep(Settlement.Market)==2,"upkeep of the new buildings");
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  s.Planks=17;s.Save(path);var g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
+  Check(g.Planks==17&&g.HasMarket&&g.Sites[mill].K==Settlement.Sawmill,"planks and buildings saved");
+ }
  // Buildings can be pulled down: half back when finished, everything back when still going up.
  static void Demolition(){
   var s=Settlement.New();s.Wood=500;s.Stone=200;s.All();
@@ -322,7 +348,7 @@ class VillageTest {
  }
  static int Main(){
  try{
-  Worlds();Founding();Needs();Demolition();Hardship();Economy();Hunting();
+  Worlds();Founding();Needs();Demolition();Hardship();Economy();Hunting();Production();
   Settlement s=Settlement.New();s.Paused=true;Run(s,10);Check(s.Tick==0,"pause");s.Paused=false;
   Check(!s.Build(8,33,43)&&!s.Build(1,27,32)&&s.Wood==120,"locked field and occupied plot");
   foreach(int k in new[]{3,6,7}){
