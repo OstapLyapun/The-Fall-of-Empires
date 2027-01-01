@@ -76,8 +76,8 @@ namespace FoE {
     public List<Villager> People=new List<Villager>();
     public List<string> Log=new List<string>();
     public string Notice="Оберіть робітників і натисніть ПКМ на дерево, ягоди або камінь";
-    public static readonly int[] Cost={200,25,35,0,0,0,0,0,20,50,0,0,0,0,0,0,30,40,80,0,120,30,30,0};
-    public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Поле","Казарма","Фортеця","Дім","Комора","Гарнізон","Мідь","Олово","Копальня","Ливарня","Центр міста","Руїни","Академія наук","Мисливська хижа","Рибальня","Олені"};
+    public static readonly int[] Cost={200,25,35,0,0,0,0,0,20,50,0,0,0,0,0,0,30,40,80,0,120,30,30,0,40,60};
+    public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Поле","Казарма","Фортеця","Дім","Комора","Гарнізон","Мідь","Олово","Копальня","Ливарня","Центр міста","Руїни","Академія наук","Мисливська хижа","Рибальня","Олені","Лісопилка","Ринок"};
     public const int Mine=16,Foundry=17,MineReach=5;
     // A mine stands on a deposit and works every deposit under its 5 × 5 footprint. Each miner inside
     // digs one ore every DigTime ticks (less with bronze tools), up to MineCrew miners.
@@ -101,15 +101,49 @@ namespace FoE {
         for(int j=y-ShoreReach;j<=y+ShoreReach;j++)for(int i=x-ShoreReach;i<=x+ShoreReach;i++)if(i>=0&&i<W&&j>=0&&j<H&&Water(i,j))return true;
         return false;
     }
+    // A production chain: the sawmill cuts 3 timber into 2 planks every 20 seconds, but never touches
+    // the last SawReserve of timber. Planks, timber, stone and food are sold and bought at the market.
+    public const int Sawmill=24,Market=25,SawTime=200,SawWood=3,SawPlanks=2,SawReserve=30;
+    [System.ComponentModel.DefaultValue(0)] public int Planks;
+    public static readonly string[] Goods={"Їжа","Деревина","Камінь","Дошки"};
+    public static readonly int[] Lots={10,10,10,5},SellPrices={5,4,6,6};
+    public static int BuyPrice(int good){return 2*SellPrices[good];}
+    public bool HasMarket {get{return Sites.Any(a=>a.K==Market&&a.Ready);}}
+    int Stock(int good){return good==0?Food:good==1?Wood:good==2?Stone:Planks;}
+    void Stock(int good,int change){if(good==0)Food+=change;else if(good==1)Wood+=change;else if(good==2)Stone+=change;else Planks+=change;}
+    public bool Trade(int good,bool sell){
+        if(good<0||good>=Goods.Length)return false;
+        if(!HasMarket){Notice="Торгувати можна на ринку";return false;}
+        int lot=Lots[good];
+        if(sell){
+            if(Stock(good)<lot){Notice="Бракує товару: потрібно "+lot+" — "+Goods[good].ToLower();return false;}
+            Stock(good,-lot);Gold+=SellPrices[good];
+            Note("Продано "+lot+" — "+Goods[good].ToLower()+" за "+SellPrices[good]+" монет");return true;
+        }
+        if(Gold<BuyPrice(good)){Notice="Бракує грошей: потрібно "+BuyPrice(good)+" монет";return false;}
+        Gold-=BuyPrice(good);Stock(good,lot);
+        Note("Куплено "+lot+" — "+Goods[good].ToLower()+" за "+BuyPrice(good)+" монет");return true;
+    }
+    void Saw(){
+        foreach(var a in Sites){
+            if(a.K!=Sawmill||!a.Ready)continue;
+            if(a.Melt==0){
+                if(Wood<SawReserve+SawWood)continue;
+                Wood-=SawWood;a.Melt=1;continue;
+            }
+            if(++a.Melt<SawTime)continue;
+            a.Melt=0;Planks+=SawPlanks;
+        }
+    }
     public bool Learned {get{return !NeedsAcademy||Sites.Any(a=>a.K==Academy&&a.Ready);}}
     public static bool Trains(Place a){return (a.K==0||a.K==Centre)&&a.Ready;}
     // Everyone who will need a place in the housing: residents and both queues.
     // Soldiers an ally sent (Origin > 0) are guests: they take no room in the houses.
     public int Waiting {get{return People.Count(a=>a.Origin==0)+QueueSize+Sites.Sum(a=>a.Queue);}}
     public static bool Ore(int k){return k==14||k==15;}
-    public static int StoneCost(int k){return k==9?10:k==2?5:k==Mine?10:k==Foundry?20:k==Centre?40:k==Academy?60:0;}
+    public static int StoneCost(int k){return k==Sawmill?10:k==Market?20:k==9?10:k==2?5:k==Mine?10:k==Foundry?20:k==Centre?40:k==Academy?60:0;}
     // Work units of one builder: 10 per second.
-    public static int BuildWork(int k){return k==9||k==Mine?400:k==2?300:k==Lodge||k==Fishery?250:k==Foundry?500:k==Centre||k==0?600:k==Academy?700:200;}
+    public static int BuildWork(int k){return k==9||k==Mine||k==Market?400:k==2||k==Sawmill?300:k==Lodge||k==Fishery?250:k==Foundry?500:k==Centre||k==0?600:k==Academy?700:200;}
 
 
     public bool Known(int i){return Science[i]>=Duration[i];}
@@ -347,7 +381,7 @@ namespace FoE {
     static void Idle(Villager u){u.Target=-1;u.Path.Clear();u.Destination=-1;u.Job=-1;u.Action=0;}
     public void Stop(){foreach(var a in People)if(a.Selected)Idle(a);Note("Зупинено");}
     public bool Build(int k,int x,int y){
-        if(k!=1&&k!=2&&k!=8&&k!=9&&k!=Mine&&k!=Foundry&&k!=Centre&&k!=Academy&&k!=Lodge&&k!=Fishery)return false;
+        if(k!=1&&k!=2&&k!=8&&k!=9&&k!=Mine&&k!=Foundry&&k!=Centre&&k!=Academy&&k!=Lodge&&k!=Fishery&&k!=Sawmill&&k!=Market)return false;
         if(k==Academy&&Sites.Any(a=>a.K==Academy)){Notice="Академія наук уже є";return false;}
         if(k==8&&!Known(0)){Notice="Для поля потрібне рільництво";return false;}
         if(k==Mine&&!Known(12)){Notice="Для копальні потрібне гірництво";return false;}
@@ -368,7 +402,7 @@ namespace FoE {
         Command(x,y,Sites.Count-1);return true;
     }
     // Own buildings that can be pulled down. The hall stays: everything depends on it.
-    public static bool Demolishable(Place a){return a.K==1||a.K==2||a.K==8||a.K==9||a.K==Mine||a.K==Foundry||a.K==Centre||a.K==Academy||a.K==Lodge||a.K==Fishery;}
+    public static bool Demolishable(Place a){return a.K==1||a.K==2||a.K==8||a.K==9||a.K==Mine||a.K==Foundry||a.K==Centre||a.K==Academy||a.K==Lodge||a.K==Fishery||a.K==Sawmill||a.K==Market;}
     public int Refund(Place a,bool stone){int c=stone?StoneCost(a.K):Cost[a.K];return a.Ready?c/2:c;}
     public bool Demolish(int i){
         if(i<0||i>=Sites.Count||!Demolishable(Sites[i])){Notice="Цю споруду не можна знести";return false;}
@@ -429,7 +463,7 @@ namespace FoE {
     [System.ComponentModel.DefaultValue(1)] public int TaxLevel=1;
     public const int PayTime=600,StartGold=60,Wage=2,RegrowTime=3000,TreeWood=75;
     public static readonly string[] TaxNames={"Низькі","Звичайні","Високі"};
-    public static int Upkeep(int k){return k==2||k==Mine||k==Lodge||k==Fishery?1:k==9||k==Foundry||k==Centre?2:k==Academy?3:0;}
+    public static int Upkeep(int k){return k==2||k==Mine||k==Lodge||k==Fishery||k==Sawmill?1:k==Market?2:k==9||k==Foundry||k==Centre?2:k==Academy?3:0;}
     public int Taxes {get{return (TaxLevel+1)*People.Count(a=>a.Origin==0&&!a.Soldier);}}
     public int Wages {get{return Wage*People.Count(a=>a.Origin==0&&a.Soldier);}}
     public int Costs {get{return Sites.Where(a=>Breakable(a)).Sum(a=>Upkeep(a.K));}}
@@ -920,7 +954,7 @@ namespace FoE {
     public void Step(){
         if(Paused)return;
         Tick++;if(Tick%SeasonTicks==0)Seasonal();Politics();Defense();
-        Advance();Smelt();Mining();Livelihood();Economy();
+        Advance();Smelt();Saw();Mining();Livelihood();Economy();
         if(!Known(4)||Tick%4!=0)Consumption+=People.Count;
         while(Consumption>=600){Consumption-=600;Food=Math.Max(0,Food-1);}
         if(Sites[0].Ready&&Mood>=40&&Waiting<Capacity&&Food>=2*People.Count&&++Growth>=900){
@@ -1000,12 +1034,12 @@ namespace FoE {
             foreach(var u in s.People)if(u.Inside&&(u.Job<0||u.Job>=s.Sites.Count||s.Sites[u.Job].K!=Mine||u.Soldier))u.Inside=false;
             foreach(var a in s.Sites){
                 if(a.K!=9||a.Rally<-1||a.Rally>=W*H)a.Rally=-1;
-                if(a.K!=Foundry||a.Melt<0||a.Melt>=MeltTime)a.Melt=0;
+                if(a.K==Sawmill?a.Melt<0||a.Melt>=SawTime:a.K!=Foundry||a.Melt<0||a.Melt>=MeltTime)a.Melt=0;
                 if(a.Harm<0||a.Harm>=BuildWork(a.K)||!Breakable(a))a.Harm=0;
                 if(!Trains(a)||a.Queue<0||a.Queue>PeasantQueue)a.Queue=0;
                 if(a.Queue==0||a.Birth<0||a.Birth>=PeasantTime)a.Birth=0;
             }
-            if(s.Copper<0||s.Tin<0||s.Bronze<0||s.Gold<0)throw new InvalidDataException();
+            if(s.Copper<0||s.Tin<0||s.Bronze<0||s.Gold<0||s.Planks<0)throw new InvalidDataException();
             s.TaxLevel=Math.Max(0,Math.Min(2,s.TaxLevel));
             foreach(var a in s.Sites)if(a.Grow<0||a.Grow>RegrowTime)a.Grow=0;
             if(s.PreferredBarracks<0||s.PreferredBarracks>=s.Sites.Count||s.Sites[s.PreferredBarracks].Rally<0)s.PreferredBarracks=-1;

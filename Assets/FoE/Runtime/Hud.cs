@@ -178,10 +178,20 @@ namespace FoE {
                 razing=opened;
             }
         }else razing=-1;
+        if(a.K==Settlement.Market&&a.Ready&&a.Harm==0){
+            // Each good in its own row: sell a lot for coin, or buy one for twice the price.
+            for(int g=0;g<Settlement.Goods.Length;g++){
+                float ry=box.y+38+g*26;int lot=Settlement.Lots[g];
+                Label(new Rect(box.x+12,ry+2,120,22),Settlement.Goods[g],14,ivory,false);
+                if(Button(new Rect(box.x+122,ry,134,23),"Продати "+lot+"  +"+Settlement.SellPrices[g]))s.Trade(g,true);
+                if(Button(new Rect(box.x+260,ry,134,23),"Купити "+lot+"  −"+Settlement.BuyPrice(g)))s.Trade(g,false);
+            }
+            return box;
+        }
         var first=new Rect(box.x+10,box.y+36,126,62);
         if(!a.Ready||!Settlement.Trains(a)&&a.K!=9&&a.K!=Settlement.Mine){
             string about=!a.Ready?"Будується: "+(100-100*a.Work/Settlement.BuildWork(a.K))+"%. Знесення поверне все витрачене":
-                a.K==1?"Житло на 5 людей":a.K==2?"Склад: сюди носять здобич":a.K==8?"Поле дає їжу":a.K==Settlement.Foundry?"Ливарня виплавляє бронзу":a.K==Settlement.Academy?"Академія наук відкриває дерево технологій (5)":a.K==Settlement.Lodge?"Мисливці полюють на оленів у радіусі "+Settlement.LodgeReach+" клітинок: виберіть робітників і ПКМ по оленях":a.K==Settlement.Fishery?"Рибальня дає рибу без кінця: виберіть робітників і ПКМ по ній. Узимку улов менший":"";
+                a.K==1?"Житло на 5 людей":a.K==2?"Склад: сюди носять здобич":a.K==8?"Поле дає їжу":a.K==Settlement.Foundry?"Ливарня виплавляє бронзу":a.K==Settlement.Academy?"Академія наук відкриває дерево технологій (5)":a.K==Settlement.Lodge?"Мисливці полюють на оленів у радіусі "+Settlement.LodgeReach+" клітинок: виберіть робітників і ПКМ по оленях":a.K==Settlement.Fishery?"Рибальня дає рибу без кінця: виберіть робітників і ПКМ по ній. Узимку улов менший":a.K==Settlement.Sawmill?"Лісопилка ріже "+Settlement.SawWood+" деревини на "+Settlement.SawPlanks+" дошки за 20 с. Останні "+Settlement.SawReserve+" деревини лишаються на будівництво":"";
             if(a.Ready&&a.Harm>0)about="Пошкоджено на "+(100*a.Harm/Settlement.BuildWork(a.K))+"%. Виберіть робітників і ПКМ по будівлі: ремонт коштує 1 деревину за 10 міцності";
             Label(new Rect(box.x+12,box.y+40,box.width-24,44),about,14,Color.white,false);
             Label(new Rect(box.x+12,box.y+88,box.width-24,44),"Знесена споруда повертає половину деревини й каменю, недобудована — усе",12,muted,false);
@@ -304,12 +314,14 @@ namespace FoE {
             center=new Vector3((m.x-r.x)/dx,0,-(m.y-r.y)/dy);drag=false;e.Use();
         }
     }
-    static readonly string[] orders={"Житло","Склад","Поле","Списник","Наука","Казарма","Стрілець","Маневри","Копальня","Ливарня","Центр","Хижа","Рибальня"};
+    static readonly string[] orders={"Житло","Склад","Поле","Списник","Наука","Казарма","Стрілець","Маневри","Копальня","Ливарня","Центр","Хижа","Рибальня","Лісопилка","Ринок"};
     static readonly string[] tips={"Житло   •   25 деревини   •   +5 місць","Склад   •   35 деревини, 5 каменю","Поле   •   20 деревини   •   потрібне рільництво","Списник   •   10 їжі, 4 деревини, 1 бронза   •   потрібні бронзові списи й казарма","Відкрити дерево технологій","Казарма   •   50 деревини, 10 каменю   •   R  Точка збору","Найм   •   12 їжі, 5 деревини   •   потрібні порох і казарма","Тренувальний напад або перехід до бою",
         "Копальня   •   30 деревини, 10 каменю   •   ставиться на поклад міді чи олова","Ливарня   •   40 деревини, 20 каменю   •   2 міді, 1 олово, 1 деревина → 2 бронзи за 30 с",
         "Центр міста   •   80 деревини, 40 каменю   •   +5 місць   •   селянин кожні 30 с за 10 їжі",
         "Мисливська хижа   •   30 деревини   •   мисливці полюють на оленів у радіусі 14 клітинок",
-        "Рибальня   •   30 деревини   •   ставиться на березі, риба не вичерпується, узимку улов удвічі менший"};
+        "Рибальня   •   30 деревини   •   ставиться на березі, риба не вичерпується, узимку улов удвічі менший",
+        "Лісопилка   •   40 деревини, 10 каменю   •   3 деревини → 2 дошки за 20 с, останні 30 деревини не чіпає",
+        "Ринок   •   60 деревини, 20 каменю   •   продаж і купівля їжі, деревини, каменю й дощок за гроші"};
     // The next step towards spearmen along the bronze road.
     string SpearRoad(){
         if(!s.Known(12))return "Наука → Гірництво → Лиття бронзи → Бронзові списи";
@@ -317,15 +329,15 @@ namespace FoE {
         if(!s.Smelted)return s.Sites.Any(a=>a.K==Settlement.Foundry&&a.Ready)?"Ливарні потрібні 2 міді, 1 олово й 1 деревина":"0   Збудуйте ливарню й виплавте першу бронзу";
         return s.Known(1)?"5   Наука → Бронзові списи":"5   Наука → Знаряддя → Бронзові списи";
     }
-    static readonly string[] resourceNames={"Їжа","Деревина","Камінь","Мідь","Олово","Бронза","Жителі","Військо","Гроші"};
-    static readonly int[] buildOrders={1,2,8,-1,-1,9,-1,-1,Settlement.Mine,Settlement.Foundry,Settlement.Centre,Settlement.Lodge,Settlement.Fishery};
+    static readonly string[] resourceNames={"Їжа","Деревина","Камінь","Мідь","Олово","Бронза","Жителі","Військо","Гроші","Дошки"};
+    static readonly int[] buildOrders={1,2,8,-1,-1,9,-1,-1,Settlement.Mine,Settlement.Foundry,Settlement.Centre,Settlement.Lodge,Settlement.Fishery,Settlement.Sawmill,Settlement.Market};
     // The command card changes with the selection: peasants build, soldiers form up and fight,
     // and with nobody chosen it gathers the people and runs the settlement. Buildings and units
     // are shown by photos of their own models, cut from one strip in Resources/Icons.
     sealed class Tile {public string name,key,tip;public int photo=-1,sign=-1;public System.Action act;public bool locked,current;}
     readonly System.Collections.Generic.List<Tile> card=new System.Collections.Generic.List<Tile>();
-    const int Photos=13,PeasantPhoto=10,SpearPhoto=11,MusketPhoto=12,AcademyPhoto=9;
-    static readonly int[] orderPhotos={0,1,2,SpearPhoto,AcademyPhoto,3,MusketPhoto,-1,4,5,6,7,8};
+    const int Photos=15,PeasantPhoto=10,SpearPhoto=11,MusketPhoto=12,AcademyPhoto=9;
+    static readonly int[] orderPhotos={0,1,2,SpearPhoto,AcademyPhoto,3,MusketPhoto,-1,4,5,6,7,8,13,14};
     Texture2D photos;bool photosTried;
     Texture2D Photo(){
         if(!photosTried){
@@ -335,7 +347,7 @@ namespace FoE {
         return photos;
     }
     void ReleasePhotos(){if(photos!=null)Destroy(photos);photos=null;photosTried=false;}
-    static string OrderKey(int i){return i==10?"-":i==11?"=":i==12?"[":""+(i+1)%10;}
+    static string OrderKey(int i){return i==10?"-":i==11?"=":i==12?"[":i==13?"]":i==14?"'":""+(i+1)%10;}
     bool Locked(int i){return i==2&&!s.Known(0)||i==3&&(!s.Known(2)||!s.HasBarracks)||i==6&&(!s.Known(7)||!s.HasBarracks)||i==8&&!s.Known(12)||i==9&&!s.Known(13);}
     string OrderTip(int i){
         if(i==3){
@@ -372,7 +384,7 @@ namespace FoE {
             return hands?"Загін":"Військо";
         }
         if(hands){
-            foreach(int i in new[]{0,1,2,5,8,9,10,11,12})card.Add(Order(i));
+            foreach(int i in new[]{0,1,2,5,8,9,10,11,12,13,14})card.Add(Order(i));
             card.Add(Order(4));
             return "Будівництво";
         }
@@ -389,7 +401,7 @@ namespace FoE {
         var head=new Rect(w-gw+3,y+4,gw-8,18);
         Label(head,title.ToUpper(),12,brass,false,true);
         Fill(new Rect(head.x,head.yMax,head.width,1),edge);
-        int columns=card.Count>8?5:4;
+        int columns=Mathf.Max(4,(card.Count+1)/2);
         float cw=(gw-10)/columns,ch=(bh-30)/2;
         for(int i=0;i<card.Count;i++){
             var t=card[i];
@@ -452,7 +464,7 @@ namespace FoE {
         bool compact=w<1160;
         float buttons=compact?230:342,clockWidth=compact?112:160,quality=w>=1460?126:0;
         // A new game adds the treasury to the bar.
-        int cells=s.Hardship?9:8;
+        int cells=s.Hardship?10:8;
         float step=(w-buttons-clockWidth-quality-14)/cells;
         for(int i=0;i<cells;i++){
             float a=7+step*i;
@@ -462,12 +474,13 @@ namespace FoE {
                 if(i<3)SiteIcon(icon,i==0?7:i==1?4:6);
                 else if(i<6){GUI.color=i==3?copperTint:i==4?tinTint:brass;SiteIcon(icon,6);GUI.color=Color.white;}
                 else if(i<8)Person(icon,i==6?1:2);
+                else if(i==9)for(int j=0;j<3;j++){Fill(new Rect(icon.x+1,icon.y+4+j*8,icon.width-2,6),Hex(0x5a3a20));Fill(new Rect(icon.x+2,icon.y+5+j*8,icon.width-4,4),Hex(j==1?0xd9a66a:0xc79358));}
                 else{GUI.color=Hex(0xf2c44e);GUI.DrawTexture(Inset(icon,3),seal);GUI.color=Hex(0x8a5a12);GUI.DrawTexture(Inset(icon,9),seal);GUI.color=Color.white;}
             }
             float pad=showIcon?38:0;
             string value=i==0?s.Food.ToString():i==1?s.Wood.ToString():i==2?s.Stone.ToString():
                 i==3?s.Copper.ToString():i==4?s.Tin.ToString():i==5?s.Bronze.ToString():
-                i==6?s.People.Count+"/"+s.Capacity:i==7?s.Troops.ToString():s.Gold.ToString();
+                i==6?s.People.Count+"/"+s.Capacity:i==7?s.Troops.ToString():i==8?s.Gold.ToString():s.Planks.ToString();
             // Next to the population: contentment, red when people are about to leave.
             int net=s.Taxes-s.Wages-s.Costs;
             Label(new Rect(a+pad,5,step-pad-3,16),resourceNames[i]+(i==6?"  "+s.Mood+"%":i==8?"  "+(net>=0?"+":"")+net:""),step-pad<65?11:12,i==6&&s.Mood<=25||i==8&&net<0?Hex(0xffaa82):brass,!showIcon);
@@ -579,7 +592,7 @@ namespace FoE {
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"beta 2.7   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"beta 2.9   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         float bw=(r.width-16)/3;
