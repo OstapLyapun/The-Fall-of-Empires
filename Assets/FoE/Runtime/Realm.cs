@@ -192,7 +192,7 @@ namespace FoE {
         if(t.SentAid)return "Це місто вже передало загін";
         if(!Towns.Any(a=>a.Status==Treaty.War))return "Підкріплення доступне під час війни";
         if(Tick<t.DisabledUntil||t.Reserve<2)return "Потрібно 2 воїни в резерві союзника";
-        if(People.Count+QueueSize+2>Capacity)return "Потрібні 2 вільні місця в житлі";
+        if(Waiting+2>Capacity)return "Потрібні 2 вільні місця в житлі";
         return null;
     }
     public bool CallAid(Town t){

@@ -137,13 +137,15 @@ namespace FoE {
                 }
             }
             int tool=0;
-            float swing=0;
+            float swing=0,since=1;
             if(!u.Soldier&&u.Job>=0&&u.Job<s.Sites.Count&&!walking&&u.Path.Count==0&&u.Carry==0){
                 var site=s.Sites[u.Job];
-                // The pickaxe quarries stone and ore and builds; the axe fells trees.
-                tool=!site.Ready||site.K==6||Settlement.Ore(site.K)?2:site.K>=3&&site.K<=5?1:0;
-                float phase=Mathf.Repeat((s.Tick+i*3+clock*10f)/(tool==2?15f:10f),1);
-                swing=Mathf.SmoothStep(0,1,phase<.68f?1-phase/.68f:(phase-.68f)/.32f);
+                // The hammer builds, the pickaxe quarries stone and ore, the axe fells trees.
+                tool=!site.Ready?3:site.K==6||Settlement.Ore(site.K)?2:site.K>=3&&site.K<=5?1:0;
+                // One blow every 1.1 s with the axe, 1.5 s with the pick and 0.6 s with the hammer:
+                // a slow wind-up, then a quick strike; the blow lands as the phase wraps.
+                float period=tool==1?11:tool==2?15:6,phase=Mathf.Repeat((s.Tick+i*3+clock*10f)/period,1);
+                swing=Mathf.SmoothStep(0,1,phase<.68f?1-phase/.68f:(phase-.68f)/.32f);since=phase*period/10;
                 pose.angle=Mathf.Atan2(site.X-dest.x,-site.Y-dest.z)*Mathf.Rad2Deg;
             }
             V p=pose.pos;p.y=Height(p.x,-p.z);
@@ -153,7 +155,7 @@ namespace FoE {
                 i++;continue;
             }
             Peasant(u,p,pose.angle,pose.cycle,walking,swing,tool,dt);
-            builder.Gear(p,pose.angle,swing,tool,u.Carry>0,u.Selected);i++;
+            builder.Gear(p,pose.angle,swing,tool,since,u.Carry>0,u.Selected);i++;
         }
         builder.Finish(actors);
     }

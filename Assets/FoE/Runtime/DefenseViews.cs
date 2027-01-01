@@ -106,16 +106,19 @@ namespace FoE {
     // bending knees and swing the tool overhead; the pickaxe is its own textured model in their
     // hands, the axe and the load are drawn with the other residents.
     sealed class PeasantView {
-        public Transform root,pick;public Transform[] bones;public float walk,work;
+        public Transform root,pick;public Transform[] bones;public float walk,work;public int tool;
     }
     Mesh pickMesh;Material pickMat;
     Transform Pickaxe(Transform parent){
         if(pickMesh==null){
             pickMesh=new Mesh{name="Pickaxe"};LoadTextured(pickMesh,"Pickaxe");pickMesh.RecalculateTangents();
-            pickMat=new Material(Resources.Load<Shader>("Forged"));
+            // A player built without the Forged shader falls back to the plain textured one.
+            var forged=Resources.Load<Shader>("Forged");
+            pickMat=new Material(forged!=null?forged:Resources.Load<Shader>("Uniform"));
+            if(forged==null)pickMat.SetColor("_Faction",Color.white);
             foreach(var map in new[]{"_MainTex:PickaxeAlbedo","_Surface:PickaxeSurface","_BumpMap:PickaxeNormal"}){
-                var tex=Resources.Load<Texture2D>(map.Split(':')[1]);tex.filterMode=FilterMode.Trilinear;tex.anisoLevel=4;
-                pickMat.SetTexture(map.Split(':')[0],tex);
+                var tex=Resources.Load<Texture2D>(map.Split(':')[1]);if(tex==null)continue;
+                tex.filterMode=FilterMode.Trilinear;tex.anisoLevel=4;pickMat.SetTexture(map.Split(':')[0],tex);
             }
         }
         var pick=Attach(parent,"Pickaxe",pickMesh,pickMat);pick.gameObject.SetActive(false);return pick.transform;
@@ -142,7 +145,9 @@ namespace FoE {
             v.work=Mathf.MoveTowards(v.work,tool!=0?1:0,dt*s.Rate*4);
         }
         v.root.position=p;v.root.rotation=Quaternion.Euler(0,angle,0);
-        peasantRig.Animate(v.bones,v.walk,cycle,v.work,swing);
+        if(tool!=0)v.tool=tool;
+        peasantRig.Animate(v.bones,v.walk,cycle,v.work,swing,v.tool);
+        if(v.tool!=0){V hold,haft,blade;Craft.Hold(p,angle,swing,v.tool,out hold,out haft,out blade);peasantRig.Grip(v.bones,v.root,v.tool,hold,haft,v.work);}
         // The model's haft runs along +Y with the grip 0.195 m above the butt, the pick point along +X.
         v.pick.gameObject.SetActive(tool==2);
         if(tool==2){
