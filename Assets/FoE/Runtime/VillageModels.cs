@@ -8,8 +8,11 @@ namespace FoE {
     readonly Dictionary<Villager,Pose> poses=new Dictionary<Villager,Pose>();
     class Pose {public V pos;public float angle=165,cycle;}
     Material craft,leaves,fort,centre; Mesh actors,grove;
-    // The two textured pine models and their materials; each pine site picks one by its position.
-    readonly Mesh[] pines=new Mesh[2];readonly Material[] pineSkins=new Material[2];
+    // Textured tree models by kind (oak, pine, birch) and variant, with their materials;
+    // each tree site picks a variant by its position.
+    static readonly string[] treeNames={"Oak","Pine","Birch"};
+    static readonly float[] treeHeights={1.05f,1.45f,1.35f};
+    readonly Mesh[,] trees=new Mesh[3,2];readonly Material[,] treeSkins=new Material[3,2];
     Craft builder=new Craft();
     Texture2D shade;
     Settlement lastWorld;
@@ -40,13 +43,15 @@ namespace FoE {
         fort=new Material(Resources.Load<Shader>("Uniform"));fort.mainTexture=skin;fort.SetColor("_Faction",Color.white);
         var hall=Resources.Load<Texture2D>("TownCenterSkin");hall.filterMode=FilterMode.Trilinear;hall.anisoLevel=4;
         centre=new Material(Resources.Load<Shader>("Uniform"));centre.mainTexture=hall;centre.SetColor("_Faction",Color.white);
-        // A player built without the pine models keeps drawing pines as sprites.
-        for(int i=0;i<2;i++){
-            var bark=Resources.Load<Texture2D>("Pine"+(i+1)+"Skin");
-            if(bark==null||Resources.Load<TextAsset>("Pine"+(i+1))==null)continue;
+        // Each pine variant has its own texture, oaks and birches share one per kind.
+        // A player built without a tree's model keeps drawing that kind as a sprite.
+        for(int t=0;t<3;t++)for(int i=0;i<2;i++){
+            string model=treeNames[t]+(i+1);
+            var bark=Resources.Load<Texture2D>(t==1?model+"Skin":treeNames[t]+"Skin");
+            if(bark==null||Resources.Load<TextAsset>(model)==null)continue;
             bark.filterMode=FilterMode.Trilinear;bark.anisoLevel=4;
-            pineSkins[i]=new Material(Resources.Load<Shader>("Uniform"));pineSkins[i].mainTexture=bark;pineSkins[i].SetColor("_Faction",Color.white);
-            pines[i]=new Mesh();LoadTextured(pines[i],"Pine"+(i+1));
+            treeSkins[t,i]=new Material(Resources.Load<Shader>("Uniform"));treeSkins[t,i].mainTexture=bark;treeSkins[t,i].SetColor("_Faction",Color.white);
+            trees[t,i]=new Mesh();LoadTextured(trees[t,i],model);
         }
         leaves=new Material(Resources.Load<Shader>("Grove"));leaves.mainTexture=village;
         actors=new Mesh();actors.MarkDynamic();Attach(transform,"Residents",actors,craft);
@@ -56,7 +61,7 @@ namespace FoE {
         GraphicsMode(PlayerPrefs.GetInt("FoE.LowDetail",0)==1);
     }
     void ReleaseModels(){
-        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in pines)if(m!=null)Destroy(m);foreach(var m in pineSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();
+        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();
         if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
         foreach(var m in library.Values)Destroy(m);
     }
@@ -103,12 +108,12 @@ namespace FoE {
                 obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,k==0?15:k==9||k==Settlement.Centre?0:-23,0);houses.Add(a,obj);
                 // Neighbouring garrisons stand in tighter towns, so their barracks is drawn smaller.
                 if(k==13)obj.transform.localScale=V.one*.8f;
-            }else if(k==4&&pines[1]!=null){
-                // Pines are textured models, 1 unit tall in the file, turned and sized by position.
+            }else if(k>=3&&k<=5&&trees[k-3,1]!=null){
+                // Trees are textured models, 1 unit tall in the file, turned and sized by position.
                 int pick=(a.X*7+a.Y*3)%2;
-                var obj=Attach(transform,Settlement.Names[k],pines[pick],pineSkins[pick]).gameObject;
+                var obj=Attach(transform,Settlement.Names[k],trees[k-3,pick],treeSkins[k-3,pick]).gameObject;
                 obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,(a.X*53+a.Y*97)%360,0);
-                obj.transform.localScale=V.one*width*1.45f;houses.Add(a,obj);
+                obj.transform.localScale=V.one*width*treeHeights[k-3];houses.Add(a,obj);
             }else{
                 Rect uv=atlas[ore?6:k];float h=width*uv.height/uv.width;
                 // Deposits reuse the stone sprite, tinted copper or tin.
