@@ -79,7 +79,7 @@ namespace FoE {
     public List<string> Log=new List<string>();
     public string Notice="Оберіть робітників і натисніть ПКМ на дерево, ягоди або камінь";
     public static readonly int[] Cost={200,25,35,0,0,0,0,0,20,50,0,0,0,0,0,0,30,40,80,0,120,30,30,0,40,60,60};
-    public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Поле","Казарма","Фортеця","Дім","Комора","Гарнізон","Мідь","Олово","Копальня","Ливарня","Центр міста","Руїни","Академія наук","Мисливська хижа","Рибальня","Олені","Лісопилка","Ринок","Порт"};
+    public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Млин","Казарма","Фортеця","Дім","Комора","Гарнізон","Мідь","Олово","Копальня","Ливарня","Центр міста","Руїни","Академія наук","Мисливська хижа","Рибальня","Олені","Лісопилка","Ринок","Порт"};
     public const int Mine=16,Foundry=17,MineReach=5;
     // A mine stands on a deposit and works every deposit under its 5 × 5 footprint. Each miner inside
     // digs one ore every DigTime ticks (less with bronze tools), up to MineCrew miners.
@@ -431,7 +431,7 @@ namespace FoE {
     public bool Build(int k,int x,int y){
         if(k!=1&&k!=2&&k!=8&&k!=9&&k!=Mine&&k!=Foundry&&k!=Centre&&k!=Academy&&k!=Lodge&&k!=Fishery&&k!=Sawmill&&k!=Market&&k!=Port)return false;
         if(k==Academy&&Sites.Any(a=>a.K==Academy)){Notice="Академія наук уже є";return false;}
-        if(k==8&&!Known(0)){Notice="Для поля потрібне рільництво";return false;}
+        if(k==8&&!Known(0)){Notice="Для млина потрібне рільництво";return false;}
         if(k==Mine&&!Known(12)){Notice="Для копальні потрібне гірництво";return false;}
         if(k==Foundry&&!Known(13)){Notice="Для ливарні потрібне лиття бронзи";return false;}
         if(!People.Any(a=>a.Selected&&!a.Soldier)){Notice="Спочатку виберіть будівельників";return false;}
