@@ -7,6 +7,9 @@ using System.Xml.Serialization;
 namespace FoE {
  public class Place {
     public int K,X,Y,Left,Work;
+    [System.ComponentModel.DefaultValue(0)] public int Foreign;
+    [XmlIgnore] public Place Marker;
+    public int ModelKind {get{return Foreign>0?Foreign-1:K;}}
     // Barracks flag as a cell index; -1 keeps recruits at the gate. Older saves omit it.
     [System.ComponentModel.DefaultValue(-1)] public int Rally=-1;
     // Ticks into the current smelt of a foundry; 0 while it waits for ore.
@@ -93,6 +96,7 @@ namespace FoE {
         s.Sites.RemoveAll(a=>a.K==1||a.K==2);
         s.HasHall=false;
         s.Food=StartFood;s.Wood=StartWood;s.Stone=StartStone;
+        s.StartNeighbours();
         s.People.RemoveRange(5,s.People.Count-5);
         s.Notice="Збудуйте склад: доти здобич носять до табору";
         return s;
@@ -141,6 +145,7 @@ namespace FoE {
     // Like Fit, but deposits, trees, rocks and bushes under the footprint are allowed: building the mine clears them.
     static bool Wild(int k){return k>=3&&k<=7||Ore(k);}
     bool FitMine(int x,int y){
+        if(World==null&&Sites.Any(a=>a.Foreign!=0&&Distance(x,y,a)<=a.Radius+2))return false;
         if(!CanOwn(x,y)||x<3||x>=W-3||y<3||y>=H-3||Sites.Any(a=>Exists(a)&&!Wild(a.K)&&Distance(x,y,a)<=a.Radius+2))return false;
         if(People.Any(a=>!a.Inside&&Math.Abs(a.X-x)<2.6&&Math.Abs(a.Y-y)<2.6))return false;
         for(int i=x-2;i<=x+2;i++)for(int j=y-2;j<=y+2;j++)if(i>=Bank(j)-1&&i<Bank(j)+7)return false;
@@ -244,7 +249,7 @@ namespace FoE {
             }
         }else Hunger=0;
         if(Tick%100==0){
-            int target=40+(Food>0?30:-30)+(locals<=Capacity?15:-25)-(Towns.Any(t=>t.Status==Treaty.War)?10:0);
+            int target=40+(Food>0?30:-30)+(locals<=Capacity?15:-25)-((Ruler!=null?Ruler.Status==Treaty.War:Towns.Any(t=>t.Status==Treaty.War))?10:0);
             target=Math.Max(0,Math.Min(100,target));
             Mood+=Math.Sign(target-Mood)*Math.Min(5,Math.Abs(target-Mood));
         }
@@ -263,6 +268,7 @@ namespace FoE {
         }else Migration=0;
     }
     bool[] Grid(){
+        if(World!=null)return World.Grid();
         var grid=new bool[W*H];
         bool ice=Winter;
         for(int x=0;x<W;x++)for(int y=0;y<H;y++)grid[x+y*W]=Water(x,y)&&!ice;
@@ -315,6 +321,7 @@ namespace FoE {
         if(x<0||x>=W||y<0||y>=H)return;
         if(Selected==0){Notice="Виберіть людей лівою кнопкою";return;}
         // Ore under a mine is dug from inside it.
+        if(site>=0&&Sites[site].Foreign!=0)site=-1;
         if(site>=0&&Ore(Sites[site].K)&&MineOver(Sites[site])>=0&&Sites[MineOver(Sites[site])].Ready)site=MineOver(Sites[site]);
         bool mining=site>=0&&Sites[site].K==Mine&&Sites[site].Ready;
         if(mining&&OreLeft(Sites[site])==0){Notice="Поклад під копальнею вичерпано";return;}
@@ -638,7 +645,7 @@ namespace FoE {
             if(goal>0)e.Job=goal;
             if(e.Path.Count==0)continue;
             int p=e.Path.Peek();
-            if(Sites.Any(a=>a.Radius>0&&Distance(p%W,p/W,a)<=a.Radius)){Route(e,goal);if(goal>0)e.Job=goal;continue;}
+            if(Sites.Any(a=>a.Radius>0&&Exists(a)&&Distance(p%W,p/W,a)<=a.Radius)){Route(e,goal);if(goal>0)e.Job=goal;continue;}
             double dx=p%W-e.X,dy=p/W-e.Y,d=Math.Sqrt(dx*dx+dy*dy);
             e.Angle=Math.Atan2(dx,-dy)*180/Math.PI;
             if(d<=.2){e.X=p%W;e.Y=p/W;e.Path.Dequeue();}else{e.X+=dx*.2/d;e.Y+=dy*.2/d;}
@@ -696,7 +703,7 @@ namespace FoE {
             if(u.Inside){if(u.Job<0||Sites[u.Job].K!=Mine)Leave(u);continue;}
             if(u.Path.Count>0){
                 int p=u.Path.Peek();
-                if(Sites.Any(obj=>obj.Radius>0&&Distance(p%W,p/W,obj)<=obj.Radius)){Route(u,u.Destination);continue;}
+                if(Sites.Any(obj=>obj.Radius>0&&Exists(obj)&&Distance(p%W,p/W,obj)<=obj.Radius)){Route(u,u.Destination);continue;}
                 double dx=p%W-u.X,dy=p/W-u.Y,d=Math.Sqrt(dx*dx+dy*dy);
                 if(d<=.32){u.X=p%W;u.Y=p/W;u.Path.Dequeue();}else{u.X+=.32*dx/d;u.Y+=.32*dy/d;}
                 continue;
@@ -752,6 +759,7 @@ namespace FoE {
                 if(town.Trades.Count>TradeHistory)town.Trades.RemoveRange(0,town.Trades.Count-TradeHistory);
             }
             s.RestoreTech();s.AddOre();s.FoundTowns();
+            foreach(var t in s.Towns)if(t.Village!=null)s.BindTown(t);
             foreach(var u in s.People.Concat(s.Raiders))if(u.Destination!=-1)s.Route(u,u.Destination);
             return s;
         }

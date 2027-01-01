@@ -72,7 +72,7 @@ namespace FoE {
     readonly Dictionary<Villager,SpearView> spears=new Dictionary<Villager,SpearView>();
     SpearRig spearRig;
     void DropSpears(){
-        foreach(var u in spears.Keys.Where(a=>!a.Soldier||a.Musket||!s.People.Contains(a)).ToArray()){
+        foreach(var u in spears.Keys.Where(a=>!a.Soldier||a.Musket||!s.Employer(a).People.Contains(a)).ToArray()){
             if(s.People.Contains(u))Destroy(spears[u].root.gameObject);
             else{spearRig.Release(spears[u].bones);Drop(u,spears[u].root,spears[u].bones,SpearRig.Limbs);}
             spears.Remove(u);
