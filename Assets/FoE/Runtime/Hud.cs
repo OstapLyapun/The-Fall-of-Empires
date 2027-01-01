@@ -35,12 +35,17 @@ namespace FoE {
             c.a=Mathf.Clamp01(48-d);seal.SetPixel(x,y,c);
         }
         seal.Apply(true,true);
-        chart=new Texture2D(96,76,TextureFormat.RGBA32,false);chart.filterMode=FilterMode.Point;
-        for(int x=0;x<96;x++)for(int y=0;y<76;y++){
-            Color c=Settlement.Water(x,y)?Hex(0x447f94):Mathf.Abs(y-35)<2?Hex(0xbf985d):Color.Lerp(Hex(0x566033),Hex(0xaaa560),Mathf.PerlinNoise(x*.11f,y*.11f));
-            chart.SetPixel(x,75-y,c);
+    }
+    // The minimap of the world in play: river, road and woods, one pixel per cell.
+    void Chart(){
+        if(chart!=null)Destroy(chart);
+        int W=Settlement.W,H=Settlement.H;
+        chart=new Texture2D(W,H,TextureFormat.RGBA32,false);chart.filterMode=FilterMode.Point;chart.wrapMode=TextureWrapMode.Clamp;
+        for(int x=0;x<W;x++)for(int y=0;y<H;y++){
+            Color c=Settlement.Water(x,y)?Hex(0x447f94):System.Math.Abs(Settlement.PY(y)-35)*Settlement.Scale<2?Hex(0xbf985d):Color.Lerp(Hex(0x566033),Hex(0xaaa560),Mathf.PerlinNoise(x*.11f,y*.11f));
+            chart.SetPixel(x,H-1-y,c);
         }
-        foreach(var a in s.Sites)if(a.K>=3&&a.K<=5)chart.SetPixel(a.X,75-a.Y,Hex(0x2d4426));
+        foreach(var a in s.Sites)if(a.K>=3&&a.K<=5)chart.SetPixel(a.X,H-1-a.Y,Hex(0x2d4426));
         chart.Apply();
     }
     void Label(Rect r,string msg,int size,Color c,bool centerText=false,bool bold=false){
@@ -176,7 +181,7 @@ namespace FoE {
     }
     void Map(Rect r){
         Frame(r,iron);r=Inset(r,5);GUI.DrawTexture(r,chart);
-        float dx=r.width/96,dy=r.height/76;
+        float dx=r.width/Settlement.W,dy=r.height/Settlement.H;
         foreach(var a in s.Sites)if(s.Exists(a)&&(a.K<3||a.K==9||a.K>=Settlement.Mine))Fill(new Rect(r.x+a.X*dx-3,r.y+a.Y*dy-3,7,7),Hex(0x65caff));
         foreach(var a in s.Sites)if(Settlement.Ore(a.K)&&a.Left>0)Fill(new Rect(r.x+a.X*dx-2,r.y+a.Y*dy-2,5,5),a.K==14?Hex(0xe08a3c):Hex(0xd6e2ee));
         foreach(var t in s.Towns){
@@ -187,7 +192,7 @@ namespace FoE {
         foreach(var u in s.People)if(u.Soldier)Fill(new Rect(r.x+(float)u.X*dx,r.y+(float)u.Y*dy,4,4),Color.cyan);
         foreach(var u in s.Raiders)Fill(new Rect(r.x+(float)u.X*dx,r.y+(float)u.Y*dy,4,4),Color.red);
         foreach(var a in s.Sites)if(a.K==9&&a.Rally>=0){
-            var marker=new Rect(r.x+(a.Rally%96)*dx-3,r.y+(a.Rally/96)*dy-3,7,7);
+            var marker=new Rect(r.x+(a.Rally%Settlement.W)*dx-3,r.y+(a.Rally/Settlement.W)*dy-3,7,7);
             Fill(marker,iron);Fill(Inset(marker,1),mint);
         }
         var p0=new Vector2(r.x+center.x*dx,r.y-center.z*dy);
@@ -363,6 +368,60 @@ namespace FoE {
         Council(w);
         if(journal){Frame(new Rect(12,91,505,165),iron);int row=0;foreach(var l in s.Log.Skip(Mathf.Max(0,s.Log.Count-6)))Label(new Rect(21,98+row++*25,480,25),l,13,ivory);}
         if(science)Tree(w,h);
+    }
+    // The start screen over the world it is about to start. A new size or seed generates the valley
+    // behind it again at once; the saved game can be continued instead.
+    bool menu=true;int worldSize=1;string seedText="1";float reseed=-1;GUIStyle seedStyle;
+    void StartScreen(Event e,float w,float h){
+        if(e.type==EventType.KeyDown&&(e.keyCode==KeyCode.Return||e.keyCode==KeyCode.KeypadEnter)){e.Use();Begin();return;}
+        float pw=Mathf.Min(470,w-40),ph=Mathf.Min(h-40,720);
+        var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
+        var r=Inset(panel,20);float top=r.y;
+        Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
+        Label(new Rect(r.x,top+38,r.width,20),"beta 2.0   ·   новий світ",13,muted,true);
+        top+=76;
+        Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
+        float bw=(r.width-16)/3;
+        for(int i=0;i<3;i++){
+            var b=new Rect(r.x+i*(bw+8),top+26,bw,48);
+            if(Button(b,Settlement.Sizes[i]+"\n"+Settlement.Widths[i]+" × "+Settlement.Heights[i],i==worldSize)&&i!=worldSize){worldSize=i;Regenerate();}
+        }
+        top+=90;
+        Label(new Rect(r.x,top,r.width,22),"Зерно світу: те саме число дає той самий світ",15,ivory,false,true);
+        if(seedStyle==null)seedStyle=new GUIStyle(GUI.skin.textField){fontSize=17,alignment=TextAnchor.MiddleLeft,padding=new RectOffset(10,10,4,4)};
+        string next=GUI.TextField(new Rect(r.x,top+26,r.width-158,36),seedText,9,seedStyle);
+        next=new string(next.Where(char.IsDigit).ToArray());
+        if(next!=seedText){seedText=next;reseed=Time.unscaledTime+.6f;}
+        if(Button(new Rect(r.xMax-150,top+26,150,36),"Інше зерно")){seedText=UnityEngine.Random.Range(1,1000000000).ToString();Regenerate();}
+        top+=80;
+        // The map of the world behind, with the camp and the three towns.
+        bool saved=System.IO.File.Exists(Settlement.Slot);
+        float buttons=r.yMax-(saved?3:2)*52+6;
+        float room=buttons-top-46,mw=Mathf.Min(r.width,room*Settlement.W/Settlement.H),mh=mw*Settlement.H/Settlement.W;
+        var map=new Rect(r.x+(r.width-mw)/2,top,mw,mh);Frame(map,iron);var inner=Inset(map,3);
+        if(chart!=null)GUI.DrawTexture(inner,chart);
+        float dx=inner.width/Settlement.W,dy=inner.height/Settlement.H;
+        var camp=s.Sites[0];var at=new Rect(inner.x+camp.X*dx-5,inner.y+camp.Y*dy-5,11,11);Fill(at,iron);Fill(Inset(at,2),Hex(0x65caff));
+        foreach(var t in s.Towns){var p=new Rect(inner.x+t.X*dx-5,inner.y+t.Y*dy-5,11,11);Fill(p,iron);Fill(Inset(p,2),Ink(t));}
+        Label(new Rect(r.x,map.yMax+6,r.width,36),"Табір на західному березі   ·   "+string.Join(", ",s.Towns.Select(t=>t.Name).ToArray())+" за річкою",13,muted,true);
+        if(Button(new Rect(r.x,buttons,r.width,44),"Почати гру   ·   Enter",true))Begin();
+        if(saved&&Button(new Rect(r.x,buttons+52,r.width,44),"Продовжити збережену гру"))Resume();
+        if(Button(new Rect(r.x,buttons+(saved?104:52),r.width,44),"Вийти"))Application.Quit();
+    }
+    void Regenerate(){
+        int seed;if(!int.TryParse(seedText,out seed)){seed=1;seedText="1";}
+        reseed=-1;s=Settlement.Generate(worldSize,seed);armed=null;build=-1;View();
+    }
+    // Behind the start screen the camera turns slowly between the camp and the river.
+    void View(){center=new Vector3((s.Sites[0].X+Settlement.East)/2f,0,-s.Sites[0].Y);zoom=19;}
+    void Begin(){menu=false;s.Paused=false;clock=0;build=-1;Home();}
+    void Resume(){
+        try{s=Settlement.Load(Settlement.Slot);}
+        catch{
+            try{s=Settlement.Load(Settlement.Slot+".bak");}
+            catch(System.Exception ex){s.Notice="Збереження не відкрилося: "+ex.Message;return;}
+        }
+        armed=null;Begin();s.Notice="Поселення відновлено";
     }
  }
 }

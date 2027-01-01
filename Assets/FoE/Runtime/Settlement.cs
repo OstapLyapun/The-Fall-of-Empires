@@ -33,7 +33,32 @@ namespace FoE {
     [XmlIgnore] public Queue<int> Path=new Queue<int>();
  }
  public partial class Settlement {
-    public const int W=96,H=76;
+    // The world in play. The meadow, its river, road and fords are drawn in a fixed frame of 96 × 76
+    // (the Meadow and Blades shaders know it by heart); a world is that frame scaled, shifted and mirrored
+    // onto a map of its own size. Tests and saves from before beta 2.0 keep the classic valley, where the two coincide.
+    public static int W=96,H=76;
+    public static double Scale=1,ShiftX,ShiftY;public static bool FlipX,FlipY;
+    // Derived from the frame: the crossing rows, the first column of the far bank and the training field.
+    public static int FordA=35,FordB=61,East=57,BattleX=30,BattleY=57;
+    // The frame, saved with the game so a loaded world is the one that was played.
+    public int WorldW=96,WorldH=76;public double WorldScale=1,WorldShiftX,WorldShiftY;public bool MirrorX,MirrorY;
+    [System.ComponentModel.DefaultValue(-1)] public int WorldSeed=-1;
+    public static bool Pristine {get{return W==96&&H==76&&Scale==1&&ShiftX==0&&ShiftY==0&&!FlipX&&!FlipY;}}
+    public static double PX(double x){return ShiftX+(FlipX?W-x:x)/Scale;}
+    public static double PY(double y){return ShiftY+(FlipY?H-y:y)/Scale;}
+    public static double MapX(double px){double u=(px-ShiftX)*Scale;return FlipX?W-u:u;}
+    public static double MapY(double py){double u=(py-ShiftY)*Scale;return FlipY?H-u:u;}
+    public void Adopt(){
+        W=WorldW;H=WorldH;Scale=WorldScale;ShiftX=WorldShiftX;ShiftY=WorldShiftY;FlipX=MirrorX;FlipY=MirrorY;
+        if(Pristine){FordA=35;FordB=61;East=57;BattleX=30;BattleY=57;return;}
+        FordA=(int)Math.Round(MapY(35));FordB=(int)Math.Round(MapY(61));
+        // The far bank starts three cells past the widest reach of the water.
+        int reach=0,shore=W;
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++)if(Water(x,y)||Math.Abs(PX(x)-Bank(PY(y))-3)<3.2){reach=Math.Max(reach,x);shore=Math.Min(shore,x);}
+        East=Math.Min(W-14,reach+3);
+        BattleY=(int)Math.Round(H*.75);BattleX=Math.Max(16,Math.Min(30,shore-12));
+    }
+    static void Classic(){new Settlement().Adopt();}
     public int Food=100,Wood=120,Stone=40,Tick,Rate=1,Research=-1,Growth,Consumption;
     // Copper and tin ore and the bronze cast from them. Saves before 0.18 have none.
     public int Copper,Tin,Bronze;
@@ -72,13 +97,16 @@ namespace FoE {
     public int Selected {get{return People.Count(a=>a.Selected);}}
     public string Clock {get{return string.Format("{0:00}:{1:00}   {2}",Tick/600,Tick/10%60,Paused?"II":Rate+"×");}}
     public void Note(string s){Notice=s;Log.Add(Clock.Substring(0,5)+"   "+s);if(Log.Count>30)Log.RemoveAt(0);}
-    public static double Bank(double y){return 46+Math.Sin(y*.18)*1.6+Math.Sin(y*.35)*.6;}
+    // The west bank of the river and the water itself, in the meadow's frame.
+    public static double Bank(double py){return 46+Math.Sin(py*.18)*1.6+Math.Sin(py*.35)*.6;}
     // Four seasons of two minutes. In winter the river freezes and can be crossed anywhere.
     public const int SeasonTicks=1200;
     public static readonly string[] Seasons={"Весна","Літо","Осінь","Зима"};
     public int Season {get{return Tick/SeasonTicks%4;}}
     public bool Winter {get{return Season==3;}}
-    public static bool Water(int x,int y){return x>=Bank(y)&&x<Bank(y)+6&&Math.Abs(y-35)>2&&Math.Abs(y-61)>1;}
+    public static bool Water(int x,int y){double px=PX(x),py=PY(y),b=Bank(py);return px>=b&&px<b+6&&Math.Abs(py-35)>2&&Math.Abs(py-61)>1;}
+    // Distance to the road across the central ford, in map cells.
+    public static double Road(double x,double y){return Math.Abs(PY(y)-35-1.4*Math.Sin(.43*PX(x)))*Scale;}
     public bool Exists(Place p){
         if(p.K==Razed||p.K==0&&!HasHall&&p==Sites[0])return false;
         return p.K<3||p.K>=8&&!Ore(p.K)||p.Left>0;
@@ -103,6 +131,7 @@ namespace FoE {
         return s;
     }
     public static Settlement New(){
+        Classic();
         var s=new Settlement();
         s.Add(0,27,32);s.Add(1,35,29);s.Add(2,19,37);
         s.Add(6,39,39);s.Add(6,40,40);s.Add(6,38,40);
@@ -124,6 +153,71 @@ namespace FoE {
         if(Sites.Any(a=>Ore(a.K)))return;
         foreach(var d in new[]{new[]{14,12,40},new[]{14,13,41},new[]{14,11,41},new[]{15,57,40},new[]{15,58,41}})
             if(!Sites.Any(a=>Exists(a)&&Distance(d[1],d[2],a)<=a.Radius))Add(d[0],d[1],d[2]);
+    }
+    // A new world from a seed: 0 small, 1 medium, 2 large. The frame is scaled to the map, shifted and
+    // mirrored at random, so the river, its fords and the road fall differently every time. Five settlers
+    // with starting supplies camp on the west bank; forests, stone, berries and copper lie around them,
+    // tin across the central ford, and the three towns on the far bank.
+    public static readonly string[] Sizes={"Малий","Середній","Великий"};
+    public static readonly int[] Widths={80,96,128},Heights={64,76,100};
+    public static Settlement Generate(int size,int seed){
+        size=Math.Max(0,Math.Min(2,size));
+        var rng=new Random(seed);
+        var s=new Settlement{WorldW=Widths[size],WorldH=Heights[size],WorldSeed=seed};
+        // The map spans 88 of the frame's 96 columns, so the shade texture still covers all of it.
+        s.WorldScale=Math.Round(s.WorldW/88.0,4);
+        s.WorldShiftX=Math.Round(rng.NextDouble()*(96-s.WorldW/s.WorldScale),3);
+        s.WorldShiftY=Math.Round(2+rng.NextDouble()*(74-s.WorldH/s.WorldScale-2),3);
+        s.MirrorX=rng.Next(2)==1;s.MirrorY=rng.Next(2)==1;
+        s.Adopt();
+        // The camp: midway across the west bank, a few rows off the road.
+        int hx=Math.Max(10,Math.Min(BattleX+2,(int)(BattleX*.9)+rng.Next(-3,4)));
+        int hy=FordA+(FordB>FordA?-1:1)*rng.Next(3,7);
+        hy=Math.Max(9,Math.Min(H-14,hy));
+        s.Add(0,hx,hy);
+        // The towns first, on open ground; the wild grows around them.
+        s.FoundTowns();
+        Func<int,int,bool> town=(x,y)=>s.Towns.Any(t=>Math.Abs(x-t.X)<=9&&Math.Abs(y-t.Y)<=15);
+        s.Scatter(rng,6,hx+12,hy+7,3,2);s.Scatter(rng,7,hx-3,hy+12,3,2);
+        // Forests: one grove for about every 480 cells, none on the water, the road or the camp.
+        for(int g=0;g<W*H/480;g++){
+            int cx=rng.Next(4,W-4),cy=rng.Next(4,H-4);
+            for(int j=0;j<34;j++){
+                int x=cx+rng.Next(-5,6),y=cy+rng.Next(-4,5);
+                if(x<2||x>=W-2||y<2||y>=H-2||Water(x,y)||Road(x,y)<3||Math.Abs(x-hx)<7&&Math.Abs(y-hy)<8||town(x,y))continue;
+                if(s.Sites.Any(a=>Distance(x,y,a)<=a.Radius))continue;
+                s.Add(3+rng.Next(3),x,y);
+            }
+        }
+        // More stone and berries further out, copper on the home bank, tin on the raiders' side of the ford.
+        for(int i=0;i<2*Math.Max(2,W*H/2400);i++){
+            int x=rng.Next(6,W-6),y=rng.Next(6,H-6);
+            if(!town(x,y))s.Scatter(rng,6+i%2,x,y,3,3);
+        }
+        double turn=rng.NextDouble()*Math.PI*2;
+        s.Scatter(rng,14,Math.Min(BattleX+6,hx+(int)(Math.Cos(turn)*12)),hy+(int)(Math.Sin(turn)*11),3,2);
+        s.Scatter(rng,15,East+3,FordA+(FordB>FordA?5:-5),2,2);
+        for(int i=0;i<8;i++)s.People.Add(new Villager{X=hx+1+i%4*1.6,Y=hy+5+i/4*2,Selected=true});
+        s.Sites.RemoveAll(a=>a.K==1||a.K==2);
+        s.HasHall=false;
+        s.Food=StartFood;s.Wood=StartWood;s.Stone=StartStone;
+        s.StartNeighbours();
+        s.People.RemoveRange(5,s.People.Count-5);
+        s.Notice="Збудуйте склад: доти здобич носять до табору";
+        return s;
+    }
+    // A cluster of one kind near a point: the nearest free dry cells, kept off the road and the camp.
+    void Scatter(Random rng,int k,int cx,int cy,int count,int spread){
+        cx=Math.Max(4,Math.Min(W-5,cx));cy=Math.Max(4,Math.Min(H-5,cy));
+        var home=Sites.Count>0?Sites[0]:null;
+        int placed=0;
+        for(int r=0;r<=12&&placed<count;r++)for(int j=cy-r;j<=cy+r&&placed<count;j++)for(int i=cx-r;i<=cx+r&&placed<count;i++){
+            if(Math.Max(Math.Abs(i-cx),Math.Abs(j-cy))!=r||i<3||i>=W-3||j<3||j>=H-3)continue;
+            if(Water(i,j)||Road(i,j)<3||home!=null&&Distance(i,j,home)<=4)continue;
+            if(Sites.Any(a=>Distance(i,j,a)<=a.Radius+(Ore(k)?1:0)))continue;
+            if(rng.Next(spread)!=0&&r<3)continue;
+            Add(k,i,j);placed++;
+        }
     }
     void Add(int k,int x,int y){Sites.Add(new Place{X=x,Y=y,K=k,Left=k==8?int.MaxValue:k==6?200:k==7?140:k==14?120:k==15?60:75});}
     // Ore can be dug once mining is known and a finished mine stands near the deposit.
@@ -591,7 +685,7 @@ namespace FoE {
         if(!People.Any(u=>u.Soldier)){Notice="Спочатку підготуйте військо";return;}
         var grid=Grid();
         for(int i=0;i<35&&Raiders.Count<Math.Min(3+Waves,9);i++){
-            int x=55+i/5,y=33+i%5;
+            int x=East-2+i/5,y=FordA-2+i%5;
             if(grid[x+y*W]||People.Any(u=>Cell(u)==x+y*W))continue;
             var enemy=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90};
             if(Route(enemy,0))Raiders.Add(enemy);
@@ -738,9 +832,16 @@ namespace FoE {
         using(var stream=File.Create(tmp))new XmlSerializer(typeof(Settlement)).Serialize(stream,this);
         Load(tmp);if(File.Exists(path))File.Replace(tmp,path,path+".bak");else File.Move(tmp,path);
     }
+    // A save that fails to load leaves the world in play as it was.
     public static Settlement Load(string path){
+        var keep=new Settlement{WorldW=W,WorldH=H,WorldScale=Scale,WorldShiftX=ShiftX,WorldShiftY=ShiftY,MirrorX=FlipX,MirrorY=FlipY};
+        try{return Read(path);}catch{keep.Adopt();throw;}
+    }
+    static Settlement Read(string path){
         using(var r=XmlReader.Create(path,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,MaxCharactersInDocument=4000000})){
             var s=(Settlement)new XmlSerializer(typeof(Settlement)).Deserialize(r);
+            if(s.WorldW<40||s.WorldW>200||s.WorldH<30||s.WorldH>160||s.WorldScale<.5||s.WorldScale>2)throw new InvalidDataException();
+            s.Adopt();
             if(s.Sites.Count==0||s.Sites[0].K!=0||s.People.Count==0||s.Rate<1||s.Rate>4||s.Sites.Any(a=>a.X<a.Radius||a.X+a.Radius>=W||a.Y<a.Radius||a.Y+a.Radius>=H))throw new InvalidDataException();
             if(s.QueueSize<0||s.QueueSize>W*H)throw new InvalidDataException();
             if(string.IsNullOrEmpty(s.TrainingOrder))s.TrainingOrder=new string('M',s.QueueSize);
