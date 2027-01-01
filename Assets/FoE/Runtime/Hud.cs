@@ -181,6 +181,8 @@ namespace FoE {
         foreach(var a in s.Sites)if(Settlement.Ore(a.K)&&a.Left>0)Fill(new Rect(r.x+a.X*dx-2,r.y+a.Y*dy-2,5,5),a.K==14?Hex(0xe08a3c):Hex(0xd6e2ee));
         foreach(var t in s.Towns){
             var p=new Rect(r.x+t.X*dx-5,r.y+t.Y*dy-5,11,11);Fill(p,iron);Fill(Inset(p,2),Ink(t));
+            if(t.Village!=null)foreach(var u in t.Village.People)if(!u.Soldier&&!u.Inside)
+                Fill(new Rect(r.x+(float)u.X*dx-1,r.y+(float)u.Y*dy-1,3,3),Ink(t));
         }
         foreach(var u in s.People)if(u.Soldier)Fill(new Rect(r.x+(float)u.X*dx,r.y+(float)u.Y*dy,4,4),Color.cyan);
         foreach(var u in s.Raiders)Fill(new Rect(r.x+(float)u.X*dx,r.y+(float)u.Y*dy,4,4),Color.red);

@@ -94,6 +94,11 @@ namespace FoE {
         if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
         foreach(var m in library.Values)Destroy(m);
     }
+    static int WorkStage(Place a){
+        if(a.Ready||a.Foreign==0)return -1;
+        int total=Settlement.BuildWork(a.ModelKind);
+        return (total-a.Work)*3/total;
+    }
     void Scenery(){
         foreach(var g in houses.Values)Destroy(g);houses.Clear();
         var pixels=new Color32[768*608];
@@ -114,7 +119,15 @@ namespace FoE {
                 byte v=(byte)Mathf.Min(pixels[index].r,255-132*Mathf.Pow(Mathf.Max(0,1-d),2));
                 pixels[index]=new Color32(v,v,v,255);
             }
-            if(k==Settlement.Mine&&a.Ready&&mine!=null){
+            int stage=WorkStage(a);
+            if(stage>=0){
+                int key=500+stage;
+                if(!library.ContainsKey(key)){
+                    var mesh=new Mesh();builder.BuildingSite(stage);builder.Finish(mesh);library.Add(key,mesh);
+                }
+                var frame=Attach(transform,"Будівництво",library[key],craft).gameObject;
+                frame.transform.localPosition=p;houses.Add(a,frame);
+            }else if(k==Settlement.Mine&&a.Ready&&mine!=null){
                 var obj=Attach(transform,Settlement.Names[k],mine,mineSkin).gameObject;
                 obj.transform.localPosition=p;houses.Add(a,obj);
             }else if(!ore&&(k<3||k>=9)){
@@ -228,7 +241,7 @@ namespace FoE {
         int era=s.Era;
         int key=s.Sites.Count*7+era;
         foreach(var t in s.Towns)key=unchecked(key*31+t.Level*5+(int)t.Status);
-        foreach(var a in s.Sites)key=unchecked(key*31+(a.Ready?1:0)+(s.Exists(a)?2:0));
+        foreach(var a in s.Sites)key=unchecked(key*31+4*WorkStage(a)+(a.Ready?1:0)+(s.Exists(a)?2:0));
         if(lastWorld!=s||key!=lastKey){if(lastWorld!=s){poses.Clear();ClearFallen();ClearPeasants();}lastWorld=s;lastKey=key;Scenery();}
         int i=0;
         bool steel=s.Known(5);

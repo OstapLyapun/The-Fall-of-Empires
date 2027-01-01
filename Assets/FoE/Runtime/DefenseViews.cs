@@ -7,7 +7,10 @@ namespace FoE {
  public sealed partial class VillageScene {
     // A textured model: vertex and index counts, then position, normal and UV per vertex, then indices.
     static void LoadTextured(Mesh mesh,string resource){
-        var data=Resources.Load<TextAsset>(resource).bytes;
+        var asset=Resources.Load<TextAsset>(resource);
+        // The portable Windows player carries the pickaxe in StreamingAssets.
+        var data=asset==null&&resource=="Pickaxe"
+            ?File.ReadAllBytes(Path.Combine(Application.streamingAssetsPath,"Pickaxe.bytes")):asset.bytes;
         using(var r=new BinaryReader(new MemoryStream(data))){
             int n=r.ReadInt32(),m=r.ReadInt32();
             var pts=new V[n];var normals=new V[n];var uv=new Vector2[n];var ix=new int[m];
@@ -117,7 +120,15 @@ namespace FoE {
             pickMat=new Material(forged!=null?forged:Resources.Load<Shader>("Uniform"));
             if(forged==null)pickMat.SetColor("_Faction",Color.white);
             foreach(var map in new[]{"_MainTex:PickaxeAlbedo","_Surface:PickaxeSurface","_BumpMap:PickaxeNormal"}){
-                var tex=Resources.Load<Texture2D>(map.Split(':')[1]);if(tex==null)continue;
+                var tex=Resources.Load<Texture2D>(map.Split(':')[1]);
+                  if(tex==null&&map.StartsWith("_MainTex")){
+                      string path=Path.Combine(Application.streamingAssetsPath,"PickaxeAlbedo.png");
+                      if(File.Exists(path)){
+                          tex=new Texture2D(2,2,TextureFormat.RGBA32,true);
+                          tex.LoadImage(File.ReadAllBytes(path));
+                      }
+                  }
+                  if(tex==null)continue;
                 tex.filterMode=FilterMode.Trilinear;tex.anisoLevel=4;pickMat.SetTexture(map.Split(':')[0],tex);
             }
         }

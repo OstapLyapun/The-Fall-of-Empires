@@ -20,23 +20,31 @@ class BotTests {
         Check(s.Towns.Count==3&&!s.Sites.Any(a=>a.K>=10&&a.K<=13),"no free fortresses");
         foreach(var t in s.Towns){
             var v=t.Village;t.Think=10000;
-            Check(!v.HasHall&&v.People.Count==5&&v.Food==s.Food&&v.Wood==s.Wood&&v.Stone==s.Stone&&t.Reserve+t.Era==0,"equal start");
+            Check(!v.HasHall&&v.People.Count==5&&v.Food==0&&v.Wood==0&&v.Stone==0&&t.Stock==0&&t.Reserve+t.Era==0,"five settlers without goods");
         }
-        s.Step();
-        foreach(var t in s.Towns){
-            var h=t.Village.Sites.Last();
-            Check(h.K==2&&h.Work==300&&t.Village.Wood==s.Wood-35&&t.Village.Stone==s.Stone-5&&!h.Ready&&h.Marker.Work==h.Work,"real foundation");
-            s.Command(h.X,h.Y,s.Sites.IndexOf(h.Marker));
-            Check(s.People.All(u=>u.Job<0),"cannot finish a rival warehouse");
-        }
-        Until(s,60);
+        Check(s.VisibleLocals().Count()==20,"visible player and three civilian crews");
+        Until(s,10);
+        Check(s.Towns.All(t=>t.Village.People.Any(u=>u.Path.Count>0||u.Job>=0)),"walk to natural resources");
+        while(s.Tick<400&&s.Towns[0].Village.PlanKind==0)s.Step();
+        var first=s.Towns[0].Village;
+        Check(first.PlanKind==2&&first.Wood>=35&&first.Stone>=5,"collect before building");
+        Check(first.People.Any(u=>u.Pioneer&&u.Path.Count>0)&&!first.Sites.Any(a=>a.Marker!=null),"no remote foundation");
         s=Reload(s);
-        foreach(var t in s.Towns){
-            var v=t.Village;
-            Check(v.Sites.Last().Work>0&&v.Sites.Last().Work<300&&v.Sites.Last().Marker.Work==v.Sites.Last().Work,"workers after reload");
-            Check(v.Sites.Where(a=>a.K==6).All(a=>s.Sites.Contains(a)),"shared rock");
-        }
-        Until(s,240);
+        first=s.Towns[0].Village;
+        Check(first.PlanKind==2&&first.People.Any(u=>u.Pioneer),"save approach");
+        while(s.Tick<500&&!first.Sites.Any(a=>a.Marker!=null))s.Step();
+        var h=first.Sites.Last();
+        Check(h.K==2&&h.Marker!=null&&h.Work>0&&!h.Ready&&h.Marker.Work==h.Work,"real foundation");
+        Check(first.People.Any(u=>u.Job==first.Sites.IndexOf(h)&&Math.Max(Math.Abs(u.X-h.X),Math.Abs(u.Y-h.Y))==3),"builder reached plot");
+        s.Command(h.X,h.Y,s.Sites.IndexOf(h.Marker));
+        Check(s.People.All(u=>u.Job<0),"cannot finish a rival warehouse");
+        var stalled=Reload(s);
+        var cut=stalled.Towns[0].Village;
+        cut.People.Clear();
+        Until(stalled,stalled.Tick+80);
+        Check(cut.Sites.Last().Work==h.Work,"no builders, no construction");
+        Until(s,550);
+        Check(s.Towns.All(t=>t.Village.Sites.Where(a=>a.K==6).All(a=>s.Sites.Contains(a))),"shared rock");
         Check(s.Towns.All(t=>t.Village.Sites.Any(a=>a.K==2&&a.Ready)&&t.Reserve==0),"warehouse completed");
         Until(s,800);
         s=Reload(s);
