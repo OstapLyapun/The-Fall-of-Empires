@@ -118,7 +118,7 @@ namespace FoE {
         int W=Settlement.W,H=Settlement.H;
         chart=new Texture2D(W,H,TextureFormat.RGBA32,false);chart.filterMode=FilterMode.Point;chart.wrapMode=TextureWrapMode.Clamp;
         for(int x=0;x<W;x++)for(int y=0;y<H;y++){
-            Color c=Settlement.Water(x,y)?Hex(0x447f94):System.Math.Abs(Settlement.PY(y)-35)*Settlement.Scale<2?Hex(0xbf985d):Color.Lerp(Hex(0x566033),Hex(0xaaa560),Mathf.PerlinNoise(x*.11f,y*.11f));
+            Color c=Settlement.Water(x,y)?Hex(0x447f94):Settlement.Landform<0&&System.Math.Abs(Settlement.PY(y)-35)*Settlement.Scale<2?Hex(0xbf985d):Color.Lerp(Hex(0x566033),Hex(0xaaa560),Mathf.PerlinNoise(x*.11f,y*.11f));
             chart.SetPixel(x,H-1-y,c);
         }
         foreach(var a in s.Sites)if(a.K>=3&&a.K<=5)chart.SetPixel(a.X,H-1-a.Y,Hex(0x2d4426));
@@ -585,14 +585,14 @@ namespace FoE {
     }
     // The start screen over the world it is about to start. A new size or seed generates the valley
     // behind it again at once; the saved game can be continued instead.
-    bool menu=true;int worldSize=1;string seedText="1";float reseed=-1;GUIStyle seedStyle;
+    bool menu=true;int worldSize=1,worldLand=Settlement.Rivers;string seedText="1";float reseed=-1;GUIStyle seedStyle;
     void StartScreen(Event e,float w,float h){
         if(e.type==EventType.KeyDown&&(e.keyCode==KeyCode.Return||e.keyCode==KeyCode.KeypadEnter)){e.Use();Begin();return;}
-        float pw=Mathf.Min(470,w-40),ph=Mathf.Min(h-40,720);
+        float pw=Mathf.Min(470,w-40),ph=Mathf.Min(h-40,800);
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"beta 2.9   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"beta 3.0   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         float bw=(r.width-16)/3;
@@ -601,6 +601,13 @@ namespace FoE {
             if(Button(b,Settlement.Sizes[i]+"\n"+Settlement.Widths[i]+" × "+Settlement.Heights[i],i==worldSize)&&i!=worldSize){worldSize=i;Regenerate();}
         }
         top+=90;
+        Label(new Rect(r.x,top,r.width,22),"Тип світу",15,ivory,false,true);
+        for(int i=0;i<Settlement.Landforms.Length;i++){
+            int row=i/3,cols=row==0?3:Settlement.Landforms.Length-3;float lw=(r.width-8*(cols-1))/cols;
+            var b=new Rect(r.x+(i%3)*(lw+8),top+26+row*40,lw,34);
+            if(Button(b,Settlement.Landforms[i],i==worldLand)&&i!=worldLand){worldLand=i;Regenerate();}
+        }
+        top+=110;
         Label(new Rect(r.x,top,r.width,22),"Зерно світу: те саме число дає той самий світ",15,ivory,false,true);
         if(seedStyle==null)seedStyle=new GUIStyle(GUI.skin.textField){fontSize=17,alignment=TextAnchor.MiddleLeft,padding=new RectOffset(10,10,4,4)};
         string next=GUI.TextField(new Rect(r.x,top+26,r.width-158,36),seedText,9,seedStyle);
@@ -617,14 +624,15 @@ namespace FoE {
         float dx=inner.width/Settlement.W,dy=inner.height/Settlement.H;
         var camp=s.Sites[0];var at=new Rect(inner.x+camp.X*dx-5,inner.y+camp.Y*dy-5,11,11);Fill(at,iron);Fill(Inset(at,2),Hex(0x65caff));
         foreach(var t in s.Towns){var p=new Rect(inner.x+t.X*dx-5,inner.y+t.Y*dy-5,11,11);Fill(p,iron);Fill(Inset(p,2),Ink(t));}
-        Label(new Rect(r.x,map.yMax+6,r.width,36),"Табір на західному березі   ·   "+string.Join(", ",s.Towns.Select(t=>t.Name).ToArray())+" за річкою",13,muted,true);
+        string towns=string.Join(", ",s.Towns.Select(t=>t.Name).ToArray());
+        Label(new Rect(r.x,map.yMax+6,r.width,36),Settlement.Landform<0?"Табір на західному березі   ·   "+towns+" за річкою":"Табір на заході   ·   "+towns+" на сході",13,muted,true);
         if(Button(new Rect(r.x,buttons,r.width,44),"Почати гру   ·   Enter",true))Begin();
         if(saved&&Button(new Rect(r.x,buttons+52,r.width,44),"Продовжити збережену гру"))Resume();
         if(Button(new Rect(r.x,buttons+(saved?104:52),r.width,44),"Вийти"))Application.Quit();
     }
     void Regenerate(){
         int seed;if(!int.TryParse(seedText,out seed)){seed=1;seedText="1";}
-        reseed=-1;s=Settlement.Generate(worldSize,seed);armed=null;build=-1;View();
+        reseed=-1;s=Settlement.Generate(worldSize,seed,worldLand);armed=null;build=-1;View();
     }
     // Behind the start screen the camera turns slowly between the camp and the river.
     void View(){center=new Vector3((s.Sites[0].X+Settlement.East)/2f,0,-s.Sites[0].Y);zoom=19;}

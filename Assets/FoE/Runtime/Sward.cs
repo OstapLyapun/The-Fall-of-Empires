@@ -23,8 +23,9 @@ namespace FoE {
         return Mathf.Lerp(a,b,fy);
     }
     static float Patches(float x,float y,int salt){return .62f*Noise(x*.11f,y*.11f,salt)+.38f*Noise(x*.29f,y*.29f,salt+7);}
-    // Same river, road and fords as the Meadow shader, in the meadow's frame.
+    // Same river, road and fords as the Meadow shader, in the meadow's frame; a generated world's shores.
     static bool Bare(float x,float y){
+        if(Settlement.Landform>=0)return Settlement.Land(Settlement.MapX(x),Settlement.MapY(y))<1.2;
         float bank=Mathf.Abs(x-49-1.6f*Mathf.Sin(y*.18f)-.6f*Mathf.Sin(y*.35f));
         float road=Mathf.Abs(y-35-1.4f*Mathf.Sin(.43f*x));
         return bank<4.6f||road<1.7f||Mathf.Abs(y-61)<1.6f&&bank<6;

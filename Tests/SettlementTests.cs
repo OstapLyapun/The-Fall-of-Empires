@@ -346,9 +346,59 @@ class VillageTest {
   Check(Settlement.W==128&&Settlement.Scale==scale&&Settlement.FlipX==fx&&Settlement.FordA==ford&&Settlement.East==east&&g.WorldSeed==5&&g.Sites.Count==z.Sites.Count,"a saved world loads as it was");
   Settlement.New();
  }
+ // The five kinds of world: the camp on dry land, three towns in the east, everything reachable over land
+ // and fords, nothing in or on the water, the kind of world kept by a save.
+ static void Landforms(){
+  for(int land=0;land<Settlement.Landforms.Length;land++)for(int size=0;size<3;size++)for(int seed=1;seed<=2;seed++){
+   var s=Settlement.Generate(size,seed*7919,land);
+   int W=Settlement.W,H=Settlement.H;string tag=" "+Settlement.Landforms[land]+" size "+size+" seed "+seed;
+   Check(W==Settlement.Widths[size]&&H==Settlement.Heights[size]&&Settlement.Landform==land&&!Settlement.Pristine,"map"+tag);
+   int wet=Enumerable.Range(0,W*H).Count(p=>Settlement.Water(p%W,p/W));
+   double share=wet/(double)(W*H);
+   Check(land==Settlement.Plains?share>.005&&share<.08:land==Settlement.Islands?share>.35:share>.05&&share<.45,"water "+share.ToString("0.00")+tag);
+   var camp=s.Sites[0];
+   Check(!s.HasHall&&s.People.Count==5&&camp.X<Settlement.East-8&&s.People.All(u=>!Settlement.Water((int)Math.Round(u.X),(int)Math.Round(u.Y))),"camp on dry land"+tag);
+   Check(s.Towns.Count==3&&s.Towns.All(t=>t.X>=Settlement.East&&t.X<W-3&&t.Y>=3&&t.Y<H-3&&t.Village!=null),"three towns in the east"+tag);
+   Check(s.Towns.All(t=>s.Towns.All(o=>o==t||o.Dist(t.X,t.Y)>=16)),"towns keep their distance"+tag);
+   int dry=W*H-wet;
+   Check(s.Sites.Count(a=>a.K>=3&&a.K<=5)>=dry/40&&s.Sites.Count(a=>a.K==6)>=3&&s.Sites.Count(a=>a.K==7)>=3&&s.Sites.Count(a=>a.K==14&&a.X<Settlement.East)==3&&s.Sites.Count(a=>a.K==15)==5,"resources"+tag);
+   Check(s.Sites.All(a=>a.X>=0&&a.X<W&&a.Y>=0&&a.Y<H&&!Settlement.Water(a.X,a.Y)),"nothing in the water"+tag);
+   Check(Enumerable.Range(0,W*H).All(p=>!s.Fit(p%W,p/W)||!Enumerable.Range(-2,5).Any(d=>Enumerable.Range(-2,5).Any(e=>Settlement.Water(p%W+d,p/W+e)))),"nothing is built on the water"+tag);
+   Check(!Settlement.Water(Settlement.GateX,Settlement.FordA)&&!Settlement.Water(Settlement.BattleX,Settlement.BattleY),"gate and field on land"+tag);
+   // Every dry cell, town and ore can be walked to from the camp.
+   var seen=new bool[W*H];var open=new System.Collections.Generic.Queue<int>();
+   int start=camp.X+(camp.Y+3)*W;seen[start]=true;open.Enqueue(start);
+   while(open.Count>0){int p=open.Dequeue();foreach(int q in new[]{p+1,p-1,p+W,p-W}){
+    if(q<0||q>=W*H||Math.Abs(q%W-p%W)>1||seen[q]||Settlement.Water(q%W,q/W))continue;seen[q]=true;open.Enqueue(q);}}
+   Check(Enumerable.Range(0,W*H).All(p=>seen[p]||Settlement.Water(p%W,p/W)),"all land reachable"+tag);
+   Check(s.Towns.All(t=>seen[t.X+t.Y*W])&&s.Sites.Where(a=>Settlement.Ore(a.K)).All(a=>seen[a.X+a.Y*W]),"towns and ores reachable"+tag);
+   if(seed==1){
+    s.All();int berries=Enumerable.Range(0,s.Sites.Count).Where(j=>s.Sites[j].K==7).OrderBy(j=>Settlement.Distance(camp.X,camp.Y,s.Sites[j])).First();
+    int food=s.Food;s.Command(0,0,berries);Run(s,400);
+    Check(s.Food>food,"gathering"+tag+": "+food+" -> "+s.Food);
+    Run(s,1500);Check(s.Towns.All(t=>t.Village!=null&&t.Village.People.Count>0),"towns live"+tag);
+    Check(s.Sites.All(a=>!Settlement.Water(a.X,a.Y)),"towns build on land"+tag);
+    foreach(var t in s.Towns)t.Status=Treaty.Peace;
+    s.People[0].Soldier=true;s.Raid();Check(s.Raiders.Count>=3,"raiders march from the east"+tag);
+   }
+   var x=Settlement.Generate(size,seed*7919,land);
+   Check(x.Sites.Count==s.Sites.Count||seed==1,"same seed, same world"+tag);
+   string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+   x.Save(path);var map=Enumerable.Range(0,W*H).Select(p=>Settlement.Water(p%W,p/W)).ToArray();int gate=Settlement.GateX;
+   Settlement.New();Check(Settlement.Landform<0&&Settlement.Water(49,20)&&!Settlement.Water(49,35),"the classic valley comes back"+tag);
+   var g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
+   Check(Settlement.Landform==land&&g.WorldLand==land&&Settlement.GateX==gate&&Enumerable.Range(0,W*H).All(p=>Settlement.Water(p%W,p/W)==map[p]),"a saved world keeps its land"+tag);
+  }
+  // Winter freezes the water; in spring whoever stands on it steps ashore.
+  var w=Settlement.Generate(1,3,Settlement.Islands);w.All();
+  int lake=Enumerable.Range(0,Settlement.W*Settlement.H).First(p=>Settlement.Water(p%Settlement.W,p/Settlement.W)&&p%Settlement.W>5&&p/Settlement.W>5);
+  w.Tick=Settlement.SeasonTicks*4-1;w.People[0].X=lake%Settlement.W;w.People[0].Y=lake/Settlement.W;Run(w,2);
+  Check(!Settlement.Water((int)w.People[0].X,(int)w.People[0].Y),"ashore in spring");
+  Settlement.New();
+ }
  static int Main(){
  try{
-  Worlds();Founding();Needs();Demolition();Hardship();Economy();Hunting();Production();
+  Landforms();Worlds();Founding();Needs();Demolition();Hardship();Economy();Hunting();Production();
   Settlement s=Settlement.New();s.Paused=true;Run(s,10);Check(s.Tick==0,"pause");s.Paused=false;
   Check(!s.Build(8,33,43)&&!s.Build(1,27,32)&&s.Wood==120,"locked field and occupied plot");
   foreach(int k in new[]{3,6,7}){
