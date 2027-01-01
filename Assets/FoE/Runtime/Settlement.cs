@@ -501,8 +501,10 @@ namespace FoE {
     }
     // The water and a cell of bank on either side, where nothing is built.
     static bool Riverside(int x,int y){if(Landform>=0){for(int j=y-1;j<=y+1;j++)for(int i=x-1;i<=x+1;i++)if(WetAt(i,j))return true;return false;}double px=PX(x),b=Bank(PY(y));return px>=b-1/Scale&&px<b+6+1/Scale;}
-    public bool Fit(int x,int y){
-        if(!CanOwn(x,y)||x<3||x>=W-3||y<3||y>=H-3||Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=Span(a)+2))return false;
+    // A town's builders may also fell the trees on a plot (felling).
+    public bool Fit(int x,int y){return Fit(x,y,false);}
+    public bool Fit(int x,int y,bool felling){
+        if(!CanOwn(x,y)||x<3||x>=W-3||y<3||y>=H-3||Sites.Any(a=>Exists(a)&&!(felling&&a.K>=3&&a.K<=5)&&Distance(x,y,a)<=Span(a)+2))return false;
         if(People.Any(a=>Math.Abs(a.X-x)<2.6&&Math.Abs(a.Y-y)<2.6))return false;
         for(int i=x-2;i<=x+2;i++)for(int j=y-2;j<=y+2;j++)if(Riverside(i,j))return false;
         return true;
@@ -1027,6 +1029,8 @@ namespace FoE {
     public char NextUnit {get{return QueueSize>0&&TrainingOrder.Length>0?TrainingOrder[0]:'M';}}
     public string UnitName(char kind){return kind=='S'?"Списник":kind=='W'?"Мечник":Known(9)?"Стрілець":"Мушкетер";}
     static int UnitFood(char kind){return kind=='M'?12:kind=='W'?SwordFood:10;}
+    // What a soldier of this kind still lacks, or null: the tile of a unit the stores cannot pay for is faded.
+    public string UnitShortage(char kind){return Shortage(UnitFood(kind),UnitWood(kind),0,0,kind=='S'?1:0,0);}
     static int UnitWood(char kind){return kind=='M'?5:kind=='W'?SwordWood:4;}
     Villager Enlisted(char kind){
         int hp=kind=='W'?SwordHP:100;

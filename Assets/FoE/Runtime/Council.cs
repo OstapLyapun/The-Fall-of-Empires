@@ -141,7 +141,7 @@ namespace FoE {
             Fill(new Rect(x,y,344,51),enamel);
             Fill(new Rect(x,y,4,51),banner);
             Label(new Rect(x+10,y+2,139,24),t.Name,16,ivory,false,true);
-            Label(new Rect(x+149,y+3,69,22),"Рівень "+t.Level,12,muted,true);
+            Label(new Rect(x+149,y+3,69,22),t.Village!=null?t.Character:"Рівень "+t.Level,12,muted,true);
             Fill(new Rect(x+219,y+4,121,21),iron);
             string status=t.State+(t.Status==Treaty.Truce?"  "+((t.Until-s.Tick+9)/10)+" с":t.Status==Treaty.Owned&&t.Counter>s.Tick?"  "+((t.Counter-s.Tick+9)/10)+" с":"");
             Label(new Rect(x+219,y+4,121,21),status,12,banner,true,true);

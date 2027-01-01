@@ -472,7 +472,7 @@ namespace FoE {
                 Fill(new Rect(tip.x-4,h-tip.y-2,8,5),Color.black);
                 Fill(new Rect(tip.x-3,h-tip.y-1,6,3),Ink(town));
             }
-        Borders();GuardBars();FleetBars();DrawRallies(m,field);
+        Borders();MineSigns(h);GuardBars();FleetBars();DrawRallies(m,field);
         if(field&&formation!=FormationMode.Off)DrawFormation(m);
         if(drag)Fill(box,new Color(.86f,.79f,.42f,.3f));
         if(build>=0&&field){

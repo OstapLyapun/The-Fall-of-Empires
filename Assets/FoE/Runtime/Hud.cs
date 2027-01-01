@@ -250,16 +250,16 @@ namespace FoE {
             // Three units in a row, so the housing count moves up beside the name.
             bool spear=s.Known(2),gun=s.Known(7);
             var unit=new Rect(first.x,first.y,124,62);
-            if(Unit(unit,Portrait+SwordPhoto,"Мечник",Settlement.SwordFood+" їжі • "+Settlement.SwordWood+" дер.",false)){s.PreferredBarracks=opened;s.Draft();}
-            unit.x+=128;if(Unit(unit,2,"Списник","10 їжі • 4 дер. • 1 бронза",!spear)){s.PreferredBarracks=opened;s.Recruit();}
-            unit.x+=128;if(Unit(unit,-6,s.Known(9)?"Стрілець":"Мушкетер","12 їжі • 5 деревини",!gun)){s.PreferredBarracks=opened;s.Hire();}
+            if(Unit(unit,Portrait+SwordPhoto,"Мечник",Settlement.SwordFood+" їжі • "+Settlement.SwordWood+" дер.",false,s.UnitShortage('W')!=null)){s.PreferredBarracks=opened;s.Draft();}
+            unit.x+=128;if(Unit(unit,2,"Списник","10 їжі • 4 дер. • 1 бронза",!spear,s.UnitShortage('S')!=null)){s.PreferredBarracks=opened;s.Recruit();}
+            unit.x+=128;if(Unit(unit,-6,s.Known(9)?"Стрілець":"Мушкетер","12 їжі • 5 деревини",!gun,s.UnitShortage('M')!=null)){s.PreferredBarracks=opened;s.Hire();}
             int seconds=Mathf.Max(0,(s.TrainTime+9-s.Training)/10);
             Queue(box,s.QueueSize,s.QueueSize>0?s.Training/(float)s.TrainTime:0,s.QueueSize>0?s.UnitName(s.NextUnit)+"  "+seconds+" с":"Черга порожня");
             if(s.QueueSize>0&&Button(new Rect(box.xMax-116,box.y+106,106,30),"Скасувати"))s.CancelHire();
             Label(new Rect(box.x+104,box.y+9,90,20),"Житло  "+s.Waiting+" / "+s.Capacity,12,s.Waiting>=s.Capacity?Hex(0xffaa82):muted,false);
             return box;
         }else{
-            if(Unit(first,1,"Селянин",Settlement.PeasantFood+" їжі • 20 с",false))s.Train(opened);
+            if(Unit(first,1,"Селянин",Settlement.PeasantFood+" їжі • 20 с",false,s.Food<Settlement.PeasantFood))s.Train(opened);
             int seconds=Mathf.Max(0,(Settlement.PeasantTime+9-a.Birth)/10);
             Queue(box,a.Queue,a.Queue>0?a.Birth/(float)Settlement.PeasantTime:0,a.Queue>0?"Селянин  "+seconds+" с":"Черга порожня");
             if(a.Queue>0&&Button(new Rect(box.xMax-116,box.y+106,106,30),"Скасувати"))s.CancelTrain(opened);
@@ -269,7 +269,7 @@ namespace FoE {
     }
     // A unit button: portrait (a negative id draws an insignia, Portrait and up a photo), name and cost.
     const int Portrait=100;
-    bool Unit(Rect r,int portrait,string name,string cost,bool locked){
+    bool Unit(Rect r,int portrait,string name,string cost,bool locked,bool poor=false){
         bool hover=r.Contains(Event.current.mousePosition);
         Frame(r,locked?iron:hover?Hex(0x694a30):enamel);
         var icon=new Rect(r.x+4,r.y+6,50,50);
@@ -280,6 +280,7 @@ namespace FoE {
         GUI.color=Color.white;
         Label(new Rect(r.x+56,r.y+8,r.width-60,22),name,14,locked?muted:ivory,false,true);
         Label(new Rect(r.x+56,r.y+30,r.width-60,28),locked?"потрібне дослідження":cost,11,muted);
+        if(poor&&!locked)Fill(r,new Color(iron.r,iron.g,iron.b,.55f));
         return GUI.Button(r,GUIContent.none,GUIStyle.none)&&!locked;
     }
     void Queue(Rect box,int count,float progress,string text){
@@ -288,6 +289,35 @@ namespace FoE {
         Label(Inset(bar,4),text+(count>0?"   •   у черзі "+count:""),13,ivory,true);
     }
     static readonly Color copperTint=new Color(1,.66f,.42f),tinTint=new Color(.78f,.86f,.95f);
+    // The mines on the map, the player's and the towns', with the ore under each, what is left and whose it is.
+    struct MineSign {public Place mine;public bool copper;public int left;public string owner;}
+    System.Collections.Generic.List<MineSign> mineSigns=new System.Collections.Generic.List<MineSign>();int mineFrame=-1;
+    System.Collections.Generic.List<MineSign> Mines(){
+        // Found once a frame: OnGUI runs several times in one.
+        if(mineFrame==Time.frameCount)return mineSigns;
+        mineFrame=Time.frameCount;var list=mineSigns;list.Clear();
+        foreach(var m in s.Sites){
+            bool own=m.K==Settlement.Mine&&s.Exists(m),foreign=m.Foreign==Settlement.Mine+1;
+            if(!own&&!foreign)continue;
+            var ore=s.Sites.Where(d=>Settlement.Ore(d.K)&&Settlement.Distance(m.X,m.Y,d)<=2).ToList();
+            if(ore.Count==0)continue;
+            var town=foreign?s.Towns.FirstOrDefault(t=>t.Village!=null&&t.Village.Sites.Any(v=>v.Marker==m)):null;
+            list.Add(new MineSign{mine=m,copper=ore.Any(d=>d.K==14),left=ore.Sum(d=>System.Math.Max(0,d.Left)),owner=own?"":town!=null?town.Name:"Чужа"});
+        }
+        return list;
+    }
+    // Over every mine in the world: which ore it digs and how much is left; a town's mine names the town.
+    void MineSigns(float h){
+        foreach(var m in Mines()){
+            var a=m.mine;var p=eye.WorldToScreenPoint(new Vector3(a.X,Height(a.X,a.Y)+3.2f,-a.Y));
+            if(p.z<=0)continue;
+            float top=h-p.y-12;if(top<50||top>h-BarH-40||p.x<0||p.x>Screen.width)continue;
+            string text=(m.copper?"Мідь":"Олово")+"  "+(m.left>0?m.left.ToString():"вичерпано")+(m.owner.Length>0?"  ·  "+m.owner:"");
+            float width=m.owner.Length>0?158:96;var r=new Rect(p.x-width/2,top,width,22);
+            Fill(r,new Color(.04f,.09f,.09f,.9f));Fill(new Rect(r.x,r.y,3,r.height),m.copper?copperTint:tinTint);
+            Label(new Rect(r.x+5,r.y+1,r.width-8,20),text,12,m.copper?copperTint:tinTint,true);
+        }
+    }
     void Insignia(Rect r,int id){
         if(id==0||id==1||id==2||id==5||id==10){SiteIcon(r,id==5||id==10?0:id==2?8:id+1);return;}
         if(id==8){GUI.color=copperTint;SiteIcon(r,6);GUI.color=Color.white;Fill(new Rect(r.x+r.width*.42f,r.y+r.height*.08f,r.width*.08f,r.height*.6f),Hex(0x6b4a2c));return;}
@@ -351,6 +381,8 @@ namespace FoE {
         float dx=r.width/Settlement.W,dy=r.height/Settlement.H;
         foreach(var a in s.Sites)if(s.Exists(a)&&(a.K<3||a.K==9||a.K>=Settlement.Mine))Fill(new Rect(r.x+a.X*dx-3,r.y+a.Y*dy-3,7,7),Hex(0x65caff));
         foreach(var a in s.Sites)if(Settlement.Ore(a.K)&&a.Left>0)Fill(new Rect(r.x+a.X*dx-2,r.y+a.Y*dy-2,5,5),a.K==14?Hex(0xe08a3c):Hex(0xd6e2ee));
+        // Every mine, own or a town's, as a framed square in the colour of its ore.
+        foreach(var sign in Mines()){var p=new Rect(r.x+sign.mine.X*dx-4,r.y+sign.mine.Y*dy-4,9,9);Fill(p,iron);Fill(Inset(p,2),sign.copper?copperTint:tinTint);}
         foreach(var t in s.Towns){
             var p=new Rect(r.x+t.X*dx-5,r.y+t.Y*dy-5,11,11);Fill(p,iron);Fill(Inset(p,2),Ink(t));
             if(t.Village!=null)foreach(var u in t.Village.People)if(!u.Soldier&&!u.Inside)
@@ -436,7 +468,7 @@ namespace FoE {
         int n=i;
         // A building the stores cannot pay for yet: its name turns red and the tip says what is missing.
         int k=i==4&&!s.Learned?Settlement.Academy:buildOrders[i];
-        string lack=k>=0&&!Locked(i)?s.BuildShortage(k):null;
+        string lack=Locked(i)?null:k>=0?s.BuildShortage(k):i==3?s.UnitShortage('S'):i==6?s.UnitShortage('M'):null;
         return new Tile{name=i==7&&s.Raiders.Count>0?"До бою":i==6?(s.Known(9)?"Стрілець":"Мушкетер"):i==4?(s.Learned?"Наука":"Академія"):orders[i],
             key=OrderKey(i),tip=OrderTip(i)+(lack!=null?"\n"+lack:""),photo=orderPhotos[i],sign=i,locked=Locked(i),poor=lack!=null,act=()=>Act(n),
             current=build>=0&&buildOrders[i]==build||i==4&&(science||build==Settlement.Academy)};
@@ -459,7 +491,8 @@ namespace FoE {
             return hands?"Загін":"Військо";
         }
         if(hands){
-            foreach(int i in new[]{0,1,2,5,8,9,10,11,12,13,14,15})card.Add(Order(i));
+            // A building still waiting for its science is not shown at all.
+            foreach(int i in new[]{0,1,2,5,8,9,10,11,12,13,14,15})if(!Locked(i))card.Add(Order(i));
             card.Add(Order(4));
             return "Будівництво";
         }
@@ -507,6 +540,8 @@ namespace FoE {
                 Fill(new Rect(lockRect.x+4,lockRect.y-1,5,5),iron);
                 Fill(lockRect,brass);Fill(new Rect(lockRect.x+5,lockRect.y+3,3,5),iron);
             }
+            // What the stores cannot pay for yet shows through, half transparent.
+            if(t.poor)Fill(r,new Color(iron.r,iron.g,iron.b,.55f));
             if(GUI.Button(r,GUIContent.none,GUIStyle.none))t.act();
         }
     }
@@ -719,12 +754,12 @@ namespace FoE {
     // behind it again at once; the saved game can be continued instead.
     bool menu=true;int worldSize=1,worldLand=Settlement.Rivers;string seedText="1";float reseed=-1;GUIStyle seedStyle;
     void StartScreen(Event e,float w,float h){
-        if(e.type==EventType.KeyDown&&(e.keyCode==KeyCode.Return||e.keyCode==KeyCode.KeypadEnter)){e.Use();Begin();return;}
+        if(e.type==EventType.KeyDown&&(e.keyCode==KeyCode.Return||e.keyCode==KeyCode.KeypadEnter)){e.Use();NewGame();return;}
         float pw=Mathf.Min(520,w-40),ph=Mathf.Min(h-40,800);
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"alpha 1.1   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"alpha 1.2   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         int sizes=Settlement.Sizes.Length;float bw=(r.width-8*(sizes-1))/sizes;
@@ -758,13 +793,15 @@ namespace FoE {
         foreach(var t in s.Towns){var p=new Rect(inner.x+t.X*dx-5,inner.y+t.Y*dy-5,11,11);Fill(p,iron);Fill(Inset(p,2),Ink(t));}
         string towns=string.Join(", ",s.Towns.Select(t=>t.Name).ToArray());
         Label(new Rect(r.x,map.yMax+6,r.width,36),Settlement.Landform<0?"Табір на західному березі   ·   "+towns+" за річкою":"Табір на заході   ·   "+towns+" на сході",13,muted,true);
-        if(Button(new Rect(r.x,buttons,r.width,44),"Почати гру   ·   Enter",true))Begin();
+        if(Button(new Rect(r.x,buttons,r.width,44),"Почати гру   ·   Enter",true))NewGame();
         if(Button(new Rect(r.x,buttons+52,r.width,44),"Пісочниця   ·   режим бога"))Sandbox();
         if(saved&&Button(new Rect(r.x,buttons+104,r.width,44),"Продовжити збережену гру"))Resume();
         if(Button(new Rect(r.x,buttons+(saved?156:104),r.width,44),"Вийти"))Application.Quit();
     }
     // The same world in god mode: everything known and free, and a panel to put anything on the map.
-    void Sandbox(){s.Godlike();god=-1;Begin();}
+    void Sandbox(){s.Godlike();god=-1;NewGame();}
+    // Every new game draws the towns' tempers anew, so they do not play the same way twice.
+    void NewGame(){s.Temperament(new System.Random());Begin();}
     // The sandbox panel, at the left above the notice line: what god's hand puts on the map
     // (a click sets it, the left button places it again and again, the right one lets it go),
     // and the buildings, which stand at once and cost nothing.

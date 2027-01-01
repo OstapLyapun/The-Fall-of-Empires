@@ -24,6 +24,12 @@ namespace FoE {
     // The next tick an allied town may send a detachment against the player's enemy.
     public int JoinNext;
     public string Age {get{return Era>0?"Бронзова доба":"Кам’яна доба";}}
+    // The town's temper, drawn anew for every game: what it builds first, the order it studies in,
+    // the army it keeps and how soon it goes to war. Saves from before alpha 1.2 get one on load.
+    [System.ComponentModel.DefaultValue(-1)] public int Temper=-1;
+    [System.ComponentModel.DefaultValue(6)] public int Army=6;
+    public List<int> Lore=new List<int>();
+    public string Character {get{return Temper>=0&&Temper<Settlement.Tempers.Length?Settlement.Tempers[Temper]:"";}}
     public Treaty Status,Offer;
     // Optional standing exchange: kind 0-2 as in QuoteExchange, the stock the player keeps,
     // and the tick of the next attempt. Saves before 0.17 have none.
@@ -62,10 +68,47 @@ namespace FoE {
         if(project==null&&PlanKind!=0)activity="Ідуть • "+Names[PlanKind];
         else if(project==null&&Ruler.Level==0)activity="Збір матеріалів";
         if(Ruler.Siege>0)activity="Облога "+Ruler.Siege+"%";
-        return "Жителі "+People.Count+"   Їжа "+Food+"   Резерв "+Troops+"   "+activity;
+        return "Жителі "+People.Count+"  Їжа "+Food+"  Резерв "+Troops+"  Наука "+Learnt+"  "+activity;
+    }
+    // Builders raise houses and a town centre early and keep a small army; warriors put up the barracks
+    // second, train swordsmen before any research and strike sooner; scholars study first and go for ore.
+    public static readonly string[] Tempers={"Господарі","Войовники","Вчені"};
+    // Before tempers the three towns were Vyshhorod the scholar, Yavoriv the builder and Halych the warrior.
+    static readonly int[] Legacy={2,0,1};
+    // The buildings in order; a kind named twice is wanted twice. Houses follow while the town is full.
+    static readonly int[][] Builds={new[]{2,1,8,1,Mine,Foundry,9,Centre,1,Mine},new[]{2,9,8,1,Mine,Foundry,1,Mine,Centre},new[]{2,8,1,Mine,Mine,Foundry,9,1,Centre}};
+    static readonly int[] Warfare={1,2,5,7,9},Thrift={0,3,4,6,8,10,14},Metal={12,13};
+    // New tempers for every town, each different, with an army size and an order of study of their own.
+    public void Temperament(Random rng){
+        var order=new List<int>{0,1,2};
+        for(int i=0;i<Towns.Count;i++){
+            var t=Towns[i];
+            if(order.Count==0)order.AddRange(new[]{0,1,2});
+            int pick=rng.Next(order.Count);t.Temper=order[pick];order.RemoveAt(pick);
+            t.Army=t.Temper==1?8+rng.Next(3):t.Temper==0?4+rng.Next(3):5+rng.Next(3);
+            var score=new Dictionary<int,double>();
+            foreach(int tech in Topics){
+                double bias=t.Temper==1?(Warfare.Contains(tech)?-1:Metal.Contains(tech)?-.6:0):
+                    t.Temper==0?(Thrift.Contains(tech)?-1:0):(tech==6?-2:Metal.Contains(tech)?-.8:0);
+                score[tech]=rng.NextDouble()+bias;
+            }
+            t.Lore=Topics.OrderBy(tech=>score[tech]).ToList();
+        }
+    }
+    // The free dry cell nearest to (x, y) with room for a mine, six cells off every other deposit.
+    int OreSpot(Town t,int x,int y,int other){
+        Func<int,int,bool> dry=(i,j)=>{
+            if(i<4||j<4||i>=W-4||j>=H-4||Coast(i,j,3)||t.Dist(i,j)>13)return false;
+            for(int b=j-2;b<=j+2;b++)for(int c=i-2;c<=i+2;c++)if(Riverside(c,b))return false;
+            return (other<0||Math.Max(Math.Abs(i-other%W),Math.Abs(j-other/W))>=6)&&!Sites.Any(a=>Ore(a.K)&&Distance(i,j,a)<6);
+        };
+        for(int r=0;r<=6;r++)for(int j=y-r;j<=y+r;j++)for(int i=x-r;i<=x+r;i++)
+            if(Math.Max(Math.Abs(i-x),Math.Abs(j-y))==r&&dry(i,j))return i+j*W;
+        return x+y*W;
     }
     void StartNeighbours(){
         Sites.RemoveAll(a=>a.K>=10&&a.K<=13);
+        for(int i=0;i<Towns.Count;i++){Towns[i].Temper=Legacy[i%Legacy.Length];Towns[i].Army=6;Towns[i].Lore=new List<int>();}
         if(Pristine){Towns[0].X=67;Towns[1].Y=59;Towns[2].X=86;}
         foreach(var t in Towns){
             t.Stock=0;
@@ -76,19 +119,25 @@ namespace FoE {
             // lanes between the plots. Resources occupy ordinary, finite map cells.
             Sites.RemoveAll(a=>a.K>=3&&a.K<=5&&Math.Abs(a.X-t.X)<=8&&Math.Abs(a.Y-t.Y)<=15);
             Add(7,t.X-5,t.Y+2);Add(6,t.X-5,t.Y-2);
-            Add(14,t.X-6,t.Y-7);Add(15,t.X,t.Y-7);
+            // The town's copper and tin, moved off the shore when the water comes too close for a mine.
+            int cu=OreSpot(t,t.X-6,t.Y-7,-1);Add(14,cu%W,cu/W);
+            int tin=OreSpot(t,t.X,t.Y-7,cu);Add(15,tin%W,tin/W);
             // Keep the camera-facing side of the camp clear for the work crews.
             for(int i=0;i<7;i++)Add(3+i%3,t.X-6+i*2,t.Y-4);
             Add(3,t.X+7,t.Y);Add(4,t.X+6,t.Y+2);Add(5,t.X-7,t.Y+2);
             // Keep the five founders in the clearing, visible between the trees.
             for(int i=0;i<5;i++)v.People.Add(new Villager{X=t.X-3+i*1.5,Y=t.Y+(i%2==0?1:-1)});
         }
+        // Deposits a little farther off are the town's too, within reach of its builders.
         foreach(var t in Towns)
-            t.Village.Sites.AddRange(Sites.Where(a=>Wild(a.K)&&Math.Abs(a.X-t.X)<=7&&Math.Abs(a.Y-t.Y)<=15));
+            t.Village.Sites.AddRange(Sites.Where(a=>Wild(a.K)&&Math.Abs(a.X-t.X)<=7&&Math.Abs(a.Y-t.Y)<=15||Ore(a.K)&&t.Dist(a.X,a.Y)<=13));
     }
     // XML stores each reference independently. Reconnect the same finite resources
     // after loading, then reconstruct paths against the complete world grid.
     void BindTown(Town t){
+        if(t.Temper<0||t.Temper>=Tempers.Length)t.Temper=Legacy[Towns.IndexOf(t)%Legacy.Length];
+        if(t.Army<1||t.Army>12)t.Army=6;
+        if(t.Lore==null)t.Lore=new List<int>();
         var v=t.Village;
         v.World=this;v.Ruler=t;v.RestoreTech();
         for(int i=0;i<v.Sites.Count;i++){
@@ -104,17 +153,20 @@ namespace FoE {
         var marker=new Place{K=11,Foreign=p.K+1,X=p.X,Y=p.Y,Work=p.Work};
         World.Sites.Add(marker);p.Marker=marker;
     }
-    bool FreePlot(int x,int y,int kind){
-        if(Ruler.Dist(x,y)>13||x<East||x>=W-3||y<3||y>=H-3||Coast(x,y,3))return false;
-        if(World.Towns.Any(o=>o!=Ruler&&Math.Abs(x-o.X)<=7&&Math.Abs(y-o.Y)<=15))return false;
-        if(World.Sites.Any(a=>World.Exists(a)&&Distance(x,y,a)<=a.Radius+(Wild(a.K)?2:3)&&
+    bool FreePlot(int x,int y,int kind,bool felling=false){
+        if(Ruler.Dist(x,y)>(felling?16:13)||x<East||x>=W-3||y<3||y>=H-3||Coast(x,y,3))return false;
+        // A neighbour's ground is not built on, save a deposit nearer to this town than to it.
+        if(World.Towns.Any(o=>o!=Ruler&&Math.Abs(x-o.X)<=7&&Math.Abs(y-o.Y)<=15&&!(kind==Mine&&o.Dist(x,y)>Ruler.Dist(x,y))))return false;
+        // Free deposits keep room around them for a mine.
+        if(kind!=Mine&&World.Sites.Any(a=>Ore(a.K)&&a.Left>0&&Distance(x,y,a)<=5&&!World.CoveredDeposit(a)))return false;
+        if(World.Sites.Any(a=>World.Exists(a)&&!(felling&&a.K>=3&&a.K<=5)&&Distance(x,y,a)<=a.Radius+(Wild(a.K)?2:3)&&
             !(kind==Mine&&Wild(a.K)&&Distance(x,y,a)<=2)))return false;
         return !World.VisibleLocals().Concat(World.Raiders).Any(u=>Math.Abs(u.X-x)<3&&Math.Abs(u.Y-y)<3);
     }
     // A plan is an order, not a building. Keep its coordinates across saves.
     public int PlanKind,PlanX,PlanY;
     bool Approach(Villager u,int k,int x,int y){
-        if(!FreePlot(x,y,k))return false;
+        if(!FreePlot(x,y,k,true))return false;
         var grid=Grid();
         var edge=new List<int>();
         for(int j=y-3;j<=y+3;j++)for(int i=x-3;i<=x+3;i++){
@@ -133,7 +185,9 @@ namespace FoE {
         if(u==null){PlanKind=0;return;}
         if(u.Path.Count>0)return;
         int k=PlanKind;PlanKind=0;u.Pioneer=false;
-        if(k==0||Math.Max(Math.Abs(u.X-PlanX),Math.Abs(u.Y-PlanY))!=3||!FreePlot(PlanX,PlanY,k))return;
+        if(k==0||Math.Max(Math.Abs(u.X-PlanX),Math.Abs(u.Y-PlanY))!=3||!FreePlot(PlanX,PlanY,k,true))return;
+        // The trees on the plot and around it are felled first.
+        foreach(var a in World.Sites)if(a.K>=3&&a.K<=5&&a.Left>0&&Distance(PlanX,PlanY,a)<=4){a.Left=0;a.Grow=0;}
         foreach(var person in People)person.Selected=person==u;
         if(Build(k,PlanX,PlanY))MarkBuilding(Sites.Last());
         u.Selected=false;
@@ -141,29 +195,48 @@ namespace FoE {
     bool PlaceNext(Villager u,int k){
         if(Wood<Cost[k]||Stone<StoneCost(k))return false;
         if(k==Mine){
-            foreach(var a in Sites.Where(o=>Ore(o.K)&&o.Left>0&&MineOver(o)<0).ToArray())
-                if(Approach(u,k,a.X,a.Y))return true;
+            foreach(var a in Sites.Where(o=>Ore(o.K)&&o.Left>0&&MineOver(o)<0).OrderBy(o=>Ruler.Dist(o.X,o.Y)).ToArray())
+                if(FitMine(a.X,a.Y)&&Approach(u,k,a.X,a.Y))return true;
             return false;
         }
         foreach(int dy in new[]{7,-7,13,-13})
         foreach(int dx in new[]{0,-6,6}){
             int x=Ruler.X+dx,y=Ruler.Y+dy;
-            if(Approach(u,k,x,y))return true;
+            if(CanPlace(k,x,y)&&Approach(u,k,x,y))return true;
+        }
+        // The usual plots are taken: the nearest free one around the town, in rings, trees felled if need be.
+        for(int r=5;r<=16;r++)for(int dy=-r;dy<=r;dy++)for(int dx=-r;dx<=r;dx+=Math.Abs(dy)==r?1:2*r){
+            int x=Ruler.X+dx,y=Ruler.Y+dy;
+            if(x>=3&&y>=3&&x<W-3&&y<H-3&&FreePlot(x,y,k,true)&&Fit(x,y,true)&&Approach(u,k,x,y))return true;
         }
         return false;
     }
     static readonly int[] Topics={0,1,12,13,3,4,2,5,7,6,8,9,10,14};
-    int NextProject(){
-        if(!Sites.Any(a=>a.K==2))return 2;
-        if(World.Towns.IndexOf(Ruler)==1&&!Sites.Any(a=>a.K==1))return 1;
-        if(!Sites.Any(a=>a.K==8))return 8;
-        if(!Sites.Any(a=>a.K==1))return 1;
-        if(Sites.Any(a=>Ore(a.K)&&a.Left>0&&MineOver(a)<0))return Mine;
-        if(World.Towns.IndexOf(Ruler)==2&&!HasBarracks)return 9;
-        if(!Sites.Any(a=>a.K==Foundry))return Foundry;
-        if(!HasBarracks)return 9;
-        if(!Sites.Any(a=>a.K==Centre))return Centre;
-        return Waiting>=Capacity-1&&Capacity<25?1:-1;
+    // How many separate free plots are left around the town, counted up to need.
+    int Room(int need){
+        var taken=new List<int>();
+        for(int r=5;r<=16&&taken.Count<need;r++)for(int dy=-r;dy<=r&&taken.Count<need;dy++)for(int dx=-r;dx<=r;dx+=Math.Abs(dy)==r?1:2*r){
+            int x=Ruler.X+dx,y=Ruler.Y+dy;
+            if(x<3||y<3||x>=W-3||y>=H-3||taken.Any(p=>Math.Max(Math.Abs(p%W-x),Math.Abs(p/W-y))<6))continue;
+            if(FreePlot(x,y,1,true)&&Fit(x,y,true)){taken.Add(x+y*W);if(taken.Count>=need)break;}
+        }
+        return taken.Count;
+    }
+    // What the town still wants to build, in its temper's order. A kind it cannot raise yet (no science,
+    // no free deposit) is passed over, so one missing mine no longer stops the foundry and the barracks.
+    IEnumerable<int> Projects(){
+        var want=new Dictionary<int,int>();bool waits=false;
+        foreach(int k in Builds[Ruler.Temper>=0&&Ruler.Temper<Builds.Length?Ruler.Temper:0]){
+            want[k]=want.ContainsKey(k)?want[k]+1:1;
+            if(Sites.Count(a=>a.K==k)>=want[k])continue;
+            // Room is kept for what waits for science: no extra houses until it stands.
+            if(k==8&&!Known(0)||k==Mine&&!Known(12)||k==Foundry&&!Known(13)){waits=true;continue;}
+            if(k==Mine&&!Sites.Any(a=>Ore(a.K)&&a.Left>0&&MineOver(a)<0))continue;
+            // Past a building that waits for science one plot is kept free for it.
+            if(waits&&Room(2)<2)continue;
+            yield return k;
+        }
+        if(!waits&&Waiting>=Capacity-1&&Capacity<(Ruler.Temper==0?35:25))yield return 1;
     }
     void Assign(Villager u,int job){
         if(u.Job==job||u.Carry>0)return;
@@ -176,18 +249,19 @@ namespace FoE {
             .OrderBy(i=>Ruler.Dist(Sites[i].X,Sites[i].Y)).DefaultIfEmpty(-1).First();
     }
     void Plan(){
-        if(Research<0)foreach(int tech in Topics)if(!Known(tech)&&Available(tech)){Study(tech);break;}
+        if(Research<0)foreach(int tech in Ruler.Lore.Count>0?Ruler.Lore:Topics.ToList())if(!Known(tech)&&Available(tech)){Study(tech);break;}
         var workers=People.Where(u=>!u.Soldier).ToList();
         int centre=Sites.FindIndex(a=>a.K==Centre&&a.Ready);
         if(centre>=0&&workers.Count<9&&Food>=25&&Sites[centre].Queue==0)Train(centre);
-        // Musketeers once the town knows gunpowder, bronze spearmen before that.
-        if(HasBarracks&&Troops+QueueSize<6&&Food>=22){if(Known(7))Hire();else if(Known(2)&&Bronze>=1)Recruit();}
+        // Musketeers once the town knows gunpowder, bronze spearmen before that; warriors take swordsmen meanwhile.
+        if(HasBarracks&&Troops+QueueSize<Ruler.Army&&Food>=22){if(Known(7))Hire();else if(Known(2)&&Bronze>=1)Recruit();else if(Ruler.Temper==1)Draft();}
         int build=Sites.FindIndex(a=>!a.Ready);
         if(build<0&&PlanKind==0){
-            int k=NextProject();
-            if(k>=0&&(k!=8||Known(0))&&(k!=Mine||Known(12))&&(k!=Foundry||Known(13))&&Wood>=Cost[k]&&Stone>=StoneCost(k)){
-                var builder=workers.LastOrDefault(u=>!u.Inside&&u.Carry==0);
-                if(builder!=null)PlaceNext(builder,k);
+            var builder=workers.LastOrDefault(u=>!u.Inside&&u.Carry==0);
+            // The first wish it cannot pay for waits for its materials; one with no room gives way to the next.
+            if(builder!=null)foreach(int k in Projects()){
+                if(Wood<Cost[k]||Stone<StoneCost(k))break;
+                if(PlaceNext(builder,k))break;
             }
         }
         workers.RemoveAll(u=>u.Pioneer);
@@ -350,7 +424,9 @@ namespace FoE {
         int power=Power(t),force=Troops;
         if(t.Status==Treaty.Peace){
             // The bronze-age state is bolder: it strikes from level 2 with a smaller edge.
-            if((t.Level==3||t.Era>0&&t.Level>=2)&&Tick>=Calm+(t.Village==null?0:Towns.IndexOf(t)*600)&&power>=(t.Era>0?2:3)*force+5){
+            // Warriors need a smaller edge, builders a larger one.
+            int edge=(t.Era>0?2:3)+(t.Village==null?0:t.Temper==1?-1:t.Temper==0?1:0);
+            if((t.Level==3||t.Era>0&&t.Level>=2)&&Tick>=Calm+(t.Village==null?0:Towns.IndexOf(t)*600)&&power>=edge*force+5){
                 t.Status=Treaty.War;t.Next=Tick+200;t.Losses=0;t.Think=Tick+600;t.OfferUntil=0;
                 Note(t.Name+" оголошує вам війну");
             }else if(!Towns.Any(a=>a.Status==Treaty.Ally)&&(Towns.Any(a=>a!=t&&a.Status==Treaty.War)||force>power+2))
