@@ -319,8 +319,133 @@ namespace FoE {
     }
     static readonly string[] resourceNames={"Їжа","Деревина","Камінь","Мідь","Олово","Бронза","Жителі","Військо","Гроші"};
     static readonly int[] buildOrders={1,2,8,-1,-1,9,-1,-1,Settlement.Mine,Settlement.Foundry,Settlement.Centre,Settlement.Lodge,Settlement.Fishery};
-    static readonly string[] shortcuts={"F   Люди","G   Військо","X   Стій","V   Темп"};
-    static readonly KeyCode[] quickKeys={KeyCode.F,KeyCode.G,KeyCode.X,KeyCode.V};
+    // The command card changes with the selection: peasants build, soldiers form up and fight,
+    // and with nobody chosen it gathers the people and runs the settlement. Buildings and units
+    // are shown by photos of their own models, cut from one strip in Resources/Icons.
+    sealed class Tile {public string name,key,tip;public int photo=-1,sign=-1;public System.Action act;public bool locked,current;}
+    readonly System.Collections.Generic.List<Tile> card=new System.Collections.Generic.List<Tile>();
+    const int Photos=13,PeasantPhoto=10,SpearPhoto=11,MusketPhoto=12,AcademyPhoto=9;
+    static readonly int[] orderPhotos={0,1,2,SpearPhoto,AcademyPhoto,3,MusketPhoto,-1,4,5,6,7,8};
+    Texture2D photos;bool photosTried;
+    Texture2D Photo(){
+        if(!photosTried){
+            photosTried=true;var asset=Resources.Load<TextAsset>("Icons");
+            if(asset!=null){photos=new Texture2D(2,2,TextureFormat.RGBA32,false);photos.LoadImage(asset.bytes);photos.wrapMode=TextureWrapMode.Clamp;}
+        }
+        return photos;
+    }
+    void ReleasePhotos(){if(photos!=null)Destroy(photos);photos=null;photosTried=false;}
+    static string OrderKey(int i){return i==10?"-":i==11?"=":i==12?"[":""+(i+1)%10;}
+    bool Locked(int i){return i==2&&!s.Known(0)||i==3&&(!s.Known(2)||!s.HasBarracks)||i==6&&(!s.Known(7)||!s.HasBarracks)||i==8&&!s.Known(12)||i==9&&!s.Known(13);}
+    string OrderTip(int i){
+        if(i==3){
+            if(!s.Known(2))return SpearRoad();
+            if(!s.HasBarracks)return "6   Збудуйте казарму для найму списників";
+            if(s.Bronze<1)return "Немає бронзи   •   "+(s.Sites.Any(a=>a.K==Settlement.Foundry&&a.Ready)?"ливарні потрібні мідь, олово й деревина":"збудуйте ливарню (0)");
+        }
+        if(i==4&&!s.Learned)return "Академія наук   •   120 деревини, 60 каменю   •   відкриває науку";
+        if(i==8&&!s.Known(12))return "5   Наука → Гірництво";
+        if(i==9&&!s.Known(13))return s.Known(12)?"5   Наука → Лиття бронзи":"5   Наука → Гірництво → Лиття бронзи";
+        return tips[i];
+    }
+    Tile Order(int i){
+        int n=i;
+        return new Tile{name=i==7&&s.Raiders.Count>0?"До бою":i==6?(s.Known(9)?"Стрілець":"Мушкетер"):i==4?(s.Learned?"Наука":"Академія"):orders[i],
+            key=OrderKey(i),tip=OrderTip(i),photo=orderPhotos[i],sign=i,locked=Locked(i),act=()=>Act(n),
+            current=build>=0&&buildOrders[i]==build||i==4&&(science||build==Settlement.Academy)};
+    }
+    Tile Command(string name,string key,string tip,int photo,int sign,System.Action act,bool current=false){
+        return new Tile{name=name,key=key,tip=tip,photo=photo,sign=sign,act=act,current=current};
+    }
+    // The title of the card and its tiles for what is selected now.
+    string Deal(){
+        card.Clear();
+        bool army=s.People.Any(u=>u.Selected&&u.Soldier),hands=s.People.Any(u=>u.Selected&&!u.Soldier);
+        if(army){
+            card.Add(Command("Лінія","L","Шикування в лінію   •   ЛКМ на місце",-1,100,()=>ChooseFormation(FormationMode.Line),formation==FormationMode.Line));
+            card.Add(Command("Колона","C","Шикування колоною по двоє   •   ЛКМ на місце",-1,101,()=>ChooseFormation(FormationMode.Column),formation==FormationMode.Column));
+            card.Add(Order(7));
+            card.Add(Command("Збір","R","Точка збору казарми: сюди виходять новобранці",-1,102,NextBarracks,rallySite>=0));
+            card.Add(Order(3));card.Add(Order(6));
+            card.Add(Command("Стій","X","Зупинити вибраних",-1,103,()=>s.Stop()));
+            card.Add(Command("Розпустити","Del","Розпустити вибраних воїнів",-1,104,()=>s.Dismiss()));
+            return hands?"Загін":"Військо";
+        }
+        if(hands){
+            foreach(int i in new[]{0,1,2,5,8,9,10,11,12})card.Add(Order(i));
+            card.Add(Order(4));
+            return "Будівництво";
+        }
+        card.Add(Command("Робітники","F","Вибрати всіх робітників",PeasantPhoto,-1,()=>s.All()));
+        card.Add(Command("Вільні","I","Знайти робітників без роботи",PeasantPhoto,105,()=>FocusWorkers(Settlement.Duty.Idle)));
+        card.Add(Command("Військо","G","Вибрати всіх воїнів",SpearPhoto,-1,()=>s.Muster()));
+        card.Add(Order(4));
+        card.Add(Order(3));card.Add(Order(6));card.Add(Order(7));
+        card.Add(Command("Темп "+s.Rate+"×","V","Швидкість гри: 1×, 2×, 4×",-1,106,()=>Key(KeyCode.V),s.Rate>1));
+        return "Поселення";
+    }
+    void Card(float w,float y,float gw,float bh){
+        string title=Deal();
+        var head=new Rect(w-gw+3,y+4,gw-8,18);
+        Label(head,title.ToUpper(),12,brass,false,true);
+        Fill(new Rect(head.x,head.yMax,head.width,1),edge);
+        int columns=card.Count>8?5:4;
+        float cw=(gw-10)/columns,ch=(bh-30)/2;
+        for(int i=0;i<card.Count;i++){
+            var t=card[i];
+            var r=new Rect(w-gw+3+i%columns*cw,y+25+i/columns*ch,cw-3,ch-3);
+            bool hover=r.Contains(Event.current.mousePosition);
+            if(hover)hint=t.tip;
+            Frame(r,t.current?sea:hover?Hex(0x694a30):t.locked?iron:enamel);
+            if(t.current)Fill(new Rect(r.x+3,r.yMax-4,r.width-6,2),mint);
+            float side=Mathf.Min(r.width-8,r.height-22);
+            var pic=new Rect(r.center.x-side*.5f,r.y+2,side,side);
+            if(t.locked)GUI.color=new Color(.55f,.52f,.48f);
+            var strip=Photo();
+            if(t.photo>=0&&strip!=null)GUI.DrawTextureWithTexCoords(pic,strip,new Rect(t.photo/(float)Photos,0,1f/Photos,1));
+            else if(t.sign>=100)Sign(Inset(pic,side*.14f),t.sign);
+            else if(t.sign>=0)Insignia(Inset(pic,side*.06f),t.sign);
+            GUI.color=Color.white;
+            var badge=new Rect(r.x+3,r.y+3,t.key.Length>1?27:17,17);
+            Fill(badge,iron);Label(badge,t.key,12,brass,true,true);
+            Label(new Rect(r.x+2,r.yMax-20,r.width-4,18),t.name,cw<95?11:13,t.locked?muted:ivory,true,true);
+            if(t.locked){
+                var lockRect=new Rect(r.xMax-19,r.y+7,13,11);
+                Fill(new Rect(lockRect.x+2,lockRect.y-3,9,7),brass);
+                Fill(new Rect(lockRect.x+4,lockRect.y-1,5,5),iron);
+                Fill(lockRect,brass);Fill(new Rect(lockRect.x+5,lockRect.y+3,3,5),iron);
+            }
+            if(GUI.Button(r,GUIContent.none,GUIStyle.none))t.act();
+        }
+    }
+    // Drawn signs for commands that have no model: ranks, a flag, stop, dismissal, idleness and tempo.
+    void Sign(Rect r,int id){
+        float u=r.width/100;
+        if(id==100||id==101){
+            for(int j=0;j<(id==100?2:5);j++)for(int i=0;i<(id==100?5:2);i++){
+                float cx=id==100?14+i*18:38+i*24,cy=id==100?36+j*26:8+j*20;
+                Fill(new Rect(r.x+cx*u,r.y+cy*u,13*u,13*u),iron);Fill(new Rect(r.x+(cx+2)*u,r.y+(cy+2)*u,9*u,9*u),j==0?brass:ivory);
+            }
+        }else if(id==102){
+            Fill(new Rect(r.x+26*u,r.y+6*u,7*u,90*u),iron);Fill(new Rect(r.x+28*u,r.y+8*u,3*u,86*u),ivory);
+            for(int j=0;j<10;j++)Fill(new Rect(r.x+31*u,r.y+(8+j*4)*u,(50-4*j)*u,4*u),mint);
+        }else if(id==103){
+            Fill(new Rect(r.x+14*u,r.y+14*u,72*u,72*u),iron);Fill(new Rect(r.x+20*u,r.y+20*u,60*u,60*u),Hex(0xc0553c));
+            Fill(new Rect(r.x+32*u,r.y+32*u,36*u,36*u),ivory);
+        }else if(id==104){
+            Line(new Vector2(r.x+14*u,r.y+14*u),new Vector2(r.x+86*u,r.y+86*u),12*u,Hex(0xc0553c));
+            Line(new Vector2(r.x+86*u,r.y+14*u),new Vector2(r.x+14*u,r.y+86*u),12*u,Hex(0xc0553c));
+        }else if(id==105){
+            var strip=Photo();
+            if(strip!=null){GUI.color=new Color(.7f,.7f,.7f);GUI.DrawTextureWithTexCoords(r,strip,new Rect(PeasantPhoto/(float)Photos,0,1f/Photos,1));GUI.color=Color.white;}
+            Label(new Rect(r.x+52*u,r.y,48*u,40*u),"z z",Mathf.Max(10,(int)(22*u)),brass,true,true);
+        }else{
+            for(int k=0;k<2;k++)for(int j=0;j<24;j++){
+                float t=j/23f,hh=(1-t)*30*u;
+                Fill(new Rect(r.x+(12+k*40+t*36)*u,r.y+50*u-hh,2*u,2*hh),k<s.Rate/2+1?brass:edge);
+            }
+        }
+    }
     void Hud(float w,float h){
         float bh=BarH,y=h-bh,mw=bh*1.26f,gw=Mathf.Min(w*.41f,bh*3.4f),x=mw+10,sw=w-gw-x-6;
         Frame(new Rect(0,0,w,48),iron,true);
@@ -378,40 +503,7 @@ namespace FoE {
             Fill(new Rect(cx-3,cy-3,6,6),brass);
             Fill(new Rect(cx-1,cy-1,2,2),edge);
         }
-        hint=null;
-        for(int i=0;i<orders.Length;i++){
-            float cw=(gw-10)/7,ch=(bh-12)/2;
-            var r=new Rect(w-gw+3+i%7*cw,y+5+i/7*ch,cw-2,ch-2);
-            bool hover=r.Contains(Event.current.mousePosition);
-            bool locked=i==2&&!s.Known(0)||i==3&&(!s.Known(2)||!s.HasBarracks)||i==6&&(!s.Known(7)||!s.HasBarracks)||i==8&&!s.Known(12)||i==9&&!s.Known(13);
-            if(hover){
-                hint=tips[i];
-                if(i==3){
-                    if(!s.Known(2))hint=SpearRoad();
-                    else if(!s.HasBarracks)hint="6   Збудуйте казарму для найму списників";
-                    else if(s.Bronze<1)hint="Немає бронзи   •   "+(s.Sites.Any(a=>a.K==Settlement.Foundry&&a.Ready)?"ливарні потрібні мідь, олово й деревина":"збудуйте ливарню (0)");
-                }
-                if(i==4&&!s.Learned)hint="Академія наук   •   120 деревини, 60 каменю   •   відкриває науку";
-                if(i==8&&!s.Known(12))hint="5   Наука → Гірництво";
-                if(i==9&&!s.Known(13))hint=s.Known(12)?"5   Наука → Лиття бронзи":"5   Наука → Гірництво → Лиття бронзи";
-            }
-            bool current=build>=0&&buildOrders[i]==build||i==4&&(s.Research>=0||build==Settlement.Academy);
-            Frame(r,current?sea:hover?Hex(0x694a30):locked?iron:enamel);
-            if(current)Fill(new Rect(r.x+3,r.yMax-4,r.width-6,2),mint);
-            Fill(new Rect(r.x+3,r.y+3,17,17),iron);
-            float side=Mathf.Min(cw-12,ch-24);
-            if(locked)GUI.color=new Color(.64f,.6f,.55f);
-            Insignia(new Rect(r.center.x-side*.5f,r.y+3,side,side),i);GUI.color=Color.white;
-            Label(new Rect(r.x+6,r.y+4,16,17),i==10?"-":i==11?"=":i==12?"[":""+(i+1)%10,12,brass,false,true);
-            Label(new Rect(r.x+3,r.yMax-22,r.width-6,19),i==7&&s.Raiders.Count>0?"До бою":i==6?(s.Known(9)?"Стрілець":"Мушкетер"):i==4&&!s.Learned?"Академія":orders[i],cw<95?11:13,locked?muted:ivory,true,true);
-            if(locked){
-                var badge=new Rect(r.xMax-21,r.y+7,13,11);
-                Fill(new Rect(badge.x+2,badge.y-3,9,7),brass);
-                Fill(new Rect(badge.x+4,badge.y-1,5,5),iron);
-                Fill(badge,brass);Fill(new Rect(badge.x+5,badge.y+3,3,5),iron);
-            }
-            if(GUI.Button(r,GUIContent.none,GUIStyle.none))Act(i);
-        }
+        hint=null;Card(w,y,gw,bh);
         var lead=s.People.FirstOrDefault(a=>a.Selected);float size=Mathf.Min(bh-55,sw*.26f);
         var portrait=new Rect(x,y+10,size,size);GUI.DrawTexture(portrait,seal);
         if(lead==null)SiteIcon(Inset(portrait,12),0);else if(lead.Musket)Insignia(Inset(portrait,8),6);else Person(Inset(portrait,11),lead.Soldier?2:1);
@@ -419,10 +511,7 @@ namespace FoE {
         int troops=s.People.Count(a=>a.Selected&&a.Soldier);
         string who=lead==null?"Олов’яний брід":troops==0?"Робітники":troops==s.Selected?"Військо":"Змішаний загін";
         Label(new Rect(tx,y+7,tw,25),who+(lead==null?"":"   × "+s.Selected),17,ivory,false,true);
-        if(troops>0&&tw>=116){
-            if(Button(new Rect(tx,y+30,tw/2-1,24),tw<190?"L":"L  Лінія",formation==FormationMode.Line))ChooseFormation(FormationMode.Line);
-            if(Button(new Rect(tx+tw/2,y+30,tw/2,24),tw<190?"C":"C  Колона",formation==FormationMode.Column))ChooseFormation(FormationMode.Column);
-        }else Label(new Rect(tx,y+32,tw,21),Settlement.Ages[s.Era]+"   •   "+s.Science.Where((v,i)=>s.Known(i)).Count()+" / "+Settlement.Tech.Length,14,muted);
+        Label(new Rect(tx,y+32,tw,21),Settlement.Ages[s.Era]+"   •   "+s.Science.Where((v,i)=>s.Known(i)).Count()+" / "+Settlement.Tech.Length,14,muted);
         if(troops>0){
             int hp=0,max=0,guns=0;
             foreach(var u in s.People)if(u.Selected&&u.Soldier){hp+=u.HP;max+=u.MaxHP;if(u.Musket)guns++;}
@@ -437,7 +526,6 @@ namespace FoE {
         Label(bar,n<0?"5   Обрати дослідження":Settlement.Tech[n]+"   "+s.Seconds(n)+" с",tw<180?11:13,ivory,true,true);
         if(GUI.Button(bar,GUIContent.none,GUIStyle.none))Act(4);
         if(bh>=165)Label(new Rect(tx,y+92,tw,24),rallySite>=0?"ЛКМ — прапор, ПКМ — скасувати":troops>0?"Лінія або колона   •   ЛКМ підтвердити":"ПКМ   Рух або робота",12,muted);
-        for(int i=0;i<4;i++)if(Button(new Rect(x+i*sw/4,h-40,sw/4-3,32),shortcuts[i]))Key(quickKeys[i]);
         System.Array.Clear(workers,0,workers.Length);
         foreach(var worker in s.People)if(!worker.Soldier)workers[(int)s.WorkGroup(worker)]++;
         int columns=w>=900?6:w>=700?4:1;
@@ -491,7 +579,7 @@ namespace FoE {
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"beta 2.6   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"beta 2.7   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         float bw=(r.width-16)/3;
