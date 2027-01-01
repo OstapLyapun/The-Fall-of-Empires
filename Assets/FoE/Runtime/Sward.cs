@@ -7,7 +7,7 @@ namespace FoE {
     // each tuft a fan of tapered, curved blades. One static mesh, swayed by the Blades shader.
     // Buildings, trees and stones flatten it in the shader through the _Shade map, so the mesh is built once.
     Material blades; Mesh sward;
-    const float Spacing=.82f;
+    const float Spacing=.9f;
     static float Hash(int x,int y,int salt){
         unchecked{
             uint h=(uint)(x*374761393+y*668265263+salt*144665);
@@ -31,11 +31,13 @@ namespace FoE {
     }
     void BuildSward(){
         var pts=new List<V>();var cols=new List<Color32>();var along=new List<Vector2>();var roots=new List<Vector2>();var tris=new List<int>();
-        int nx=Mathf.CeilToInt(110/Spacing),ny=Mathf.CeilToInt(90/Spacing);
+        // The whole landscape mesh, margins included, so the map edge is grassy at full zoom-out.
+        int nx=Mathf.CeilToInt(132/Spacing),ny=Mathf.CeilToInt(112/Spacing);
         for(int j=0;j<ny;j++)for(int i=0;i<nx;i++){
-            float x=-7+(i+Hash(i,j,1))*Spacing,y=-7+(j+Hash(i,j,2))*Spacing;
+            float x=-18+(i+Hash(i,j,1))*Spacing,y=-18+(j+Hash(i,j,2))*Spacing;
             float dense=Patches(x,y,11);
-            if(Hash(i,j,3)>dense*1.35f-.12f||Bare(x,y))continue;
+            // Grass everywhere: thick in the patches, scattered single tufts between them.
+            if(Hash(i,j,3)>.3f+dense*.9f||Bare(x,y))continue;
             Tuft(x,y,dense,Hash(i,j,4),pts,cols,along,roots,tris);
         }
         sward=new Mesh();sward.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
@@ -46,7 +48,7 @@ namespace FoE {
     }
     void Tuft(float x,float y,float dense,float seed,List<V> pts,List<Color32> cols,List<Vector2> along,List<Vector2> roots,List<int> tris){
         var rng=new System.Random((int)(seed*1e7f));
-        int count=4+rng.Next(4);
+        int count=3+rng.Next(3);
         float tall=.32f+.42f*dense+.12f*(float)rng.NextDouble();
         // Drier, lighter grass along the patch edges; a few tufts go to seed.
         float dry=Mathf.Clamp01(1.15f-dense*1.5f+.25f*Noise(x*.5f,y*.5f,23));
