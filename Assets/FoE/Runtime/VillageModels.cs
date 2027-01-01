@@ -249,7 +249,34 @@ namespace FoE {
         }
         grove.Clear();grove.SetVertices(pts);grove.SetColors(tint);grove.SetUVs(0,tex);grove.SetUVs(1,off);grove.SetTriangles(tris,0);
         grove.bounds=new Bounds(new V(Settlement.W/2f,3,-Settlement.H/2f),new V(Settlement.W+14,22,Settlement.H+14));
-        shade.SetPixels32(pixels);shade.Apply(false);TintCoast();
+        shadeBase=pixels;PaintTrails();
+    }
+    // Trails (Settlement.Trails) over the shade of the buildings: the grass on them lies flat and, in a
+    // generated world, the coast skin paints them trodden earth. Repainted when a trail is added.
+    Color32[] shadeBase;int trailsShown=-1;float trailsAt;
+    void PaintTrails(){
+        var px=(Color32[])shadeBase.Clone();
+        if(coastTrail!=null)System.Array.Clear(coastTrail,0,coastTrail.Length);
+        if(s.Trails!=null)foreach(int c in s.Trails){
+            int x=c%Settlement.W,y=c/Settlement.W;
+            float r=.8f*8/(float)Settlement.Scale;
+            int cx=Mathf.RoundToInt((float)Settlement.PX(x)*8),cy=Mathf.RoundToInt((float)Settlement.PY(y)*8);
+            for(int j=-(int)r;j<=r;j++)for(int i=-(int)r;i<=r;i++){
+                int u=cx+i,v=cy+j;if(u<0||u>=768||v<0||v>=608)continue;
+                float d=(i*i+j*j)/(r*r);if(d>=1)continue;
+                int index=u+v*768;byte tone=(byte)Mathf.Min(px[index].r,255-40*Mathf.Min(1,1.6f*(1-d)));
+                px[index]=new Color32(tone,tone,tone,255);
+            }
+            if(coastTrail==null)continue;
+            int i0=Mathf.Max(0,(int)((x-1-ReliefX)/CoastStep)),i1=Mathf.Min(coastW-1,(int)((x+1-ReliefX)/CoastStep)+1);
+            int j0=Mathf.Max(0,(int)((y-1-ReliefY)/CoastStep)),j1=Mathf.Min(coastH-1,(int)((y+1-ReliefY)/CoastStep)+1);
+            for(int j=j0;j<=j1;j++)for(int i=i0;i<=i1;i++){
+                float dx=ReliefX+i*CoastStep-x,dy=ReliefY+j*CoastStep-y;
+                int v=i+j*coastW;coastTrail[v]=Mathf.Max(coastTrail[v],Mathf.Clamp01(1.4f*(1-Mathf.Sqrt(dx*dx+dy*dy)/.9f)));
+            }
+        }
+        shade.SetPixels32(px);shade.Apply(false);TintCoast();
+        trailsShown=s.Trails==null?0:s.Trails.Count;trailsAt=Time.unscaledTime+1;
     }
     void Winterize(){
         if(s.Winter==wintry)return;
@@ -393,6 +420,7 @@ namespace FoE {
     }
     void SyncModels(float dt){
         Winterize();SyncPreview();
+        if(shadeBase!=null&&(s.Trails==null?0:s.Trails.Count)!=trailsShown&&Time.unscaledTime>=trailsAt)PaintTrails();
         AnimateHarbour();
         // Ten turns a minute, as in the model's own animation.
         var turn=Quaternion.AngleAxis(-Time.time*60,MillAxis);
@@ -422,7 +450,7 @@ namespace FoE {
             if(!s.Paused){
                 if(walking){
                     pose.angle=Mathf.MoveTowardsAngle(pose.angle,Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg,dt*640*s.Rate);
-                    var next=V.MoveTowards(pose.pos,dest,dt*3.3f*s.Rate);
+                    var next=V.MoveTowards(pose.pos,dest,dt*(s.OnTrail(Mathf.RoundToInt(dest.x),Mathf.RoundToInt(-dest.z))?4.4f:3.3f)*s.Rate);
                     stride=V.Distance(next,pose.pos);pose.cycle+=stride*5.4f;pose.pos=next;
                 }
             }
