@@ -206,6 +206,35 @@ class VillageTest {
   d.Save(path);g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
   Check(g.People[2].Sick==300&&g.Contagion==d.Contagion,"illness saved");
  }
+ // A new game keeps a treasury: taxes in, wages and upkeep out, every minute; felled groves grow back.
+ static void Economy(){
+  var s=Settlement.Founding();
+  Check(s.Gold==Settlement.StartGold&&s.TaxLevel==1&&Settlement.New().Gold==0,"a new game starts with coin");
+  Run(s,Settlement.PayTime);Check(s.Gold==Settlement.StartGold+10,"five settlers pay 2 coins each: "+s.Gold);
+  s.SetTaxes(2);Check(s.Taxes==15&&s.TaxMood<0,"high taxes: more coin, less content");
+  s.SetTaxes(0);Check(s.Taxes==5&&s.TaxMood>0,"low taxes please");
+  s.SetTaxes(1);
+  s.Wood=s.Stone=2000;s.All();int p=Plot(s,s.Fit,30,36);s.Build(9,p%96,p/96);int barracks=s.Sites.Count-1;
+  Run(s,Settlement.BuildWork(9)/5+300);Check(s.Sites[barracks].Ready&&s.Costs==2,"a barracks costs 2 a minute");
+  s.People.Add(new Villager{X=s.People[0].X,Y=s.People[0].Y,Soldier=true});s.People.Add(new Villager{X=s.People[0].X,Y=s.People[0].Y,Soldier=true});
+  int workers=s.People.Count(u=>!u.Soldier);
+  Check(s.Wages==4&&s.Taxes==2*workers,"two soldiers draw 4 in wages");
+  int gold=s.Gold,wait=Settlement.PayTime-s.Tick%Settlement.PayTime;Run(s,wait);
+  Check(s.Gold==gold+s.Taxes-4-2,"payday: "+gold+" -> "+s.Gold);
+  s.Gold=0;s.SetTaxes(0);s.People.RemoveAll(u=>!u.Soldier&&u!=s.People[0]);
+  int troops=s.Troops;wait=Settlement.PayTime-s.Tick%Settlement.PayTime;Run(s,wait);
+  Check(s.Troops==troops-1&&s.Log.Any(l=>l.Contains("дезертирував")),"unpaid soldiers desert");
+  Check(s.Sites[barracks].Harm>0&&s.Log.Any(l=>l.Contains("утримання")),"unpaid upkeep lets a building decay");
+  var c=Settlement.New();int g0=c.Gold;Run(c,Settlement.PayTime*2);Check(c.Gold==g0,"no treasury in the classic valley");
+  // A felled grove grows back after five minutes, but not in winter and not under a building.
+  var f=Settlement.Founding();int tree=Pick(f,3);f.Sites[tree].Left=0;
+  Run(f,Settlement.RegrowTime+20);Check(f.Sites[tree].Left==Settlement.TreeWood&&f.Exists(f.Sites[tree]),"the grove grows back");
+  var w=Settlement.Founding();int t2=Pick(w,3);w.Sites[t2].Left=0;w.Tick=Settlement.SeasonTicks*3;Run(w,Settlement.SeasonTicks-10);
+  Check(w.Sites[t2].Left==0,"nothing grows in winter");
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  s.SetTaxes(2);s.Gold=77;s.Save(path);var g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
+  Check(g.Gold==77&&g.TaxLevel==2,"treasury saved");
+ }
  // Buildings can be pulled down: half back when finished, everything back when still going up.
  static void Demolition(){
   var s=Settlement.New();s.Wood=500;s.Stone=200;s.All();
@@ -258,7 +287,7 @@ class VillageTest {
  }
  static int Main(){
  try{
-  Worlds();Founding();Needs();Demolition();Hardship();
+  Worlds();Founding();Needs();Demolition();Hardship();Economy();
   Settlement s=Settlement.New();s.Paused=true;Run(s,10);Check(s.Tick==0,"pause");s.Paused=false;
   Check(!s.Build(8,33,43)&&!s.Build(1,27,32)&&s.Wood==120,"locked field and occupied plot");
   foreach(int k in new[]{3,6,7}){

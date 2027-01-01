@@ -20,6 +20,8 @@ namespace FoE {
     public int Dig;
     // Damage done by raiders, in units of building work; at the full work of the building it falls to ruin.
     [System.ComponentModel.DefaultValue(0)] public int Harm;
+    // Ticks a felled tree has spent growing back.
+    [System.ComponentModel.DefaultValue(0)] public int Grow;
     public bool Ready {get{return Work==0;}}
     public int Radius {get{return K==0||K==10||K==Settlement.Academy?3:Settlement.Ore(K)?0:K>=11||K==1||K==2||K==9||K==8?2:0;}}
     public bool Source {get{return (K>=3&&K<=8||Settlement.Ore(K))&&Ready&&Left>0;}}
@@ -146,7 +148,7 @@ namespace FoE {
     public static Settlement Founding(){
         var s=New();
         s.Sites.RemoveAll(a=>a.K==1||a.K==2);
-        s.HasHall=false;s.NeedsAcademy=true;s.Hardship=true;
+        s.HasHall=false;s.NeedsAcademy=true;s.Hardship=true;s.Gold=StartGold;
         s.Food=StartFood;s.Wood=StartWood;s.Stone=StartStone;
         s.StartNeighbours();
         s.People.RemoveRange(5,s.People.Count-5);
@@ -222,7 +224,7 @@ namespace FoE {
         s.Scatter(rng,15,East+3,FordA+(FordB>FordA?5:-5),2,2);
         for(int i=0;i<8;i++)s.People.Add(new Villager{X=hx+1+i%4*1.6,Y=hy+5+i/4*2,Selected=true});
         s.Sites.RemoveAll(a=>a.K==1||a.K==2);
-        s.HasHall=false;s.NeedsAcademy=true;s.Hardship=true;
+        s.HasHall=false;s.NeedsAcademy=true;s.Hardship=true;s.Gold=StartGold;
         s.Food=StartFood;s.Wood=StartWood;s.Stone=StartStone;
         s.StartNeighbours();
         s.People.RemoveRange(5,s.People.Count-5);
@@ -400,6 +402,50 @@ namespace FoE {
         v.Sick=SickTime;
         Note("Захворів житель"+(locals>Capacity?": тіснота":Food==0?": голод":": зараза від хворих")+". Хворий ходить і працює вдвічі повільніше");
     }
+    // The treasury of a new game: every minute the people pay taxes, the army its wages
+    // and every building its upkeep. An empty treasury loses soldiers and lets buildings decay.
+    [System.ComponentModel.DefaultValue(0)] public int Gold;
+    [System.ComponentModel.DefaultValue(1)] public int TaxLevel=1;
+    public const int PayTime=600,StartGold=60,Wage=2,RegrowTime=3000,TreeWood=75;
+    public static readonly string[] TaxNames={"Низькі","Звичайні","Високі"};
+    public static int Upkeep(int k){return k==2||k==Mine?1:k==9||k==Foundry||k==Centre?2:k==Academy?3:0;}
+    public int Taxes {get{return (TaxLevel+1)*People.Count(a=>a.Origin==0&&!a.Soldier);}}
+    public int Wages {get{return Wage*People.Count(a=>a.Origin==0&&a.Soldier);}}
+    public int Costs {get{return Sites.Where(a=>Breakable(a)).Sum(a=>Upkeep(a.K));}}
+    // Low taxes please the people, high ones anger them.
+    public int TaxMood {get{return TaxLevel==0?10:TaxLevel==2?-15:0;}}
+    public void SetTaxes(int level){
+        TaxLevel=Math.Max(0,Math.Min(2,level));
+        Note("Податки: "+TaxNames[TaxLevel].ToLower()+". "+Taxes+" монет за хвилину"+(TaxMood!=0?", задоволеність "+(TaxMood>0?"+":"")+TaxMood+"%":""));
+    }
+    void Economy(){
+        if(!Hardship)return;
+        // Felled groves grow back in five minutes, except in winter and where something now stands.
+        if(Tick%10==0&&!Winter)foreach(var a in Sites){
+            if(a.K<3||a.K>5||a.Left>0||(a.Grow+=10)<RegrowTime)continue;
+            if(Sites.Any(b=>b!=a&&b.Radius>0&&Exists(b)&&Distance(a.X,a.Y,b)<=b.Radius)||People.Any(u=>Cell(u)==a.X+a.Y*W)){a.Grow=RegrowTime-100;continue;}
+            a.Left=TreeWood;a.Grow=0;
+        }
+        if(Tick%PayTime!=0)return;
+        Gold+=Taxes;
+        int wages=Wages,costs=Costs;
+        if(Gold>=wages)Gold-=wages;
+        else{
+            Gold=0;
+            var deserter=People.LastOrDefault(a=>a.Soldier&&a.Origin==0);
+            if(deserter!=null){People.Remove(deserter);Note("Солдат дезертирував: у скарбниці немає на платню");}
+        }
+        if(Gold>=costs){Gold-=costs;return;}
+        Gold=0;
+        // Unpaid upkeep: the dearest building to keep falls into disrepair.
+        int worst=-1;
+        for(int i=0;i<Sites.Count;i++)if(Breakable(Sites[i])&&Upkeep(Sites[i].K)>0&&(worst<0||Upkeep(Sites[i].K)>Upkeep(Sites[worst].K)))worst=i;
+        if(worst<0)return;
+        var b2=Sites[worst];string name=Names[b2.K];
+        b2.Harm+=(BuildWork(b2.K)+5)/6;
+        if(b2.Harm>=BuildWork(b2.K)){Raze(worst);Note("Без утримання розвалилася — "+name);}
+        else Note("Немає грошей на утримання: занепадає — "+name);
+    }
     public const int StarveTime=600,MigrateTime=900;
     // Contentment follows food, room and peace; hunger kills, and contentment draws settlers in or drives them away.
     void Livelihood(){
@@ -413,7 +459,7 @@ namespace FoE {
         }else Hunger=0;
         if(Tick%100==0){
             var needs=Wants();
-            int target=40+(needs[0]?30:-30)+(needs[1]?15:-25)-(needs[2]?0:10)-(needs[3]?0:10);
+            int target=40+(needs[0]?30:-30)+(needs[1]?15:-25)-(needs[2]?0:10)-(needs[3]?0:10)+(Hardship?TaxMood:0);
             target=Math.Max(0,Math.Min(100,target));
             Mood+=Math.Sign(target-Mood)*Math.Min(5,Math.Abs(target-Mood));
         }
@@ -850,7 +896,7 @@ namespace FoE {
     public void Step(){
         if(Paused)return;
         Tick++;if(Tick%SeasonTicks==0)Seasonal();Politics();Defense();
-        Advance();Smelt();Mining();Livelihood();
+        Advance();Smelt();Mining();Livelihood();Economy();
         if(!Known(4)||Tick%4!=0)Consumption+=People.Count;
         while(Consumption>=600){Consumption-=600;Food=Math.Max(0,Food-1);}
         if(Sites[0].Ready&&Mood>=40&&Waiting<Capacity&&Food>=2*People.Count&&++Growth>=900){
@@ -935,7 +981,9 @@ namespace FoE {
                 if(!Trains(a)||a.Queue<0||a.Queue>PeasantQueue)a.Queue=0;
                 if(a.Queue==0||a.Birth<0||a.Birth>=PeasantTime)a.Birth=0;
             }
-            if(s.Copper<0||s.Tin<0||s.Bronze<0)throw new InvalidDataException();
+            if(s.Copper<0||s.Tin<0||s.Bronze<0||s.Gold<0)throw new InvalidDataException();
+            s.TaxLevel=Math.Max(0,Math.Min(2,s.TaxLevel));
+            foreach(var a in s.Sites)if(a.Grow<0||a.Grow>RegrowTime)a.Grow=0;
             if(s.PreferredBarracks<0||s.PreferredBarracks>=s.Sites.Count||s.Sites[s.PreferredBarracks].Rally<0)s.PreferredBarracks=-1;
             foreach(var town in s.Towns){
                 if(town.DealOffer<-1||town.DealOffer>Offers-1)town.DealOffer=-1;
