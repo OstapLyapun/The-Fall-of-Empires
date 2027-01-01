@@ -30,12 +30,34 @@ class HarbourTests {
         Check(!s.CanPlace(k,px,py),"overlap");
         for(int tick=0;tick<2000&&!a.Ready;tick++)s.Step();
         Check(a.Ready,"unreachable "+land);
+        int berth=s.Sites.IndexOf(a);
+        s.Gold=Settlement.BoatPrice-1;
+        Check(!s.BuyBoat(berth)&&a.Boat==null,"insufficient coin");
+        s.Gold=60;
+        Check(s.BuyBoat(berth)&&s.Gold==40&&!s.BuyBoat(berth)&&s.Gold==40,"one paid boat");
+        var boat=a.Boat;
+        Console.WriteLine("route "+land+" "+boat.Route.Length);
+        foreach(int cell in boat.Route)Check(Settlement.Water(cell%w,cell/w),"water only");
+        Check(boat.Route.Length>=2,"moving");
+        for(int t=0;t<50;t++)s.Step();
+        Check(boat.Tick==50&&boat.Trips==0,"outbound");
+        s.Paused=true;s.Step();s.Paused=false;Check(boat.Tick==50,"pause");
+        int savedTick=s.Tick;s.Tick=3*Settlement.SeasonTicks+1;s.Step();s.Tick=savedTick;
+        Check(boat.Tick==50,"frozen water");
         string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
         try{
             s.Save(path);s=Settlement.Load(path);
             int i=s.Sites.FindIndex(p=>p.K==k);
             Check(i>=0&&s.Sites[i].Ready&&Settlement.PortFacing(px,py)>=0,"restore");
-            Check(s.Demolish(i)&&s.CanPlace(k,px,py),"demolition");
+            boat=s.Sites[i].Boat;
+            Check(boat!=null&&boat.Tick==50&&boat.Route.Length>=2,"restore at sea");
+            for(int t=50;t<Settlement.TripTime-1;t++)s.Step();
+            Check(boat.Trips==0,"no early payout");
+            s.Consumption=0;int food=s.Food;s.Step();
+            Check(boat.Trips==1&&boat.Tick==0&&s.Food==food+5,"pay once at dock");
+            for(int t=0;t<Settlement.TripTime;t++)s.Step();
+            Check(boat.Trips==2,"repeat");
+            Check(s.Demolish(i)&&s.Sites[i].Boat==null&&s.CanPlace(k,px,py),"demolition");
         }finally{File.Delete(path);}
         Console.WriteLine("ok "+land);
     }

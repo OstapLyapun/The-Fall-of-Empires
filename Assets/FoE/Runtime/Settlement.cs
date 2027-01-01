@@ -7,6 +7,7 @@ using System.Xml.Serialization;
 namespace FoE {
  public class Place {
     public int K,X,Y,Left,Work;
+    public Settlement.FishingBoat Boat;
     [System.ComponentModel.DefaultValue(0)] public int Foreign;
     [XmlIgnore] public Place Marker;
     public int ModelKind {get{return Foreign>0?Foreign-1:K;}}
@@ -470,7 +471,7 @@ namespace FoE {
         var a=Sites[i];
         if(a.K==Mine)Release(i);
         foreach(var u in People)if(u.Job==i&&u.Carry==0)Idle(u);else if(u.Job==i)u.Job=-1;
-        a.K=Razed;a.Work=0;a.Queue=0;a.Melt=0;a.Dig=0;a.Rally=-1;a.Harm=0;
+        a.Boat=null;a.K=Razed;a.Work=0;a.Queue=0;a.Melt=0;a.Dig=0;a.Rally=-1;a.Harm=0;
         if(PreferredBarracks==i)PreferredBarracks=-1;
     }
     // A raider at the heart of the settlement also batters the nearest own building within reach.
@@ -1006,10 +1007,75 @@ namespace FoE {
         var grid=Grid();
         return Enumerable.Range(0,grid.Length).Where(i=>!grid[i]&&!People.Any(u=>Cell(u)==i)).OrderBy(i=>Distance(i%W,i/W,a)).DefaultIfEmpty(-1).First();
     }
+    public const int BoatPrice=20,BoatCatch=5,TripTime=200,RowTicks=8;
+    // Only the clock is saved. Rebuild the water route from the same coastline on load.
+    public class FishingBoat {
+        public int Tick,Trips;
+        [XmlIgnore] public int[] Route;
+        public int Sailing {get{return (Route.Length-1)*RowTicks;}}
+        public string State {get{return Tick<Sailing?"До місця лову":Tick<TripTime-Sailing?"Рибалить":"До порту";}}
+        public void Position(double fraction,out double x,out double y,out double angle){
+            double time=Math.Min(TripTime,Tick+fraction);
+            bool back=time>=TripTime-Sailing;
+            double distance=Math.Min(Sailing,back?TripTime-time:time)/RowTicks;
+            int i=Math.Min(Route.Length-2,(int)distance);
+            int a=Route[i],b=Route[i+1],dx=b%W-a%W,dy=b/W-a/W;
+            x=a%W+(distance-i)*dx;y=a/W+(distance-i)*dy;
+            angle=Math.Atan2(dy,dx)*180/Math.PI+(back?180:0);
+        }
+    }
+    // Start between the jetties. Search connected water only, favouring open water
+    // straight ahead. On a narrow river follow the bank once clear of the piers.
+    static int[] FishingRoute(Place port){
+        int d=PortFacing(port.X,port.Y);
+        if(d<0)return null;
+        int dx=d==1?1:d==3?-1:0,dy=d==0?-1:d==2?1:0;
+        int start=port.X+dx*4+(port.Y+dy*4)*W;
+        var prev=new int[W*H];var depth=new int[W*H];
+        var queue=new Queue<int>();queue.Enqueue(start);prev[start]=start+1;
+        int best=start,score=0;
+        int[] steps={dx+dy*W,-dy+dx*W,dy-dx*W,-dx-dy*W};
+        while(queue.Count>0){
+            int cell=queue.Dequeue();
+            if(depth[cell]>=11)continue;
+            foreach(int step in steps){
+                int next=cell+step,x=next%W,y=next/W;
+                if(next<0||next>=prev.Length||Math.Abs(x-cell%W)>1||prev[next]!=0||!Water(x,y))continue;
+                int forward=(x-port.X)*dx+(y-port.Y)*dy;
+                int side=Math.Abs((x-port.X)*dy-(y-port.Y)*dx);
+                if(forward<5||forward<=7&&side>0&&side<5)continue;
+                prev[next]=cell+1;depth[next]=depth[cell]+1;queue.Enqueue(next);
+                int value=forward*3+side;
+                if(value>score){score=value;best=next;}
+            }
+        }
+        if(best==start)return null;
+        var path=new int[depth[best]+1];
+        for(int i=path.Length-1;i>=0;i--){path[i]=best;best=prev[best]-1;}
+        return path;
+    }
+    public bool BuyBoat(int site){
+        if(site<0||site>=Sites.Count)return false;
+        var a=Sites[site];
+        if(a.K!=Port||!a.Ready||a.Harm>0||a.Boat!=null)return false;
+        if(Gold<BoatPrice){Notice="Човен коштує "+BoatPrice+" монет";return false;}
+        var route=FishingRoute(a);
+        if(route==null){Notice="Немає виходу на воду";return false;}
+        Gold-=BoatPrice;a.Boat=new FishingBoat{Route=route};
+        Note("Рибальський човен придбано");return true;
+    }
+    void Fishing(){
+        if(Winter||World!=null)return;
+        foreach(var a in Sites){
+            if(a.Boat==null||a.K!=Port||!a.Ready||a.Harm>0)continue;
+            if(++a.Boat.Tick<TripTime)continue;
+            a.Boat.Tick=0;a.Boat.Trips++;Food+=BoatCatch;
+        }
+    }
     public void Step(){
         if(Paused)return;
         Tick++;if(Tick%SeasonTicks==0)Seasonal();Politics();Defense();
-        Advance();Smelt();Saw();Mining();Livelihood();Economy();
+        Advance();Smelt();Saw();Mining();Livelihood();Economy();Fishing();
         if(!Known(4)||Tick%4!=0)Consumption+=People.Count;
         while(Consumption>=600){Consumption-=600;Food=Math.Max(0,Food-1);}
         if(Sites[0].Ready&&Mood>=40&&Waiting<Capacity&&Food>=2*People.Count&&++Growth>=900){
@@ -1090,6 +1156,12 @@ namespace FoE {
             foreach(var a in s.Sites){
                 if(a.K!=9||a.Rally<-1||a.Rally>=W*H)a.Rally=-1;
                 if(a.K==Sawmill?a.Melt<0||a.Melt>=SawTime:a.K!=Foundry||a.Melt<0||a.Melt>=MeltTime)a.Melt=0;
+                if(a.Boat!=null){
+                    var boat=a.Boat;
+                    if(a.K!=Port||!a.Ready||boat.Tick<0||boat.Tick>=TripTime||boat.Trips<0)throw new InvalidDataException();
+                    boat.Route=FishingRoute(a);
+                    if(boat.Route==null)throw new InvalidDataException();
+                }
                 if(a.Harm<0||a.Harm>=BuildWork(a.K)||!Breakable(a))a.Harm=0;
                 if(!Trains(a)||a.Queue<0||a.Queue>PeasantQueue)a.Queue=0;
                 if(a.Queue==0||a.Birth<0||a.Birth>=PeasantTime)a.Birth=0;
