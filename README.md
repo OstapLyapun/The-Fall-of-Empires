@@ -1,12 +1,12 @@
 # The Fall of Empires — Олов’яний брід
 
-## Завантажити beta 2.4 · Windows x64
+## Завантажити beta 2.5 · Windows x64
 
-**[Завантажити The Fall of Empires beta 2.4 (.zip, 65 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-2.4-Windows.zip)**
+**[Завантажити The Fall of Empires beta 2.5 (.zip, 65 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-2.5-Windows.zip)**
 
-Розпакуйте архів. Відкрийте теку `TheFallOfEmpires-beta-2.4` і запустіть `TheFallOfEmpires.exe`. Не переміщуйте його окремо від інших файлів теки. Unity Hub не потрібен.
+Розпакуйте архів. Відкрийте теку `TheFallOfEmpires-beta-2.5` і запустіть `TheFallOfEmpires.exe`. Не переміщуйте його окремо від інших файлів теки. Unity Hub не потрібен.
 
-Та сама гра одним файлом: [beta 2.4 (.exe, 65 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-2.4-Windows.exe). Під час першого запуску EXE розпаковує гру в `%LOCALAPPDATA%\TheFallOfEmpires\Windows` і відкриває її. Для повторного запуску використовуйте той самий EXE.
+Та сама гра одним файлом: [beta 2.5 (.exe, 65 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-2.5-Windows.exe). Під час першого запуску EXE розпаковує гру в `%LOCALAPPDATA%\TheFallOfEmpires\Windows` і відкриває її. Для повторного запуску використовуйте той самий EXE.
 
 Деякі антивіруси, зокрема Захисник Windows, блокують цей EXE як вірус. Він не має цифрового підпису й сам розпаковує та запускає гру, а так поводяться й шкідливі завантажувачі. Якщо EXE блокується, завантажте ZIP.
 
@@ -25,7 +25,7 @@
 
 **Як з’являється перший склад.** П’ятеро поселенців виходять на збір їжі, деревини й каменю. Коли до табору принесуть 35 деревини та 5 каменю, будівельник вирушить на ділянку. Після його прибуття з’явиться фундамент. Далі робітники зведуть стовпи й крокви. Якщо всі підуть, робота зупиниться.
 
-Це переносна версія зі скриптами та моделями beta 2.4 і програвачем Unity від 0.15. Нові версії нумеруються як beta 1.0, beta 1.1 і далі. Файли не мають цифрового підпису. [Код програми запуску](Downloads/Launcher.cs). Попередні версії: [beta 2.3 (.exe, 65 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-2.3-Windows.exe), [beta 2.2 (.exe, 65 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-2.2-Windows.exe), [beta 2.1 (.exe, 64 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-2.1-Windows.exe), [beta 2.0 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-2.0-Windows.exe), [beta 1.9 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.9-Windows.exe), [beta 1.8 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.8-Windows.exe), [тестова збірка з ботами-поселенцями на базі beta 1.8 (.zip, 68 МіБ)](Downloads/TheFallOfEmpires-Settlers-Windows.zip?raw=true), [beta 1.7 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.7-Windows.exe), [beta 1.6 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.6-Windows.exe), [beta 1.5 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.5-Windows.exe), [beta 1.4 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.4-Windows.exe), [beta 1.3 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.3-Windows.exe), [beta 1.2 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.2-Windows.exe), [beta 1.1 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.1-Windows.exe), [beta 1.0 (.exe, 61 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.0-Windows.exe), [0.18 (.exe, 60 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.18-Windows.exe), [0.17 (.exe, 50 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.17-Windows.exe), [0.16 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.16-Windows.exe).
+Це переносна версія зі скриптами та моделями beta 2.5 і програвачем Unity від 0.15. Нові версії нумеруються як beta 1.0, beta 1.1 і далі. Файли не мають цифрового підпису. [Код програми запуску](Downloads/Launcher.cs). Попередні версії: [beta 2.4 (.exe, 65 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-2.4-Windows.exe), [beta 2.3 (.exe, 65 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-2.3-Windows.exe), [beta 2.2 (.exe, 65 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-2.2-Windows.exe), [beta 2.1 (.exe, 64 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-2.1-Windows.exe), [beta 2.0 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-2.0-Windows.exe), [beta 1.9 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.9-Windows.exe), [beta 1.8 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.8-Windows.exe), [тестова збірка з ботами-поселенцями на базі beta 1.8 (.zip, 68 МіБ)](Downloads/TheFallOfEmpires-Settlers-Windows.zip?raw=true), [beta 1.7 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.7-Windows.exe), [beta 1.6 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.6-Windows.exe), [beta 1.5 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.5-Windows.exe), [beta 1.4 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.4-Windows.exe), [beta 1.3 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.3-Windows.exe), [beta 1.2 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.2-Windows.exe), [beta 1.1 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.1-Windows.exe), [beta 1.0 (.exe, 61 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.0-Windows.exe), [0.18 (.exe, 60 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.18-Windows.exe), [0.17 (.exe, 50 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.17-Windows.exe), [0.16 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.16-Windows.exe).
 
 ## План розробки
 
@@ -42,6 +42,38 @@
 - Робітники рубають дерева, збирають їжу, добувають камінь і руду на спільній мапі. Робота на будівництві починається після прибуття робітників. За нестачі їжі діють голод і міграція.
 - Міста досліджують технології, будують копальні й ливарні, виплавляють бронзу та наймають мушкетерів через чергу казарми. Обмін віднімає саме той товар, який ви купили.
 - Після захоплення наявні споруди й недобудови переходять до вас. Автоматичної контратаки з нових бійців у цих поселеннях немає.
+
+## Нове в beta 2.5
+
+Ця версія починає етап 4 генерального плану, «Економіка»: гроші, податки, платня військовим, утримання будівель і відновлення лісів. Як і правила beta 2.4, усе це діє в новій грі. Старі збереження й тренувальна долина грають як раніше.
+
+**Скарбниця.** Праворуч від «Військо» з’явилася комірка «Гроші». Поселенці приносять 60 монет, а поруч видно, скільки скарбниця отримує чи втрачає за хвилину. Рахунок ведеться щохвилини:
+- **Податки:** кожен житель, який не служить у війську, платить 1, 2 чи 3 монети.
+- **Платня:** кожен солдат отримує 2 монети.
+- **Утримання будівель:**
+
+| Будівля | Монет за хвилину |
+|---|---|
+| Академія наук | 3 |
+| Казарма, ливарня, центр міста | по 2 |
+| Склад, копальня | по 1 |
+| Житла й поля | безкоштовно |
+
+Наведіть курсор на «Гроші», щоб побачити прибутки й витрати за хвилину.
+
+**Податки.** Клік по «Гроші» або клавіша **T** перемикає податки:
+
+| Податки | Монет з жителя | Задоволеність |
+|---|---|---|
+| Низькі | 1 | +10% |
+| Звичайні | 2 | без змін |
+| Високі | 3 | −15% |
+
+Вплив податків видно також у панелі потреб під «Жителями».
+
+**Порожня скарбниця.** Якщо не вистачає на платню, один солдат дезертирує. Якщо не вистачає на утримання, найдорожча в утриманні будівля занепадає так само, як від удару ворога. Її можна полагодити робітниками, а покинута розвалюється після шести таких хвилин.
+
+**Ліси відростають.** Вирубаний гай знову виростає через 5 хвилин з повним запасом деревини. Узимку дерева не ростуть. На місці, де тепер стоїть будівля або людина, гай не відросте.
 
 ## Нове в beta 2.4
 

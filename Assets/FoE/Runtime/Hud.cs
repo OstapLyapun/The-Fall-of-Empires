@@ -65,12 +65,33 @@ namespace FoE {
         var box=new Rect(at.x,at.y,300,34+22*4);
         Frame(box,iron,true);
         Label(new Rect(box.x+10,box.y+6,280,20),"Потреби жителів  •  задоволеність "+s.Mood+"%",14,brass,false,true);
+        if(s.Hardship&&s.TaxMood!=0){
+            box.height+=22;Frame(box,iron,true);
+            Label(new Rect(box.x+10,box.y+6,280,20),"Потреби жителів  •  задоволеність "+s.Mood+"%",14,brass,false,true);
+            Label(new Rect(box.x+28,box.y+30+22*4,260,20),"Податки "+Settlement.TaxNames[s.TaxLevel].ToLower()+"  "+(s.TaxMood>0?"+":"")+s.TaxMood+"%",13,s.TaxMood>0?mint:Hex(0xffaa82),false);
+        }
         for(int i=0;i<4;i++){
             var row=new Rect(box.x+10,box.y+30+22*i,280,20);
             Fill(new Rect(row.x,row.y+5,10,10),met[i]?mint:Hex(0xe0603f));
             Label(new Rect(row.x+18,row.y,90,20),Settlement.NeedNames[i],14,ivory,false);
             Label(new Rect(row.x+104,row.y,176,20),detail[i],13,met[i]?muted:Hex(0xffaa82),false);
         }
+    }
+    // Under the treasury: what comes in and goes out every minute, and the tax level.
+    Vector2 treasuryAt;
+    void Treasury(Vector2 at){
+        int taxes=s.Taxes,wages=s.Wages,costs=s.Costs,net=taxes-wages-costs;
+        var box=new Rect(at.x,at.y,330,34+22*5);
+        Frame(box,iron,true);
+        Label(new Rect(box.x+10,box.y+6,310,20),"Скарбниця  •  "+s.Gold+" монет",14,brass,false,true);
+        string[] names={"Податки ("+Settlement.TaxNames[s.TaxLevel].ToLower()+")","Платня війську","Утримання будівель","За хвилину"};
+        int[] sums={taxes,-wages,-costs,net};
+        for(int i=0;i<4;i++){
+            var row=new Rect(box.x+10,box.y+30+22*i,310,20);
+            Label(new Rect(row.x,row.y,200,20),names[i],14,i==3?brass:ivory,false,i==3);
+            Label(new Rect(row.x+210,row.y,90,20),(sums[i]>0?"+":"")+sums[i],14,sums[i]<0?Hex(0xffaa82):sums[i]>0?mint:muted,false,i==3);
+        }
+        Label(new Rect(box.x+10,box.y+30+22*4,310,20),"Клік або T — змінити податки",12,muted,false);
     }
     void InitHud(){
         timber=new Texture2D(256,128,TextureFormat.RGBA32,false);
@@ -272,7 +293,7 @@ namespace FoE {
         if(!s.Smelted)return s.Sites.Any(a=>a.K==Settlement.Foundry&&a.Ready)?"Ливарні потрібні 2 міді, 1 олово й 1 деревина":"0   Збудуйте ливарню й виплавте першу бронзу";
         return s.Known(1)?"5   Наука → Бронзові списи":"5   Наука → Знаряддя → Бронзові списи";
     }
-    static readonly string[] resourceNames={"Їжа","Деревина","Камінь","Мідь","Олово","Бронза","Жителі","Військо"};
+    static readonly string[] resourceNames={"Їжа","Деревина","Камінь","Мідь","Олово","Бронза","Жителі","Військо","Гроші"};
     static readonly int[] buildOrders={1,2,8,-1,-1,9,-1,-1,Settlement.Mine,Settlement.Foundry,Settlement.Centre};
     static readonly string[] shortcuts={"F   Люди","G   Військо","X   Стій","V   Темп"};
     static readonly KeyCode[] quickKeys={KeyCode.F,KeyCode.G,KeyCode.X,KeyCode.V};
@@ -281,26 +302,35 @@ namespace FoE {
         Frame(new Rect(0,0,w,48),iron,true);
         bool compact=w<1160;
         float buttons=compact?230:342,clockWidth=compact?112:160,quality=w>=1460?126:0;
-        float step=(w-buttons-clockWidth-quality-14)/8;
-        for(int i=0;i<8;i++){
+        // A new game adds the treasury to the bar.
+        int cells=s.Hardship?9:8;
+        float step=(w-buttons-clockWidth-quality-14)/cells;
+        for(int i=0;i<cells;i++){
             float a=7+step*i;
             bool showIcon=step>=91;
             if(showIcon){
                 var icon=new Rect(a,6,35,35);GUI.DrawTexture(icon,seal);icon=Inset(icon,4);
                 if(i<3)SiteIcon(icon,i==0?7:i==1?4:6);
                 else if(i<6){GUI.color=i==3?copperTint:i==4?tinTint:brass;SiteIcon(icon,6);GUI.color=Color.white;}
-                else Person(icon,i==6?1:2);
+                else if(i<8)Person(icon,i==6?1:2);
+                else{GUI.color=Hex(0xf2c44e);GUI.DrawTexture(Inset(icon,3),seal);GUI.color=Hex(0x8a5a12);GUI.DrawTexture(Inset(icon,9),seal);GUI.color=Color.white;}
             }
             float pad=showIcon?38:0;
             string value=i==0?s.Food.ToString():i==1?s.Wood.ToString():i==2?s.Stone.ToString():
                 i==3?s.Copper.ToString():i==4?s.Tin.ToString():i==5?s.Bronze.ToString():
-                i==6?s.People.Count+"/"+s.Capacity:s.Troops.ToString();
+                i==6?s.People.Count+"/"+s.Capacity:i==7?s.Troops.ToString():s.Gold.ToString();
             // Next to the population: contentment, red when people are about to leave.
-            Label(new Rect(a+pad,5,step-pad-3,16),resourceNames[i]+(i==6?"  "+s.Mood+"%":""),step-pad<65?11:12,i==6&&s.Mood<=25?Hex(0xffaa82):brass,!showIcon);
+            int net=s.Taxes-s.Wages-s.Costs;
+            Label(new Rect(a+pad,5,step-pad-3,16),resourceNames[i]+(i==6?"  "+s.Mood+"%":i==8?"  "+(net>=0?"+":"")+net:""),step-pad<65?11:12,i==6&&s.Mood<=25||i==8&&net<0?Hex(0xffaa82):brass,!showIcon);
             Label(new Rect(a+pad,20,step-pad-3,22),value,value.Length>5?13:16,
                 i==6&&s.Waiting>=s.Capacity?Hex(0xffaa82):ivory,!showIcon,true);
             Fill(new Rect(a+step-3,10,1,28),edge);
-            if(i==6&&new Rect(a,0,step,48).Contains(Event.current.mousePosition))needsAt=new Vector2(a,50);
+            var cell=new Rect(a,0,step,48);
+            if(i==6&&cell.Contains(Event.current.mousePosition))needsAt=new Vector2(a,50);
+            if(i==8&&cell.Contains(Event.current.mousePosition)){
+                treasuryAt=new Vector2(Mathf.Min(a,w-336),50);
+                if(Event.current.type==EventType.MouseDown&&Event.current.button==0){s.SetTaxes((s.TaxLevel+1)%3);Event.current.Use();}
+            }
         }
         if(Button(new Rect(w-buttons-quality-clockWidth,7,clockWidth-3,34),Settlement.Seasons[s.Season]+"  "+s.Clock,s.Paused||s.Winter))s.Paused=!s.Paused;
         if(quality>0&&Button(new Rect(w-buttons-quality,7,quality-3,34),economy?"F6  Економний":"F6  Деталі",economy))Key(KeyCode.F6);
@@ -403,6 +433,7 @@ namespace FoE {
             if(Button(new Rect(8+half,y-30,half,28),"Зняти прапор")){s.ClearRally(rallySite);rallySite=-1;}
         }else Label(new Rect(15,y-30,noticeWidth-16,29),formation!=FormationMode.Off?"ЛКМ  Шикувати    ПКМ  Скасувати":(build>=0?"ЛКМ   Розмістити     ПКМ   Скасувати":s.Notice),14,ivory);
         if(needsAt.y>0){Wants(needsAt);needsAt=Vector2.zero;}
+        if(treasuryAt.y>0){Treasury(treasuryAt);treasuryAt=Vector2.zero;}
         if(hint!=null&&rallySite<0&&formation==FormationMode.Off&&!council){
             float tipWidth=Mathf.Min(490,w-12);
             var tipBox=new Rect(w-tipWidth-6,y-88,tipWidth,54);
@@ -436,7 +467,7 @@ namespace FoE {
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"beta 2.4   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"beta 2.5   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         float bw=(r.width-16)/3;

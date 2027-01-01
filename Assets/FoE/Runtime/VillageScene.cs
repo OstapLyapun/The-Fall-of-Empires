@@ -287,6 +287,7 @@ namespace FoE {
         if(k==KeyCode.F)s.All();if(k==KeyCode.X)s.Stop();
         if(k==KeyCode.Delete)s.Dismiss();
         if(k==KeyCode.J)journal=!journal;
+        if(k==KeyCode.T&&s.Hardship)s.SetTaxes((s.TaxLevel+1)%3);
         if(k==KeyCode.P)CouncilToggle();
         if(k==KeyCode.V)s.Rate=s.Rate==4?1:s.Rate*2;
         if(k==KeyCode.Escape){build=-1;science=false;journal=false;council=false;opened=-1;}
