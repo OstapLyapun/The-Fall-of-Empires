@@ -579,11 +579,11 @@ namespace FoE {
         return idle.Count;
     }
     // The sandbox (god mode): all science is known, stores never run dry, buildings stand at once
-    // and anything can be put on the map: people, soldiers of both sides, frigates, trees, rocks, ore and deer.
+    // and anything can be put on the map: people, soldiers and frigates of both sides, trees, rocks, ore and deer.
     [System.ComponentModel.DefaultValue(false)] public bool Sandbox;
     public const int Plenty=99999,GodFoe=-1;
-    public static readonly string[] Spawns={"Селянин","Мечник","Списник","Мушкетер","Ворог-мечник","Ворог-списник","Ворог-стрілець","Фрегат","Дуб","Сосна","Камінь","Ягоди","Мідь","Олово","Олені","Прибрати"};
-    public const int SpawnFrigate=7,SpawnRemove=15;
+    public static readonly string[] Spawns={"Селянин","Мечник","Списник","Мушкетер","Ворог-мечник","Ворог-списник","Ворог-стрілець","Фрегат","Ворог-фрегат","Дуб","Сосна","Камінь","Ягоди","Мідь","Олово","Олені","Прибрати"};
+    public const int SpawnFrigate=7,SpawnCorsair=8,SpawnRemove=16;
     public void Godlike(){
         Sandbox=true;NeedsAcademy=false;Smelted=true;
         for(int i=0;i<Tech.Length;i++)Science[i]=Duration[i];
@@ -603,12 +603,13 @@ namespace FoE {
     public bool Spawn(int what,int x,int y){
         if(!Sandbox||what<0||what>=Spawns.Length||x<0||y<0||x>=W||y>=H)return false;
         if(what==SpawnRemove)return Remove(x,y);
-        if(what==SpawnFrigate){
-            if(!Water(x,y)||Fleet.Any(f=>Math.Abs(f.X-x)<2&&Math.Abs(f.Y-y)<2)){Notice="Фрегат ставлять на воду, не впритул до іншого";return false;}
-            Fleet.Add(new Frigate{X=x,Y=y});Note("З'явився фрегат");return true;
+        if(what==SpawnFrigate||what==SpawnCorsair){
+            if(!Water(x,y)||Fleet.Concat(Corsairs).Any(f=>Math.Abs(f.X-x)<2&&Math.Abs(f.Y-y)<2)){Notice="Фрегат ставлять на воду, не впритул до іншого";return false;}
+            if(what==SpawnFrigate){Fleet.Add(new Frigate{X=x,Y=y});Note("З'явився фрегат");return true;}
+            Corsairs.Add(new Frigate{X=x,Y=y,Angle=180,Origin=GodFoe});Note("З'явився ворожий фрегат. Він іде на ваші кораблі й берег");return true;
         }
-        if(what>=8){
-            int k=new[]{3,4,6,7,14,15,Deer}[what-8];
+        if(what>SpawnCorsair){
+            int k=new[]{3,4,6,7,14,15,Deer}[what-SpawnCorsair-1];
             if(Water(x,y)||FreeCell(x,y,0)!=x+y*W||Sites.Any(a=>a.X==x&&a.Y==y)){Notice="Тут зайнято: виберіть вільну клітинку суходолу";return false;}
             Add(k,x,y);Note("З'явилося — "+Names[k]);return true;
         }
@@ -626,6 +627,8 @@ namespace FoE {
     bool Remove(int x,int y){
         var ship=Fleet.FirstOrDefault(f=>(f.X-x)*(f.X-x)+(f.Y-y)*(f.Y-y)<=4);
         if(ship!=null){Fleet.Remove(ship);Note("Фрегат прибрано");return true;}
+        ship=Corsairs.FirstOrDefault(f=>(f.X-x)*(f.X-x)+(f.Y-y)*(f.Y-y)<=4);
+        if(ship!=null){Corsairs.Remove(ship);Note("Ворожий фрегат прибрано");return true;}
         int foe=Raiders.FindIndex(e=>(e.X-x)*(e.X-x)+(e.Y-y)*(e.Y-y)<=2.25);
         if(foe>=0){RemoveEnemy(foe);Note("Ворога прибрано");return true;}
         var own=People.Where(u=>!u.Inside&&(u.X-x)*(u.X-x)+(u.Y-y)*(u.Y-y)<=2.25).OrderBy(u=>(u.X-x)*(u.X-x)+(u.Y-y)*(u.Y-y)).FirstOrDefault();
@@ -1213,7 +1216,8 @@ namespace FoE {
     void Defense(){
         Train();
         foreach(var a in People)if(a.Reload>0)a.Reload--;
-        if(Raiders.Count==0)return;
+        Broadsides();
+        if(Raiders.Count==0){Toll(People.Where(u=>u.Soldier).ToList());return;}
         bool exercise=Raiders.Any(e=>e.Origin==0);
         var army=People.Where(u=>u.Soldier).ToList();
         foreach(var u in army){
@@ -1223,7 +1227,6 @@ namespace FoE {
             if(t==null||Range(u,t)>r)t=Raiders.OrderBy(z=>Range(u,z)).First();
             if(Range(u,t)<=r)Fire(u,t,u.Musket?(Known(9)?55:37):u.Sword?SwordHit:(Known(5)?65:45),u.Musket?GunDelay:u.Sword?SwordDelay:9);
         }
-        Broadsides();
         foreach(var e in Raiders){
             if(e.Reload>0)e.Reload--;
             var near=army.OrderBy(u=>Range(e,u)).FirstOrDefault();
@@ -1274,18 +1277,26 @@ namespace FoE {
             if(e.Path.Count==0)continue;
             if(!March(e)){Route(e,goal);if(goal>0)e.Job=goal;}
         }
-        foreach(var u in army.Concat(Raiders)){u.HP-=u.Damage;u.Damage=0;}
-        People.RemoveAll(u=>u.Soldier&&u.HP<=0);
-        if(Fleet.RemoveAll(f=>f.HP<=0)>0)Note("Фрегат потоплено");
-        for(int i=Raiders.Count-1;i>=0;i--)if(Raiders[i].HP<=0){
-            int origin=Raiders[i].Origin;if(origin>0&&origin<=Towns.Count)Towns[origin-1].Losses++;
-            RemoveEnemy(i);
-        }
+        Toll(army);
         if(Hall<=0){
             Raiders.Clear();foreach(var u in army)u.Target=-1;
             Hall=500;Waves=0;Food=Math.Max(0,Food-20);Wood=Math.Max(0,Wood-20);
             Note((HasHall?"Залу":"Поселення")+" пограбовано. Втрачено до 20 їжі та 20 деревини");
         }else if(exercise&&!Raiders.Any(e=>e.Origin==0)){Waves++;Hall=500;Note("Оборона успішна! Відбито нападів — "+Waves);}
+    }
+    // The wounds of the tick: the fallen leave the field and sunk ships the water.
+    void Toll(List<Villager> army){
+        foreach(var u in army.Concat(Raiders)){u.HP-=u.Damage;u.Damage=0;}
+        People.RemoveAll(u=>u.Soldier&&u.HP<=0);
+        if(Fleet.RemoveAll(f=>f.HP<=0)>0)Note("Фрегат потоплено");
+        foreach(var c in Corsairs.Where(c=>c.HP<=0).ToList()){
+            if(c.Origin>0&&c.Origin<=Towns.Count){var t=Towns[c.Origin-1];t.Losses++;t.Shipyard=Tick+CorsairDelay;}
+            Corsairs.Remove(c);Note("Ворожий фрегат потоплено");
+        }
+        for(int i=Raiders.Count-1;i>=0;i--)if(Raiders[i].HP<=0){
+            int origin=Raiders[i].Origin;if(origin>0&&origin<=Towns.Count)Towns[origin-1].Losses++;
+            RemoveEnemy(i);
+        }
     }
     void Seasonal(){
         if(Winter){Note(Landform<0?"Зима: річка замерзла. Її можна перейти будь-де, і ворог теж":"Зима: вода замерзла. Її можна перейти будь-де, і ворог теж");return;}
@@ -1376,7 +1387,8 @@ namespace FoE {
     }
     // The frigate: a warship built at a port once shipbuilding is known, of planks, bronze for the guns,
     // timber and coin. It sails only over water, stands still in the winter ice, and its guns fire on
-    // enemy soldiers within FrigateReach cells; enemy musketeers within eight cells fire back.
+    // enemy ships, then enemy soldiers and the walls of a hostile town within FrigateReach cells; enemy
+    // musketeers within eight cells fire back. Towns at war that know shipbuilding send frigates of their own.
     public const int FrigatePlanks=40,FrigateBronze=10,FrigateWood=30,FrigateGold=30,FrigateTime=600;
     public const int FrigateHP=600,FrigateReach=10,FrigateHit=60,FrigateDelay=40;
     public const double FrigateSpeed=.12;
@@ -1387,11 +1399,19 @@ namespace FoE {
         // The cell it sails to, or -1; the course itself is planned again on load.
         [System.ComponentModel.DefaultValue(-1)] public int Goal=-1;
         [XmlIgnore] public Queue<int> Path=new Queue<int>();
-        // The last shot, for the flash and the splash on screen.
-        [XmlIgnore] public int Fired=-100;[XmlIgnore] public double AimX,AimY;
+        // 0 for our own ship; an enemy one keeps the number of its town, or GodFoe from the sandbox.
+        [System.ComponentModel.DefaultValue(0)] public int Origin;
+        // The last broadside for the guns on screen: when, where it lands and what it strikes.
+        [XmlIgnore] public int Fired=-100;[XmlIgnore] public double AimX,AimY;[XmlIgnore] public Struck Target;
         public double Range(Villager e){double x=X-e.X,y=Y-e.Y;return x*x+y*y;}
+        public double Range(Frigate o){double x=X-o.X,y=Y-o.Y;return x*x+y*y;}
+        public double Range(double x,double y){x-=X;y-=Y;return x*x+y*y;}
     }
+    public enum Struck {Shore,Water,Ship,Building}
     public List<Frigate> Fleet=new List<Frigate>();
+    // Enemy frigates: they hunt ours, and off our shore they fire on soldiers and buildings.
+    public List<Frigate> Corsairs=new List<Frigate>();
+    public const int CorsairDelay=2400;
     public static string FrigatePrice {get{return FrigatePlanks+" дощок, "+FrigateBronze+" бронзи, "+FrigateWood+" деревини, "+FrigateGold+" монет";}}
     // Where a new frigate comes out: open water straight out from the port, past its jetties.
     static int Launch(Place port){
@@ -1462,7 +1482,8 @@ namespace FoE {
         return any;
     }
     void Navy(){
-        foreach(var f in Fleet){
+        foreach(var c in Corsairs)Hunt(c);
+        foreach(var f in Fleet.Concat(Corsairs)){
             if(f.Reload>0)f.Reload--;
             if(Winter||f.Path.Count==0)continue;
             int p=f.Path.Peek();
@@ -1472,13 +1493,65 @@ namespace FoE {
             else{f.X+=dx*FrigateSpeed/d;f.Y+=dy*FrigateSpeed/d;}
         }
     }
-    // Broadsides at the nearest enemy soldier in reach.
+    // An enemy frigate makes for the nearest of ours, or else for the water off our hall,
+    // and lies to within gunshot of it; the course is planned again every three seconds.
+    void Hunt(Frigate c){
+        var prey=Fleet.OrderBy(f=>c.Range(f)).FirstOrDefault();
+        double gx=prey!=null?prey.X:Sites[0].X,gy=prey!=null?prey.Y:Sites[0].Y,stop=FrigateReach-2;
+        if(c.Range(gx,gy)<=stop*stop){c.Path.Clear();c.Goal=-1;return;}
+        if(Tick%30!=0&&c.Path.Count>0)return;
+        c.Path=Toward(Cell(c),gx,gy,stop);c.Goal=c.Path.Count>0?c.Path.Last():-1;
+    }
+    // The shortest course over water to the nearest cell within stop of a point, or to the cell closest to it.
+    static Queue<int> Toward(int from,double gx,double gy,double stop){
+        var prev=new int[W*H];for(int i=0;i<prev.Length;i++)prev[i]=-1;
+        var open=new Queue<int>();open.Enqueue(from);prev[from]=from;
+        int best=from;double near=double.MaxValue;
+        while(open.Count>0){
+            int c=open.Dequeue();double d=(c%W-gx)*(c%W-gx)+(c/W-gy)*(c/W-gy);
+            if(d<near){near=d;best=c;}
+            if(d<=stop*stop)break;
+            foreach(int q in new[]{c+1,c-1,c+W,c-W}){
+                if(q<0||q>=W*H||Math.Abs(q%W-c%W)>1||prev[q]>=0||!Water(q%W,q/W))continue;
+                prev[q]=c;open.Enqueue(q);
+            }
+        }
+        var path=new List<int>();for(int c=best;c!=from;c=prev[c])path.Add(c);
+        path.Reverse();return new Queue<int>(path);
+    }
+    void Shot(Frigate f,double x,double y,Struck target){f.Reload=FrigateDelay;f.Fired=Tick;f.AimX=x;f.AimY=y;f.Target=target;}
+    // Broadsides. Ours fire at the nearest enemy ship in reach, then at enemy soldiers, then at the
+    // walls of a town at war; every fourth hit there knocks down a wall. An enemy frigate fires at
+    // our ships, then at our soldiers, then at our buildings along the shore.
     void Broadsides(){
+        const int reach=FrigateReach*FrigateReach;
         foreach(var f in Fleet){
             if(f.Reload>0)continue;
+            var ship=Corsairs.OrderBy(c=>f.Range(c)).FirstOrDefault();
+            if(ship!=null&&f.Range(ship)<=reach){ship.HP-=FrigateHit;Shot(f,ship.X,ship.Y,Struck.Ship);continue;}
             var t=Raiders.OrderBy(e=>f.Range(e)).FirstOrDefault();
-            if(t==null||f.Range(t)>FrigateReach*FrigateReach)continue;
-            t.Damage+=FrigateHit;f.Reload=FrigateDelay;f.Fired=Tick;f.AimX=t.X;f.AimY=t.Y;
+            if(t!=null&&f.Range(t)<=reach){t.Damage+=FrigateHit;Shot(f,t.X,t.Y,Struck.Shore);continue;}
+            var fort=Towns.FirstOrDefault(w=>w.Status==Treaty.War&&f.Range(w.X,w.Y)<=reach);
+            if(fort==null)continue;
+            Shot(f,fort.X,fort.Y,Struck.Building);
+            if(++fort.Shelled>=4){fort.Shelled=0;if(fort.Walls>0){fort.Walls--;Note("Гармати фрегата пробили мур — "+fort.Name);}}
+        }
+        foreach(var c in Corsairs){
+            if(c.Reload>0)continue;
+            var ship=Fleet.OrderBy(f=>c.Range(f)).FirstOrDefault();
+            if(ship!=null&&c.Range(ship)<=reach){ship.HP-=FrigateHit;Shot(c,ship.X,ship.Y,Struck.Ship);continue;}
+            var u=People.Where(p=>p.Soldier&&!p.Inside).OrderBy(p=>c.Range(p)).FirstOrDefault();
+            if(u!=null&&c.Range(u)<=reach){u.Damage+=FrigateHit;Shot(c,u.X,u.Y,Struck.Shore);continue;}
+            int best=-1;double near=reach;
+            for(int i=0;i<Sites.Count;i++){
+                var a=Sites[i];if(!Breakable(a))continue;
+                double d=c.Range(a.X,a.Y);if(d<=near){near=d;best=i;}
+            }
+            if(best<0)continue;
+            var b=Sites[best];string name=Names[b.K];Shot(c,b.X,b.Y,Struck.Building);
+            b.Harm+=(BuildWork(b.K)+7)/8;
+            if(b.Harm>=BuildWork(b.K)){Raze(best);Note("Ворожий фрегат зруйнував — "+name);}
+            else Notice="Ворожий фрегат обстрілює — "+name+". Полагодьте її робітниками (ПКМ)";
         }
     }
     public void Step(){
@@ -1598,11 +1671,14 @@ namespace FoE {
                 if(town.Trades.Count>TradeHistory)town.Trades.RemoveRange(0,town.Trades.Count-TradeHistory);
             }
             if(s.Fleet==null)s.Fleet=new List<Frigate>();
-            foreach(var f in s.Fleet){
+            if(s.Corsairs==null)s.Corsairs=new List<Frigate>();
+            foreach(var f in s.Fleet.Concat(s.Corsairs)){
                 if(f.X<0||f.Y<0||f.X>=W||f.Y>=H||!Water(Cell(f)%W,Cell(f)/W)||f.HP<=0||f.HP>FrigateHP||f.Reload<0)throw new InvalidDataException();
                 if(f.Goal>=0)f.Path=Course(Cell(f),f.Goal)??new Queue<int>();
                 if(f.Path.Count==0)f.Goal=-1;
             }
+            foreach(var f in s.Fleet)f.Origin=0;
+            foreach(var f in s.Corsairs)if(f.Origin!=GodFoe&&(f.Origin<1||f.Origin>s.Towns.Count))f.Origin=GodFoe;
             foreach(var a in s.Sites)if(a.Keel<0||a.Keel>=FrigateTime||a.Keel>0&&(a.K!=Port||!a.Ready))a.Keel=0;
             s.RestoreTech();s.AddOre();s.FoundTowns();
             foreach(var t in s.Towns)if(t.Village!=null)s.BindTown(t);

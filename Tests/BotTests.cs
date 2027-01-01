@@ -40,7 +40,7 @@ class BotTests {
         a.Temperament(new Random(5));
         Check(a.Towns.Select(t=>t.Temper).Distinct().Count()==3,"every town its own temper");
         var topics=a.Towns[0].Lore.OrderBy(x=>x).ToList();
-        Check(topics.Count==14&&a.Towns.All(t=>t.Lore.OrderBy(x=>x).SequenceEqual(topics)),"every town studies every topic");
+        Check(topics.Count==15&&a.Towns.All(t=>t.Lore.OrderBy(x=>x).SequenceEqual(topics)),"every town studies every topic");
         Check(a.Towns.All(t=>t.Army>=4&&t.Army<=10)&&a.Towns.First(t=>t.Temper==1).Army>=a.Towns.Max(t=>t.Army),"warriors keep the largest army");
         var games=new System.Collections.Generic.HashSet<string>();
         for(int i=0;i<6;i++){a.Temperament(new Random(i));games.Add(string.Join("|",a.Towns.Select(t=>t.Temper+":"+t.Army+":"+string.Join(",",t.Lore))));}

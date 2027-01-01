@@ -121,8 +121,9 @@ namespace FoE {
             if(i>ReliefX&&j>ReliefY)faces.AddRange(new[]{n-ReliefW-1,n-ReliefW,n,n-ReliefW-1,n,n-1});
         }
         landscape=new Mesh();landscape.SetVertices(local);landscape.SetTriangles(faces,0);landscape.RecalculateNormals();landscape.RecalculateBounds();
-        Attach(frame,"Meadow",landscape,ground);
-        BuildHillshade(points,faces);BuildCoast();
+        // The ground only takes shadows: cast onto itself it would lie in its own shade from end to end.
+        Attach(frame,"Meadow",landscape,ground).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+        BuildHillshade(points,faces);BuildCoast();BuildClouds();
         ice=Attach(frame,"Ice",iceSheet,iceMat).gameObject;ice.SetActive(wintry&&Settlement.Landform<0);
         PlantSward();Chart();
         lastWorld=null;
@@ -194,7 +195,7 @@ namespace FoE {
     }
     // The camera over the camp.
     void Home(){center=new Vector3(s.Sites[0].X+3,0,-(s.Sites[0].Y+2));zoom=12.5f;yaw=0;}
-    void OnDestroy(){ReleasePointers();ReleasePhotos();Destroy(timber);Destroy(seal);Destroy(chart);if(rig!=null)rig.Free();if(spearRig!=null)spearRig.Free();if(swordRig!=null)swordRig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);if(coast!=null)Destroy(coast);if(coastSkin!=null)Destroy(coastSkin);Destroy(shadow);if(hillshade!=null)Destroy(hillshade);if(hillshadeSkin!=null)Destroy(hillshadeSkin);}
+    void OnDestroy(){ReleaseAtmosphere();ReleasePointers();ReleasePhotos();Destroy(timber);Destroy(seal);Destroy(chart);if(rig!=null)rig.Free();if(spearRig!=null)spearRig.Free();if(swordRig!=null)swordRig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);if(coast!=null)Destroy(coast);if(coastSkin!=null)Destroy(coastSkin);Destroy(shadow);if(hillshade!=null)Destroy(hillshade);if(hillshadeSkin!=null)Destroy(hillshadeSkin);}
     void OnDisable(){keys.Clear();drag=false;}
     void OnApplicationFocus(bool focus){if(!focus)keys.Clear();}
     int Held(KeyCode k){return keys.Contains(k)?1:0;}
@@ -385,7 +386,7 @@ namespace FoE {
         if(menu){Point(Pointer.Arrow);StartScreen(e,w,h);return;}
         if(e.type==EventType.KeyUp)keys.Remove(e.keyCode);
         if(e.type==EventType.KeyDown&&keys.Add(e.keyCode)){Key(e.keyCode);if(!isActiveAndEnabled)return;}
-        if(combat){BattleGUI(e,m,w,h);return;}if(science){Point(Pointer.Arrow);Tree(w,h);return;}if(e.type==EventType.ScrollWheel){zoom=Mathf.Clamp(zoom*Mathf.Exp(.05f*e.delta.y),6,34);e.Use();}
+        if(combat){BattleGUI(e,m,w,h);return;}if(science){Point(Pointer.Arrow);Tree(w,h);return;}if(e.type==EventType.Repaint)Vignette(w,h);if(e.type==EventType.ScrollWheel){zoom=Mathf.Clamp(zoom*Mathf.Exp(.05f*e.delta.y),6,34);e.Use();}
         bool field=!(s.QueueSize>0&&HireBar.Contains(m))&&!GoalBox(w).Contains(m)&&!GodBox(h).Contains(m)&&!(opened>=0&&Inside(w,h).Contains(m))&&!(council&&CouncilBox(w).Contains(m))&&m.y>48&&m.y<h-BarH-31;
         if(formation!=FormationMode.Off&&!s.People.Any(u=>u.Selected&&u.Soldier))formation=FormationMode.Off;
         if(e.type==EventType.Repaint)Point(field&&!drag?Intent(m):Pointer.Arrow);

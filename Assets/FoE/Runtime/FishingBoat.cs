@@ -61,12 +61,13 @@ namespace FoE {
     void ClearBoats(){
         foreach(var root in fishingViews.Values)Destroy(root.gameObject);
         fishingViews.Clear();
-        foreach(var root in frigateViews.Values)Destroy(root.gameObject);
+        foreach(var hull in frigateViews.Values)Destroy(hull.root.gameObject);
         frigateViews.Clear();
     }
     void ReleaseBoats(){
         ClearBoats();
-        if(frigateMesh!=null){Destroy(frigateMesh);Destroy(frigateSkin);frigateMesh=null;}
+        if(frigateMesh!=null){Destroy(frigateMesh);Destroy(frigateSkin);Destroy(corsairSkin);frigateMesh=null;}
+        ReleaseGuns();
         if(rowParts==null)return;
         foreach(var part in rowParts)Destroy(part.mesh);
         Destroy(hullSkin.mainTexture);Destroy(rowerSkin.mainTexture);
@@ -99,61 +100,68 @@ namespace FoE {
     }
     // The frigate of the ship kit (SourceArt/frigate.py): one mesh with one baked skin, drawn to the
     // size of the map, bow along +X like the fishing boat. It glides after its cell on the map, turns
-    // to its heading and rocks on the swell; in the winter ice it stands still.
-    Mesh frigateMesh;Material frigateSkin;
-    readonly Dictionary<Settlement.Frigate,Transform> frigateViews=new Dictionary<Settlement.Frigate,Transform>();
+    // to its heading and rocks on the swell, heels from its own broadsides and lurches when hit;
+    // in the winter ice it stands still. An enemy frigate wears the same skin darkened to red.
+    sealed class Hull {public Transform root;public int fired=-100;public float heel,heelSpeed;}
+    Mesh frigateMesh;Material frigateSkin,corsairSkin;
+    readonly Dictionary<Settlement.Frigate,Hull> frigateViews=new Dictionary<Settlement.Frigate,Hull>();
     readonly List<Settlement.Frigate> sunk=new List<Settlement.Frigate>();
     void DrawFleet(float dt){
         sunk.Clear();
-        foreach(var f in frigateViews.Keys)if(!s.Fleet.Contains(f))sunk.Add(f);
-        foreach(var f in sunk){Destroy(frigateViews[f].gameObject);frigateViews.Remove(f);}
-        foreach(var f in s.Fleet){
-            var at=new V((float)f.X,.05f,-(float)f.Y);
-            var heading=Quaternion.Euler(0,(float)f.Angle,0);
-            Transform root;
-            if(!frigateViews.TryGetValue(f,out root)){
-                if(frigateMesh==null){
-                    frigateSkin=Skin("Frigate");if(frigateSkin==null)return;
-                    frigateMesh=new Mesh();LoadTextured(frigateMesh,"Frigate");
-                }
-                root=new GameObject("Фрегат").transform;root.SetParent(transform,false);
-                var sway=new GameObject("Гойдання").transform;sway.SetParent(root,false);
-                Attach(sway,"Корпус",frigateMesh,frigateSkin);
-                root.localPosition=at;root.localRotation=heading;
-                frigateViews.Add(f,root);
-            }
-            if(!s.Paused){
-                root.localPosition=V.Lerp(root.localPosition,at,1-Mathf.Exp(-dt*8));
-                root.localRotation=Quaternion.RotateTowards(root.localRotation,heading,dt*s.Rate*90);
-            }
-            float swell=s.Winter?0:1,t=Time.time+f.GetHashCode()%7;
-            root.GetChild(0).localRotation=Quaternion.Euler(1.6f*swell*Mathf.Sin(t*1.1f),0,.8f*swell*Mathf.Sin(t*.7f));
+        foreach(var f in frigateViews.Keys)if(!s.Fleet.Contains(f)&&!s.Corsairs.Contains(f))sunk.Add(f);
+        foreach(var f in sunk){
+            var hull=frigateViews[f];frigateViews.Remove(f);
+            if(f.HP<=0&&smoke!=null)Founder(hull);else Destroy(hull.root.gameObject);
         }
+        foreach(var f in s.Fleet)Sail(f,false,dt);
+        foreach(var f in s.Corsairs)Sail(f,true,dt);
+        Gunfire(dt);
+    }
+    void Sail(Settlement.Frigate f,bool enemy,float dt){
+        var at=new V((float)f.X,.05f,-(float)f.Y);
+        var heading=Quaternion.Euler(0,(float)f.Angle,0);
+        Hull hull;
+        if(!frigateViews.TryGetValue(f,out hull)){
+            if(frigateMesh==null){
+                frigateSkin=Skin("Frigate");if(frigateSkin==null)return;
+                frigateMesh=new Mesh();LoadTextured(frigateMesh,"Frigate");
+                corsairSkin=new Material(frigateSkin);corsairSkin.SetColor("_Faction",new Color(1,.8f,.76f));
+            }
+            var root=new GameObject(enemy?"Ворожий фрегат":"Фрегат").transform;root.SetParent(transform,false);
+            var sway=new GameObject("Гойдання").transform;sway.SetParent(root,false);
+            Attach(sway,"Корпус",frigateMesh,enemy?corsairSkin:frigateSkin);
+            root.localPosition=at;root.localRotation=heading;
+            hull=new Hull{root=root};frigateViews.Add(f,hull);
+        }
+        float step=s.Paused?0:dt;
+        if(!s.Paused){
+            hull.root.localPosition=V.Lerp(hull.root.localPosition,at,1-Mathf.Exp(-dt*8));
+            hull.root.localRotation=Quaternion.RotateTowards(hull.root.localRotation,heading,dt*s.Rate*90);
+        }
+        // A damped spring: the heel from the guns dies away in a few rolls.
+        hull.heelSpeed+=(-9*hull.heel-1.6f*hull.heelSpeed)*step;
+        hull.heel+=hull.heelSpeed*step;
+        float swell=s.Winter?0:1,t=Time.time+f.GetHashCode()%7;
+        hull.root.GetChild(0).localRotation=Quaternion.Euler(1.6f*swell*Mathf.Sin(t*1.1f)+hull.heel,0,.8f*swell*Mathf.Sin(t*.7f));
+        Broadsides(f,hull);
     }
     Vector2 ShipPoint(Settlement.Frigate f,float y){
-        Transform root;
-        var p=frigateViews.TryGetValue(f,out root)?root.localPosition:new V((float)f.X,0,-(float)f.Y);
+        Hull hull;
+        var p=frigateViews.TryGetValue(f,out hull)?hull.root.localPosition:new V((float)f.X,0,-(float)f.Y);
         var q=eye.WorldToScreenPoint(transform.TransformPoint(new V(p.x,y,p.z)));
         // Behind the camera: off the screen.
         return q.z<=0?new Vector2(-1e4f,-1e4f):new Vector2(q.x,Screen.height-q.y);
     }
-    // Over each frigate its strength, blue and framed in mint while selected; a flash at its side
-    // and a splash where the shot lands for a moment after a broadside.
+    // Over each frigate its strength: ours blue, framed in mint while selected, the enemy's red.
     void FleetBars(){
-        foreach(var f in s.Fleet){
-            var p=ShipPoint(f,7.4f);
-            if(f.Selected){Fill(new Rect(p.x-24,p.y-2,48,11),mint);}
-            Fill(new Rect(p.x-22,p.y,44,7),Color.black);
-            Fill(new Rect(p.x-21,p.y+1,42f*Mathf.Clamp01((float)f.HP/Settlement.FrigateHP),5),new Color(.21f,.68f,1));
-            int since=s.Tick-f.Fired;
-            if(since<0||since>8)continue;
-            float life=1-since/9f;
-            var side=ShipPoint(f,.9f);
-            GUI.color=new Color(1,.7f,.2f,life);GUI.DrawTexture(new Rect(side.x-22,side.y-22,44,44),shadow);
-            var hit=eye.WorldToScreenPoint(transform.TransformPoint(new V((float)f.AimX,Height((float)f.AimX,(float)f.AimY)+.4f,-(float)f.AimY)));
-            GUI.color=new Color(.85f,.82f,.76f,life*.9f);GUI.DrawTexture(new Rect(hit.x-18,Screen.height-hit.y-18,36,36),shadow);
-            GUI.color=Color.white;
-        }
+        foreach(var f in s.Fleet)Strength(f,new Color(.21f,.68f,1));
+        foreach(var f in s.Corsairs)Strength(f,new Color(.87f,.27f,.2f));
+    }
+    void Strength(Settlement.Frigate f,Color tint){
+        var p=ShipPoint(f,7.4f);
+        if(f.Selected){Fill(new Rect(p.x-24,p.y-2,48,11),mint);}
+        Fill(new Rect(p.x-22,p.y,44,7),Color.black);
+        Fill(new Rect(p.x-21,p.y+1,42f*Mathf.Clamp01((float)f.HP/Settlement.FrigateHP),5),tint);
     }
  }
 }

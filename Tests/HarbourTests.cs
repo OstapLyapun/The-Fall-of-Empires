@@ -42,7 +42,68 @@ class HarbourTests {
     Check(gap>8||f.HP<Settlement.FrigateHP,"musket fire back");
     Console.WriteLine("shore "+gap.ToString("0.0")+" hp "+f.HP);
  }
+ // A sea fight in the sandbox: an enemy frigate hunts ours, both fire broadsides and one goes down;
+ // alone it shells a soldier on the shore, then a building, and a town at war sends its own warship.
+ static void Sea(){
+    var s=Settlement.Generate(1,7,Settlement.Mediterranean);s.Godlike();
+    int w=Settlement.W,h=Settlement.H;
+    Func<int,bool> open=c=>{int x=c%w,y=c/w;if(x<2||y<2||x>=w-2||y>=h-2)return false;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)if(!Settlement.Water(x+i,y+j))return false;return true;};
+    int a=Enumerable.Range(0,w*h).Where(open).OrderBy(c=>Settlement.Distance(c%w,c/w,s.Sites[0])).First();
+    var steps=new int[w*h];for(int i=0;i<steps.Length;i++)steps[i]=-1;
+    var q=new System.Collections.Generic.Queue<int>();q.Enqueue(a);steps[a]=0;
+    while(q.Count>0){int c=q.Dequeue();foreach(int n in new[]{c+1,c-1,c+w,c-w}){if(n<0||n>=w*h||Math.Abs(n%w-c%w)>1||steps[n]>=0||!Settlement.Water(n%w,n/w))continue;steps[n]=steps[c]+1;q.Enqueue(n);}}
+    int b=Enumerable.Range(0,w*h).Where(c=>open(c)&&steps[c]>=22).OrderBy(c=>steps[c]).First();
+    Check(s.Spawn(Settlement.SpawnFrigate,a%w,a/w)&&s.Spawn(Settlement.SpawnCorsair,b%w,b/w)&&s.Corsairs.Count==1&&s.Corsairs[0].Origin==Settlement.GodFoe,"spawn both sides");
+    var ours=s.Fleet[0];var foe=s.Corsairs[0];double gap=ours.Range(foe);
+    for(int t=0;t<60;t++)s.Step();
+    Check(ours.Range(foe)<gap,"the enemy closes in");
+    int ourShot=-1,foeShot=-1;
+    for(int t=0;t<4000&&s.Fleet.Count>0&&s.Corsairs.Count>0;t++){
+        s.Step();
+        if(ours.Fired==s.Tick)ourShot=(int)ours.Target;
+        if(foe.Fired==s.Tick)foeShot=(int)foe.Target;
+    }
+    Check(ourShot==(int)Settlement.Struck.Ship&&foeShot==(int)Settlement.Struck.Ship,"ship against ship: "+ourShot+" "+foeShot);
+    Check(s.Fleet.Count+s.Corsairs.Count<2,"a ship goes down");
+    s.Fleet.Clear();s.Corsairs.Clear();
+    // A soldier on the dry cell nearest to open water, and an enemy frigate off the shore.
+    int shore=Enumerable.Range(0,w*h).Where(c=>!Settlement.Water(c%w,c/w)&&s.Fit(c%w,c/w)&&Enumerable.Range(0,w*h).Any(o=>open(o)&&Math.Abs(o%w-c%w)<=5&&Math.Abs(o/w-c/w)<=5)).First();
+    int sea=Enumerable.Range(0,w*h).Where(o=>open(o)&&Math.Abs(o%w-shore%w)<=5&&Math.Abs(o/w-shore/w)<=5).First();
+    foreach(var u in s.People)u.Selected=false;
+    Check(s.Spawn(1,shore%w,shore/w)&&s.People.Last().Soldier,"a swordsman on the shore");
+    var man=s.People.Last();int hp=man.HP;
+    Check(s.Spawn(Settlement.SpawnCorsair,sea%w,sea/w),"an enemy frigate off the shore");
+    foe=s.Corsairs[0];
+    for(int t=0;t<Settlement.FrigateDelay+5&&man.HP==hp&&s.People.Contains(man);t++)s.Step();
+    Check(foe.Target==Settlement.Struck.Shore&&(man.HP<hp||!s.People.Contains(man)),"shells the soldier");
+    s.People.RemoveAll(u=>u.Soldier);
+    string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+    try{s.Save(path);var back=Settlement.Load(path);Check(back.Corsairs.Count==1&&back.Corsairs[0].Origin==Settlement.GodFoe&&back.Corsairs[0].HP==foe.HP,"enemy fleet saved");}
+    finally{File.Delete(path);}
+    // A building within gunshot of the water.
+    int bx=-1,by=-1;
+    for(int y=3;y<h-3&&bx<0;y++)for(int x=3;x<w-3;x++)if(foe.Range(x,y)<=36&&s.CanPlace(9,x,y)){bx=x;by=y;break;}
+    if(bx>=0){
+        Check(s.Build(9,bx,by),"barracks on the shore");
+        var fort=s.Sites.Last();
+        for(int t=0;t<Settlement.FrigateDelay*3&&fort.Harm==0&&fort.K==9;t++)s.Step();
+        Check(foe.Target==Settlement.Struck.Building&&(fort.Harm>0||fort.K!=9),"shells the building");
+    }else Console.WriteLine("no building plot by the water");
+    // A town at war that knows shipbuilding puts a frigate to sea.
+    var world=Settlement.Generate(1,7,Settlement.Mediterranean);
+    int town=world.Towns.FindIndex(t=>Enumerable.Range(0,w*h).Any(c=>open(c)&&t.Dist(c%w,c/w)<=16));
+    if(town>=0){
+        var t=world.Towns[town];t.Status=Treaty.War;
+        t.Village.Science[Settlement.Shipbuilding]=Settlement.Duration[Settlement.Shipbuilding];
+        t.Village.Wood=Settlement.FrigateWood;t.Village.Bronze=Settlement.FrigateBronze;
+        world.Step();
+        Check(world.Corsairs.Count==1&&world.Corsairs[0].Origin==town+1&&t.Village.Bronze==0&&t.Shipyard>world.Tick,"a warship from "+t.Name);
+        world.Step();Check(world.Corsairs.Count==1,"one at a time");
+    }else Console.WriteLine("no town by the sea");
+    Console.WriteLine("sea ok");
+ }
  static void Main(){
+    Sea();
     for(int land=0;land<5;land++){
         var s=Settlement.Generate(0,42,land);
         s.All();

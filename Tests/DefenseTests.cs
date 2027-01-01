@@ -259,7 +259,7 @@ class DefenseTests {
   Check(s.Spawn(Settlement.SpawnFrigate,water%Settlement.W,water/Settlement.W)&&s.Fleet.Count==1,"spawn a frigate");
   Check(!s.Spawn(Settlement.SpawnFrigate,hall.X,hall.Y+5),"no frigate on land");
   int sites=s.Sites.Count,tx=-1;
-  for(int i=5;i<20&&tx<0;i++)if(s.Spawn(8,hall.X-i,hall.Y-6))tx=hall.X-i;
+  for(int i=5;i<20&&tx<0;i++)if(s.Spawn(Settlement.SpawnCorsair+1,hall.X-i,hall.Y-6))tx=hall.X-i;
   Check(tx>=0&&s.Sites.Count==sites+1&&s.Sites.Last().K==3,"spawn a tree");
   Check(s.Spawn(Settlement.SpawnRemove,tx,hall.Y-6)&&!s.Exists(s.Sites.Last()),"remove the tree");
   Check(s.Spawn(Settlement.SpawnRemove,water%Settlement.W,water/Settlement.W)&&s.Fleet.Count==0,"remove the frigate");
