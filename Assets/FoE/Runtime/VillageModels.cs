@@ -438,7 +438,8 @@ namespace FoE {
         int i=0;
         bool steel=s.Known(5);
         SyncGuards(dt);DropSpears();DropPeasants();SyncFallen(dt);
-        foreach(var u in s.VisibleLocals()){
+        // The raiders' spearmen walk and fight like the player's; musketeers are drawn by SyncGuards.
+        foreach(var u in System.Linq.Enumerable.Concat(s.VisibleLocals(),s.Raiders.FindAll(e=>!e.Musket))){
             if(u.Musket)continue;
             // Miners at work are inside the mine, out of sight.
             if(u.Inside){PeasantView hid;if(peasants.TryGetValue(u,out hid))hid.root.gameObject.SetActive(false);poses.Remove(u);continue;}
@@ -472,7 +473,7 @@ namespace FoE {
             V p=pose.pos;p.y=Height(p.x,-p.z);
             if(u.Soldier){
                 Spear(u,p,pose.angle,stride,walking,dt);
-                if(u.Selected)builder.Ring(p,pose.angle);
+                if(u.Selected&&employer==s&&s.People.Contains(u))builder.Ring(p,pose.angle);
                 i++;continue;
             }
             Peasant(u,p,pose.angle,pose.cycle,walking,swing,tool,dt);

@@ -39,10 +39,11 @@ namespace FoE {
     }
     readonly Dictionary<Villager,GuardView> guards=new Dictionary<Villager,GuardView>();
     void SyncGuards(float dt){
-        foreach(var u in guards.Keys.Where(a=>!s.People.Contains(a)&&!s.Raiders.Contains(a)).ToArray()){
+        foreach(var u in guards.Keys.Where(a=>!a.Musket||!s.Raiders.Contains(a)&&!s.Employer(a).People.Contains(a)).ToArray()){
             Drop(u,guards[u].root,guards[u].bones,GuardRig.Limbs);guards.Remove(u);poses.Remove(u);
         }
-        foreach(var u in s.People.Concat(s.Raiders)){
+        // The towns' own musketeers wear the enemy colours at home and on the march.
+        foreach(var u in s.People.Concat(s.Raiders).Concat(s.Garrisons())){
             if(!u.Musket)continue;
             bool red=s.Raiders.Contains(u);
             V dest=new V((float)u.X,0,-(float)u.Y);dest.y=Height(dest.x,-dest.z);
@@ -51,7 +52,7 @@ namespace FoE {
                 if(rig==null)rig=new GuardRig();
                 g=new GuardView();g.root=new GameObject(red?"Raider":"Guard").transform;
                 g.root.SetParent(transform,false);g.root.position=dest;
-                g.bones=rig.Spawn(g.root,red?1:0);guards.Add(u,g);
+                g.bones=rig.Spawn(g.root,red||!s.People.Contains(u)?1:0);guards.Add(u,g);
             }
             V delta=dest-g.root.position;delta.y=0;
             bool walk=delta.sqrMagnitude>.0001f;
@@ -75,8 +76,8 @@ namespace FoE {
     readonly Dictionary<Villager,SpearView> spears=new Dictionary<Villager,SpearView>();
     SpearRig spearRig;
     void DropSpears(){
-        foreach(var u in spears.Keys.Where(a=>!a.Soldier||a.Musket||!s.Employer(a).People.Contains(a)).ToArray()){
-            if(s.People.Contains(u))Destroy(spears[u].root.gameObject);
+        foreach(var u in spears.Keys.Where(a=>!a.Soldier||a.Musket||!s.Raiders.Contains(a)&&!s.Employer(a).People.Contains(a)).ToArray()){
+            if(s.Employer(u).People.Contains(u))Destroy(spears[u].root.gameObject);
             else{spearRig.Release(spears[u].bones);Drop(u,spears[u].root,spears[u].bones,SpearRig.Limbs);}
             spears.Remove(u);
         }
@@ -87,9 +88,10 @@ namespace FoE {
         if(!spears.TryGetValue(u,out v)){
             if(spearRig==null)spearRig=new SpearRig();
             v=new SpearView();v.root=new GameObject("Spearman").transform;v.root.SetParent(transform,false);
-            v.bones=spearRig.Spawn(v.root);spears.Add(u,v);
+            v.bones=spearRig.Spawn(v.root,s.People.Contains(u)?0:1);spears.Add(u,v);
         }
-        bool foe=!walking&&(u.Reload>0||s.Raiders.Any(e=>(e.X-u.X)*(e.X-u.X)+(e.Y-u.Y)*(e.Y-u.Y)<=4));
+        var rivals=s.Raiders.Contains(u)?s.People.Where(e=>e.Soldier):s.Raiders;
+        bool foe=!walking&&(u.Reload>0||rivals.Any(e=>(e.X-u.X)*(e.X-u.X)+(e.Y-u.Y)*(e.Y-u.Y)<=4));
         if(!s.Paused){
             v.walk+=stride*.9f;
             v.fight=foe?v.fight+dt*s.Rate:0;
@@ -137,9 +139,10 @@ namespace FoE {
     readonly Dictionary<Villager,PeasantView> peasants=new Dictionary<Villager,PeasantView>();
     PeasantRig peasantRig;
     void DropPeasants(){
-        foreach(var u in peasants.Keys.Where(a=>a.Soldier||a.Musket||!s.People.Contains(a)).ToArray()){
+        // The towns' peasants are kept too: rebuilt every frame, they would never start a step or a swing.
+        foreach(var u in peasants.Keys.Where(a=>a.Soldier||a.Musket||!s.Employer(a).People.Contains(a)).ToArray()){
             var v=peasants[u];v.pick.gameObject.SetActive(false);
-            if(s.People.Contains(u))Destroy(v.root.gameObject);else Drop(u,v.root,v.bones,PeasantRig.Limbs);
+            if(s.Employer(u).People.Contains(u))Destroy(v.root.gameObject);else Drop(u,v.root,v.bones,PeasantRig.Limbs);
             peasants.Remove(u);
         }
     }
@@ -234,10 +237,10 @@ namespace FoE {
     }
     void GuardBars(){
         foreach(var pair in guards){
-            var u=pair.Key;bool red=s.Raiders.Contains(u);
+            var u=pair.Key;bool red=s.Raiders.Contains(u),foreign=red||!s.People.Contains(u);
             var p=GuardPoint(u,2.2f);
             Fill(new Rect(p.x-15,p.y,30,5),Color.black);
-            Fill(new Rect(p.x-14,p.y+1,28f*Mathf.Clamp01((float)u.HP/Mathf.Max(1,u.MaxHP)),3),red?new Color(1,.2f,.1f):new Color(.21f,.68f,1));
+            Fill(new Rect(p.x-14,p.y+1,28f*Mathf.Clamp01((float)u.HP/Mathf.Max(1,u.MaxHP)),3),foreign?new Color(1,.2f,.1f):new Color(.21f,.68f,1));
             if(u.Selected)Fill(new Rect(p.x-14,p.y+6,28*(Mathf.Clamp01(1-u.Reload/(float)s.GunDelay)),3),Color.yellow);
             if(u.Reload>=(red?36:s.GunDelay)-2){
                 var m=eye.WorldToScreenPoint(rig.Muzzle(pair.Value.bones));
