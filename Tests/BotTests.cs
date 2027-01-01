@@ -32,7 +32,38 @@ class BotTests {
         Until(s,s.Tick+21);
         Check(b.TrainingOrder.Contains("S")&&!b.TrainingOrder.Contains("M"),"spearmen before gunpowder");
     }
+    // Each new game draws every town a temper of its own, an order of study and an army size;
+    // older saves get the tempers the towns used to have. Every town now gets to bronze and studies on.
+    static void Tempers(){
+        var a=Settlement.Generate(1,1,Settlement.Rivers);
+        Check(a.Towns.Select(t=>t.Temper).SequenceEqual(new[]{2,0,1})&&a.Towns.All(t=>t.Army==6&&t.Lore.Count==0),"old tempers by default");
+        a.Temperament(new Random(5));
+        Check(a.Towns.Select(t=>t.Temper).Distinct().Count()==3,"every town its own temper");
+        var topics=a.Towns[0].Lore.OrderBy(x=>x).ToList();
+        Check(topics.Count==14&&a.Towns.All(t=>t.Lore.OrderBy(x=>x).SequenceEqual(topics)),"every town studies every topic");
+        Check(a.Towns.All(t=>t.Army>=4&&t.Army<=10)&&a.Towns.First(t=>t.Temper==1).Army>=a.Towns.Max(t=>t.Army),"warriors keep the largest army");
+        var games=new System.Collections.Generic.HashSet<string>();
+        for(int i=0;i<6;i++){a.Temperament(new Random(i));games.Add(string.Join("|",a.Towns.Select(t=>t.Temper+":"+t.Army+":"+string.Join(",",t.Lore))));}
+        Check(games.Count==6,"no two games alike");
+        var r=Reload(a);
+        Check(r.Towns.Select(t=>t.Temper+":"+t.Army+":"+string.Join(",",t.Lore)).SequenceEqual(a.Towns.Select(t=>t.Temper+":"+t.Army+":"+string.Join(",",t.Lore))),"tempers saved");
+        foreach(var t in a.Towns)t.Temper=-1;
+        Check(Reload(a).Towns.Select(t=>t.Temper).SequenceEqual(new[]{2,0,1}),"an old save gets the old tempers");
+        foreach(int seed in new[]{1,3,4}){
+            var w=Settlement.Generate(1,seed,Settlement.Rivers);w.Temperament(new Random(seed));
+            foreach(var t in w.Towns)t.Think=100000;
+            Until(w,12000);
+            string report=string.Join("; ",w.Towns.Select(t=>t.Name+" "+t.Character+" "+t.Village.TownReport()));
+            Console.WriteLine(report);
+            Check(w.Towns.All(t=>t.Village.Sites.Any(x=>x.K==Settlement.Foundry&&x.Ready)),"every town builds a foundry, seed "+seed);
+            Check(w.Towns.All(t=>t.Village.Smelted)&&w.Towns.Count(t=>t.Village.HasBarracks)>=2,"bronze everywhere, barracks in most towns, seed "+seed);
+            Check(w.Towns.All(t=>t.Village.Learnt>=8&&t.Village.TownReport().Contains("Наука "+t.Village.Learnt)),"the towns study, seed "+seed);
+            var warrior=w.Towns.First(t=>t.Temper==1).Village;
+            Check(warrior.Troops>0,"warriors have an army, seed "+seed);
+        }
+    }
     static void Main(){
+        Tempers();
         var dry=Settlement.Founding();
         var poor=dry.Towns[0].Village;
         poor.Wood=poor.Stone=poor.Food=0;
