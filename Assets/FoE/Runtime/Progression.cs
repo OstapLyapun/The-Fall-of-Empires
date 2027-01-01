@@ -43,7 +43,7 @@ namespace FoE {
         if(Research<0||Research>=Tech.Length||Known(Research)||!Available(Research))Research=-1;
     }
     public void Advance(){
-        if(Research<0)return;
+        if(Research<0||!Learned)return;
         int i=Research;
         Science[i]+=Known(6)&&Tick%2==0?2:1;
         if(Known(i)){Science[i]=Duration[i];Research=-1;Note("Відкрито — "+Tech[i]);}

@@ -105,7 +105,7 @@ namespace FoE {
         var first=new Rect(box.x+10,box.y+36,126,62);
         if(!a.Ready||!Settlement.Trains(a)&&a.K!=9&&a.K!=Settlement.Mine){
             string about=!a.Ready?"Будується: "+(100-100*a.Work/Settlement.BuildWork(a.K))+"%. Знесення поверне все витрачене":
-                a.K==1?"Житло на 5 людей":a.K==2?"Склад: сюди носять здобич":a.K==8?"Поле дає їжу":a.K==Settlement.Foundry?"Ливарня виплавляє бронзу":"";
+                a.K==1?"Житло на 5 людей":a.K==2?"Склад: сюди носять здобич":a.K==8?"Поле дає їжу":a.K==Settlement.Foundry?"Ливарня виплавляє бронзу":a.K==Settlement.Academy?"Академія наук відкриває дерево технологій (5)":"";
             Label(new Rect(box.x+12,box.y+40,box.width-24,44),about,14,Color.white,false);
             Label(new Rect(box.x+12,box.y+88,box.width-24,44),"Знесена споруда повертає половину деревини й каменю, недобудована — усе",12,muted,false);
             return box;
@@ -281,10 +281,11 @@ namespace FoE {
                     else if(!s.HasBarracks)hint="6   Збудуйте казарму для найму списників";
                     else if(s.Bronze<1)hint="Немає бронзи   •   "+(s.Sites.Any(a=>a.K==Settlement.Foundry&&a.Ready)?"ливарні потрібні мідь, олово й деревина":"збудуйте ливарню (0)");
                 }
+                if(i==4&&!s.Learned)hint="Академія наук   •   120 деревини, 60 каменю   •   відкриває науку";
                 if(i==8&&!s.Known(12))hint="5   Наука → Гірництво";
                 if(i==9&&!s.Known(13))hint=s.Known(12)?"5   Наука → Лиття бронзи":"5   Наука → Гірництво → Лиття бронзи";
             }
-            bool current=build>=0&&buildOrders[i]==build||i==4&&s.Research>=0;
+            bool current=build>=0&&buildOrders[i]==build||i==4&&(s.Research>=0||build==Settlement.Academy);
             Frame(r,current?sea:hover?Hex(0x694a30):locked?iron:enamel);
             if(current)Fill(new Rect(r.x+3,r.yMax-4,r.width-6,2),mint);
             Fill(new Rect(r.x+3,r.y+3,17,17),iron);
@@ -292,7 +293,7 @@ namespace FoE {
             if(locked)GUI.color=new Color(.64f,.6f,.55f);
             Insignia(new Rect(r.center.x-side*.5f,r.y+3,side,side),i);GUI.color=Color.white;
             Label(new Rect(r.x+6,r.y+4,16,17),i==10?"-":""+(i+1)%10,12,brass,false,true);
-            Label(new Rect(r.x+3,r.yMax-22,r.width-6,19),i==7&&s.Raiders.Count>0?"До бою":i==6?(s.Known(9)?"Стрілець":"Мушкетер"):orders[i],cw<95?11:13,locked?muted:ivory,true,true);
+            Label(new Rect(r.x+3,r.yMax-22,r.width-6,19),i==7&&s.Raiders.Count>0?"До бою":i==6?(s.Known(9)?"Стрілець":"Мушкетер"):i==4&&!s.Learned?"Академія":orders[i],cw<95?11:13,locked?muted:ivory,true,true);
             if(locked){
                 var badge=new Rect(r.xMax-21,r.y+7,13,11);
                 Fill(new Rect(badge.x+2,badge.y-3,9,7),brass);
@@ -378,7 +379,7 @@ namespace FoE {
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"beta 2.0   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"beta 2.1   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         float bw=(r.width-16)/3;
