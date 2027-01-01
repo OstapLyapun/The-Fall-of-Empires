@@ -335,10 +335,16 @@ class VillageTest {
   s.Save(path);var g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
   Check(g.Sites[cottage].K==Settlement.Razed&&!g.Exists(g.Sites[cottage]),"ruins saved");
  }
- // Random worlds of three sizes: the camp on the home bank, three towns on the far bank, everything reachable,
+ // No two deposits of ore side by side: a town's own copper and tin lie six cells apart, all others further.
+ static bool Apart(Settlement s){
+  var ores=s.Sites.Where(a=>Settlement.Ore(a.K)).ToList();
+  for(int i=0;i<ores.Count;i++)for(int j=i+1;j<ores.Count;j++)if(Settlement.Distance(ores[i].X,ores[i].Y,ores[j])<6)return false;
+  return true;
+ }
+ // Random worlds of four sizes: the camp on the home bank, three towns on the far bank, everything reachable,
  // the same seed gives the same world, and a save keeps its world.
  static void Worlds(){
-  for(int size=0;size<3;size++)for(int seed=1;seed<=5;seed++){
+  for(int size=0;size<Settlement.Sizes.Length;size++)for(int seed=1;seed<=5;seed++){
    var s=Settlement.Generate(size,seed*7919);
    int W=Settlement.W,H=Settlement.H;string tag=" size "+size+" seed "+seed;
    Check(W==Settlement.Widths[size]&&H==Settlement.Heights[size],"map size"+tag);
@@ -347,7 +353,8 @@ class VillageTest {
    Check(!Settlement.Water(camp.X,camp.Y)&&camp.X<Settlement.East-8&&s.People.All(u=>!Settlement.Water((int)u.X,(int)u.Y)),"camp on the home bank"+tag);
    Check(s.Towns.All(t=>s.Towns.All(o=>o==t||o.Dist(t.X,t.Y)>=16)),"towns keep their distance"+tag);
    Check(s.Towns.Count==3&&s.Towns.All(t=>t.X>=Settlement.East&&t.X<W-3&&t.Y>=3&&t.Y<H-3&&t.Village!=null),"three towns on the far bank"+tag);
-   Check(s.Sites.Count(a=>a.K>=3&&a.K<=5)>=W*H/40&&s.Sites.Count(a=>a.K==6)>=3&&s.Sites.Count(a=>a.K==7)>=3&&s.Sites.Count(a=>a.K==14&&a.X<Settlement.East)==3&&s.Sites.Count(a=>a.K==15)==5,"resources"+tag);
+   Check(s.Sites.Count(a=>a.K>=3&&a.K<=5)>=W*H/40&&s.Sites.Count(a=>a.K==6)>=3&&s.Sites.Count(a=>a.K==7)>=3&&s.Sites.Count(a=>a.K==14&&a.X<Settlement.East)>=3&&s.Sites.Count(a=>a.K==15)>=5,"resources"+tag);
+   Check(Apart(s),"deposits apart"+tag);
    Check(s.Sites.All(a=>a.X>=0&&a.X<W&&a.Y>=0&&a.Y<H&&!Settlement.Water(a.X,a.Y)),"nothing in the water"+tag);
    Check(s.NeedsAcademy&&!s.Learned,"science needs an academy"+tag);
    Check(Enumerable.Range(0,W*H).All(p=>!s.Fit(p%W,p/W)||!Enumerable.Range(-2,5).Any(d=>Enumerable.Range(-2,5).Any(e=>Settlement.Water(p%W+d,p/W+e)))),"nothing is built on the water"+tag);
@@ -374,7 +381,7 @@ class VillageTest {
  // The five kinds of world: the camp on dry land, three towns in the east, everything reachable over land
  // and fords, nothing in or on the water, the kind of world kept by a save.
  static void Landforms(){
-  for(int land=0;land<Settlement.Landforms.Length;land++)for(int size=0;size<3;size++)for(int seed=1;seed<=2;seed++){
+  for(int land=0;land<Settlement.Landforms.Length;land++)for(int size=0;size<Settlement.Sizes.Length;size++)for(int seed=1;seed<=2;seed++){
    var s=Settlement.Generate(size,seed*7919,land);
    int W=Settlement.W,H=Settlement.H;string tag=" "+Settlement.Landforms[land]+" size "+size+" seed "+seed;
    Check(W==Settlement.Widths[size]&&H==Settlement.Heights[size]&&Settlement.Landform==land&&!Settlement.Pristine,"map"+tag);
@@ -386,7 +393,8 @@ class VillageTest {
    Check(s.Towns.Count==3&&s.Towns.All(t=>t.X>=Settlement.East&&t.X<W-3&&t.Y>=3&&t.Y<H-3&&t.Village!=null),"three towns in the east"+tag);
    Check(s.Towns.All(t=>s.Towns.All(o=>o==t||o.Dist(t.X,t.Y)>=16)),"towns keep their distance"+tag);
    int dry=W*H-wet;
-   Check(s.Sites.Count(a=>a.K>=3&&a.K<=5)>=dry/40&&s.Sites.Count(a=>a.K==6)>=3&&s.Sites.Count(a=>a.K==7)>=3&&s.Sites.Count(a=>a.K==14&&a.X<Settlement.East)==3&&s.Sites.Count(a=>a.K==15)==5,"resources"+tag);
+   Check(s.Sites.Count(a=>a.K>=3&&a.K<=5)>=dry/40&&s.Sites.Count(a=>a.K==6)>=3&&s.Sites.Count(a=>a.K==7)>=3&&s.Sites.Count(a=>a.K==14&&a.X<Settlement.East)>=3&&s.Sites.Count(a=>a.K==15)>=5,"resources"+tag);
+   Check(Apart(s),"deposits apart"+tag);
    Check(s.Sites.All(a=>a.X>=0&&a.X<W&&a.Y>=0&&a.Y<H&&!Settlement.Water(a.X,a.Y)),"nothing in the water"+tag);
    Check(Enumerable.Range(0,W*H).All(p=>!s.Fit(p%W,p/W)||!Enumerable.Range(-2,5).Any(d=>Enumerable.Range(-2,5).Any(e=>Settlement.Water(p%W+d,p/W+e)))),"nothing is built on the water"+tag);
    Check(!Settlement.Water(Settlement.GateX,Settlement.FordA)&&!Settlement.Water(Settlement.BattleX,Settlement.BattleY),"gate and field on land"+tag);

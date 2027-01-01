@@ -249,7 +249,7 @@ namespace FoE {
     // the road, margin included, and its own water is painted over the meadow (VillageScene.BuildCoast).
     public static Settlement Generate(int size,int seed,int land){
         if(land<0)return Generate(size,seed);
-        size=Math.Max(0,Math.Min(2,size));land=Math.Min(Landforms.Length-1,land);
+        size=Math.Max(0,Math.Min(Sizes.Length-1,size));land=Math.Min(Landforms.Length-1,land);
         var rng=new Random(seed);
         var s=new Settlement{WorldW=Widths[size],WorldH=Heights[size],WorldSeed=seed,WorldLand=land};
         s.WorldScale=Math.Round(s.WorldW/88.0,4);

@@ -61,9 +61,12 @@ namespace FoE {
     void ClearBoats(){
         foreach(var root in fishingViews.Values)Destroy(root.gameObject);
         fishingViews.Clear();
+        foreach(var root in frigateViews.Values)Destroy(root.gameObject);
+        frigateViews.Clear();
     }
     void ReleaseBoats(){
         ClearBoats();
+        if(frigateMesh!=null){Destroy(frigateMesh);Destroy(frigateSkin);frigateMesh=null;}
         if(rowParts==null)return;
         foreach(var part in rowParts)Destroy(part.mesh);
         Destroy(hullSkin.mainTexture);Destroy(rowerSkin.mainTexture);
@@ -92,6 +95,64 @@ namespace FoE {
             if(!s.Paused&&!stopped)root.localRotation=Quaternion.RotateTowards(root.localRotation,Quaternion.Euler(0,(float)angle,0),dt*s.Rate*180);
             float stroke=stopped?0:Mathf.Repeat((float)(boat.Tick+fraction)*2.4f,72);
             for(int i=0;i<rowParts.Length;i++)rowParts[i].Apply(root.GetChild(i),stroke);
+        }
+    }
+    // The frigate of the ship kit (SourceArt/frigate.py): one mesh with one baked skin, drawn to the
+    // size of the map, bow along +X like the fishing boat. It glides after its cell on the map, turns
+    // to its heading and rocks on the swell; in the winter ice it stands still.
+    Mesh frigateMesh;Material frigateSkin;
+    readonly Dictionary<Settlement.Frigate,Transform> frigateViews=new Dictionary<Settlement.Frigate,Transform>();
+    readonly List<Settlement.Frigate> sunk=new List<Settlement.Frigate>();
+    void DrawFleet(float dt){
+        sunk.Clear();
+        foreach(var f in frigateViews.Keys)if(!s.Fleet.Contains(f))sunk.Add(f);
+        foreach(var f in sunk){Destroy(frigateViews[f].gameObject);frigateViews.Remove(f);}
+        foreach(var f in s.Fleet){
+            var at=new V((float)f.X,.05f,-(float)f.Y);
+            var heading=Quaternion.Euler(0,(float)f.Angle,0);
+            Transform root;
+            if(!frigateViews.TryGetValue(f,out root)){
+                if(frigateMesh==null){
+                    frigateSkin=Skin("Frigate");if(frigateSkin==null)return;
+                    frigateMesh=new Mesh();LoadTextured(frigateMesh,"Frigate");
+                }
+                root=new GameObject("Фрегат").transform;root.SetParent(transform,false);
+                var sway=new GameObject("Гойдання").transform;sway.SetParent(root,false);
+                Attach(sway,"Корпус",frigateMesh,frigateSkin);
+                root.localPosition=at;root.localRotation=heading;
+                frigateViews.Add(f,root);
+            }
+            if(!s.Paused){
+                root.localPosition=V.Lerp(root.localPosition,at,1-Mathf.Exp(-dt*8));
+                root.localRotation=Quaternion.RotateTowards(root.localRotation,heading,dt*s.Rate*90);
+            }
+            float swell=s.Winter?0:1,t=Time.time+f.GetHashCode()%7;
+            root.GetChild(0).localRotation=Quaternion.Euler(1.6f*swell*Mathf.Sin(t*1.1f),0,.8f*swell*Mathf.Sin(t*.7f));
+        }
+    }
+    Vector2 ShipPoint(Settlement.Frigate f,float y){
+        Transform root;
+        var p=frigateViews.TryGetValue(f,out root)?root.localPosition:new V((float)f.X,0,-(float)f.Y);
+        var q=eye.WorldToScreenPoint(transform.TransformPoint(new V(p.x,y,p.z)));
+        // Behind the camera: off the screen.
+        return q.z<=0?new Vector2(-1e4f,-1e4f):new Vector2(q.x,Screen.height-q.y);
+    }
+    // Over each frigate its strength, blue and framed in mint while selected; a flash at its side
+    // and a splash where the shot lands for a moment after a broadside.
+    void FleetBars(){
+        foreach(var f in s.Fleet){
+            var p=ShipPoint(f,7.4f);
+            if(f.Selected){Fill(new Rect(p.x-24,p.y-2,48,11),mint);}
+            Fill(new Rect(p.x-22,p.y,44,7),Color.black);
+            Fill(new Rect(p.x-21,p.y+1,42f*Mathf.Clamp01((float)f.HP/Settlement.FrigateHP),5),new Color(.21f,.68f,1));
+            int since=s.Tick-f.Fired;
+            if(since<0||since>8)continue;
+            float life=1-since/9f;
+            var side=ShipPoint(f,.9f);
+            GUI.color=new Color(1,.7f,.2f,life);GUI.DrawTexture(new Rect(side.x-22,side.y-22,44,44),shadow);
+            var hit=eye.WorldToScreenPoint(transform.TransformPoint(new V((float)f.AimX,Height((float)f.AimX,(float)f.AimY)+.4f,-(float)f.AimY)));
+            GUI.color=new Color(.85f,.82f,.76f,life*.9f);GUI.DrawTexture(new Rect(hit.x-18,Screen.height-hit.y-18,36,36),shadow);
+            GUI.color=Color.white;
         }
     }
  }

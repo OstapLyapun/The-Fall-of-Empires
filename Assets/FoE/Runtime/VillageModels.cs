@@ -461,7 +461,7 @@ namespace FoE {
         foreach(var t in s.Towns)key=unchecked(key*31+t.Level*5+(int)t.Status);
         foreach(var a in s.Sites)key=unchecked(key*31+4*WorkStage(a)+(a.Ready?1:0)+(s.Exists(a)?2:0)+(a.K==Settlement.Deer?64*((a.Left+19)/20):0));
         if(lastWorld!=s||key!=lastKey){if(lastWorld!=s){poses.Clear();ClearFallen();ClearPeasants();}lastWorld=s;lastKey=key;Scenery();}
-        DrawBoats(dt);
+        DrawBoats(dt);DrawFleet(dt);
         int i=0;
         bool steel=s.Known(5);
         SyncGuards(dt);DropSpears();DropSwords();DropPeasants();SyncFallen(dt);

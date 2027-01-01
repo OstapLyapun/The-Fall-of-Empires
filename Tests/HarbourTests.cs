@@ -4,6 +4,44 @@ using System.Linq;
 using FoE;
 class HarbourTests {
  static void Check(bool ok,string message){if(!ok){Console.WriteLine(message);Environment.Exit(1);}}
+ // The frigate: research first, then planks, bronze, timber and coin at a port, a minute on the slip,
+ // a course over water only, broadsides at enemy soldiers and musket fire back; a save keeps the fleet.
+ static void Frigate(Settlement s,int port,string path){
+    int w=Settlement.W;
+    s.Planks=Settlement.FrigatePlanks;s.Bronze=Settlement.FrigateBronze;s.Wood=Settlement.FrigateWood;s.Gold=Settlement.FrigateGold;
+    Check(!s.BuildFrigate(port)&&s.Notice.Contains("кораблебудування")&&s.Planks==Settlement.FrigatePlanks,"frigate needs shipbuilding");
+    s.Science[Settlement.Shipbuilding]=Settlement.Duration[Settlement.Shipbuilding];
+    s.Planks--;
+    Check(!s.BuildFrigate(port)&&s.Notice.Contains("1 дощок")&&s.Bronze==Settlement.FrigateBronze,"frigate needs planks");
+    s.Planks++;
+    Check(s.BuildFrigate(port)&&s.Planks==0&&s.Bronze==0&&s.Wood==0&&s.Gold==0&&!s.BuildFrigate(port),"one frigate on the slip");
+    for(int t=0;t<Settlement.FrigateTime&&s.Fleet.Count==0;t++)s.Step();
+    Check(s.Fleet.Count==1&&s.Sites[port].Keel==0,"launched");
+    var f=s.Fleet[0];
+    Check(Settlement.Water((int)f.X,(int)f.Y),"afloat");
+    // The water cell furthest from the launch that the water reaches.
+    int from=(int)f.X+(int)f.Y*w,far=from;
+    var seen=new bool[w*Settlement.H];var open=new System.Collections.Generic.Queue<int>();open.Enqueue(from);seen[from]=true;
+    while(open.Count>0){int c=open.Dequeue();far=c;foreach(int q in new[]{c+1,c-1,c+w,c-w}){
+        if(q<0||q>=seen.Length||Math.Abs(q%w-c%w)>1||seen[q]||!Settlement.Water(q%w,q/w))continue;seen[q]=true;open.Enqueue(q);}}
+    Check(!s.Sail(far%w,far/w),"only selected frigates sail");
+    f.Selected=true;
+    Check(s.Sail(far%w,far/w)&&f.Goal==far&&f.Path.All(c=>Settlement.Water(c%w,c/w)),"course over water");
+    for(int t=0;t<20;t++)s.Step();
+    s.Save(path);s=Settlement.Load(path);f=s.Fleet[0];
+    Check(s.Fleet.Count==1&&f.Goal==far&&f.Path.Count>0&&f.HP==Settlement.FrigateHP,"fleet saved");
+    for(int t=0;t<20000&&f.Goal>=0;t++){s.Step();Check(Settlement.Water((int)Math.Round(f.X),(int)Math.Round(f.Y)),"stays on water");}
+    Check((int)f.X+(int)f.Y*w==far,"arrived");
+    // An enemy musketeer on the nearest dry cell: the frigate fires and he fires back.
+    int shore=Enumerable.Range(0,seen.Length).Where(c=>!Settlement.Water(c%w,c/w))
+        .OrderBy(c=>(c%w-f.X)*(c%w-f.X)+(c/w-f.Y)*(c/w-f.Y)).First();
+    double gap=Math.Sqrt((shore%w-f.X)*(shore%w-f.X)+(shore/w-f.Y)*(shore/w-f.Y));
+    s.Raiders.Add(new Villager{X=shore%w,Y=shore/w,Musket=true,Soldier=true,HP=Settlement.FrigateHit+1,Origin=1});
+    for(int t=0;t<Settlement.FrigateDelay+5&&s.Raiders.Count>0;t++)s.Step();
+    Check(gap>Settlement.FrigateReach||s.Raiders.Count==0&&f.Fired>0,"broadsides");
+    Check(gap>8||f.HP<Settlement.FrigateHP,"musket fire back");
+    Console.WriteLine("shore "+gap.ToString("0.0")+" hp "+f.HP);
+ }
  static void Main(){
     for(int land=0;land<5;land++){
         var s=Settlement.Generate(0,42,land);
@@ -57,6 +95,8 @@ class HarbourTests {
             Check(boat.Trips==1&&boat.Tick==0&&s.Food==food+5,"pay once at dock");
             for(int t=0;t<Settlement.TripTime;t++)s.Step();
             Check(boat.Trips==2,"repeat");
+            Frigate(s,i,path);
+            i=s.Sites.FindIndex(p=>p.K==k);
             Check(s.Demolish(i)&&s.Sites[i].Boat==null&&s.CanPlace(k,px,py),"demolition");
         }finally{File.Delete(path);}
         Console.WriteLine("ok "+land);

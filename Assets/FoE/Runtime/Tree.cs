@@ -58,6 +58,11 @@ namespace FoE {
                     Line(c+4*d,c+11*d,6,gold);
                 }
                 Fill(new Rect(c.x-2,c.y-2,4,4),light);break;
+            case 15: // A ship under sail
+                Fill(new Rect(c.x-11,c.y+5,22,3),Hex(0x985730));Fill(new Rect(c.x-8,c.y+8,16,3),Hex(0x985730));
+                Fill(new Rect(c.x-1,c.y-11,2,16),gold);
+                Fill(new Rect(c.x-8,c.y-9,7,11),light);Fill(new Rect(c.x+1,c.y-7,6,9),light);
+                break;
             case 14:
                 for(int i=-1;i<=1;i+=2){
                     var p=c+new Vector2(9*i,-4*i);
@@ -90,14 +95,16 @@ namespace FoE {
             Label(new Rect(x,top+63,col,32),Settlement.Ages[k],col<165?12:15,k<=s.Era?ivory:muted,true,true);
             Fill(new Rect(x+7,top+98,col-14,2),k<=s.Era?brass:Hex(0x604b34));
         }
-        // Two rows by age, then the craft row under the stone and bronze ages: mining, casting, exchange.
-        for(int j=0;j<15;j++){
+        // Two rows by age, then the craft row under the stone and bronze ages: mining, casting, exchange,
+        // and shipbuilding under gunpowder.
+        for(int j=0;j<12+Settlement.Crafts.Length;j++){
             int n=j<12?Settlement.Order[j]:Settlement.Crafts[j-12];
             bool done=s.Known(n),ready=s.Available(n),active=s.Research==n;
             float x=left+30+col*(j<12?j%6:j-12),y=top+112+row*(j<12?j/6:2);
             Rect r=new Rect(x,y,col-16,row-20);
             if(j%6>0&&j<14)Fill(new Rect(x-16,r.center.y-2,16,4),ready?brass:Hex(0x594938));
             if(n==11)Fill(new Rect(r.center.x-2,y-20,4,20),s.Known(10)?brass:Hex(0x594938));
+            if(n==Settlement.Shipbuilding)Fill(new Rect(r.center.x-2,y-20,4,20),s.Known(7)?brass:Hex(0x594938));
             if(n==2){var cast=new Rect(left+30+col,top+112+row*2,col-16,row-20);Fill(new Rect(r.center.x-2,r.yMax,4,cast.y-r.yMax),s.Known(13)?brass:Hex(0x594938));}
             bool hot=r.Contains(Event.current.mousePosition);
             if(hot)focus=n;
@@ -116,7 +123,10 @@ namespace FoE {
                 TechEmblem(new Rect(r.center.x-19,y+5,38,38),n);
             }
             Label(new Rect(x+3,start,r.width-6,32),Settlement.Tech[n],col<166?12:15,!ready?muted:ink,true,true);
-            if(r.height>=118&&col>=140)Label(new Rect(x+4,start+32,r.width-8,r.yMax-start-67),Settlement.Effects[n],12,paper?Hex(0x49331d):muted,true);
+            // An open topic not yet paid for shows its price, red while the stores cannot pay it.
+            bool priced=ready&&!done&&!s.Paid(n);
+            if(r.height>=118&&col>=140)Label(new Rect(x+4,start+32,r.width-8,r.yMax-start-(priced?85:67)),Settlement.Effects[n],12,paper?Hex(0x49331d):muted,true);
+            if(priced)Label(new Rect(x+3,r.yMax-50,r.width-6,18),s.StudyFood+" їжі · "+s.StudyWood+" дер."+(s.StudyGold>0?" · "+s.StudyGold+" мон.":""),11,s.CanAffordStudy?ink:Hex(0xc0553c),true,true);
             string state=done?"Відкрито":active?"Ще "+s.Seconds(n)+" с":ready?"Вивчити • "+s.Seconds(n)+" с":"Закрито";
             Label(new Rect(x+3,r.yMax-32,r.width-6,21),state,col<145?11:13,accent,true,true);
             Fill(new Rect(x+6,r.yMax-10,r.width-12,4),Hex(0x10202b));
@@ -124,19 +134,20 @@ namespace FoE {
             if(GUI.Button(r,GUIContent.none,GUIStyle.none)&&!done&&ready){s.Study(n);focus=n;}
         }
         // The free half of the craft row shows the selected technology at a glance.
-        var detail=new Rect(left+30+3*col,top+112+2*row,3*col-16,row-20);
+        var detail=new Rect(left+30+4*col,top+112+2*row,2*col-16,row-20);
         Frame(detail,enamel);
         int shown=focus>=0?focus:s.Research;
         string title=shown>=0?Settlement.Tech[shown]:"Рада вчених";
-        string info=shown<0?"Оберіть світлу картку. Прогрес зберігається, якщо змінити тему.":
-            !s.Available(shown)?"Потрібно — "+s.Missing(shown):Settlement.Effects[shown];
+        string info=shown<0?"Оберіть світлу картку. Кожне відкриття дорожчає. Прогрес і оплата зберігаються, якщо змінити тему.":
+            !s.Available(shown)?"Потрібно — "+s.Missing(shown):Settlement.Effects[shown]+
+            (s.Known(shown)?"":s.Paid(shown)?"\nОплачено":"\nЦіна: "+s.StudyPrice+(s.CanAffordStudy?"":"\n"+s.Shortage(s.StudyFood,s.StudyWood,0,0,0,s.StudyGold)));
         Label(new Rect(detail.x+14,detail.y+6,detail.width-28,24),title,16,brass,false,true);
         Label(new Rect(detail.x+14,detail.y+31,detail.width-28,Mathf.Max(25,detail.height-47)),info,14,ivory);
         for(int i=0;i<Settlement.Tech.Length;i++){
             float unit=(detail.width-28)/Settlement.Tech.Length;
             Fill(new Rect(detail.x+14+i*unit,detail.yMax-12,unit-3,5),s.Known(i)?mint:i==s.Research?brass:iron);
         }
-        string tip="Світлі картки — доступні     •     Сині — поточна тема     •     Зелені — відкриті";
+        string tip="Світлі картки — доступні     •     Сині — поточна тема     •     Зелені — відкриті     •     Кожне відкриття дорожчає";
         if(spearGuide&&!s.Known(2)&&focus<0)tip="Списники    •    Гірництво → Лиття бронзи → перша бронза з ливарні (0) → Бронзові списи    •    Казарма (6), потім 4";
         Label(new Rect(left+25,top+height-58,width-50,42),tip,15,ivory,true);
     }

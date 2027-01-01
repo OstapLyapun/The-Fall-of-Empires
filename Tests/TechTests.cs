@@ -14,7 +14,19 @@ class TechTests {
     ages.Science[tech]=Settlement.Duration[tech];
     Test(ages.Era==level&&ages.GunDelay==32,Settlement.Ages[level]);
  }
- var s=Settlement.New();s.Study(11);Test(s.Research<0,"locked bomb");
+ // Research costs food, timber and coin, dearer with every technology known; a paid topic stays paid.
+ var p=Settlement.New();p.Hardship=true;p.Food=p.Wood=p.Gold=0;
+ p.Study(0);Test(p.Research<0&&p.Notice.Contains("Бракує 30 їжі, 20 деревини"),"research is not free");
+ p.Food=100;p.Wood=100;p.Gold=100;p.Study(0);
+ Test(p.Research==0&&p.Food==70&&p.Wood==80&&p.Gold==100,"first research: 30 food, 20 timber");
+ p.Study(12);Test(p.Research==12&&p.Food==40&&p.Wood==60,"second topic paid too");
+ p.Study(0);Test(p.Research==0&&p.Food==40&&p.Wood==60,"coming back costs nothing");
+ while(!p.Known(0))p.Step();
+ Test(p.StudyFood==50&&p.StudyWood==40&&p.StudyGold==10,"dearer after the first");
+ string saved=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+ p.Study(12);p.Save(saved);p=Settlement.Load(saved);File.Delete(saved);File.Delete(saved+".bak");
+ Test(p.Paid(12)&&!p.Paid(1),"paid topics saved");
+ var s=Settlement.New();s.Food=s.Wood=s.Gold=100000;s.Study(11);Test(s.Research<0,"locked bomb");
  s.Build(9,38,34);Run(s,150);s.Hire();Test(s.QueueSize==0,"powder required");
  s.Study(0);Run(s,35);s.Study(1);Run(s,200);Test(s.Science[0]==35&&s.Known(1),"switch");
  foreach(int i in new[]{12,13})s.Science[i]=Settlement.Duration[i];s.Smelted=true;

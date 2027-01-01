@@ -15,6 +15,8 @@ namespace FoE {
     [System.ComponentModel.DefaultValue(-1)] public int Rally=-1;
     // Ticks into the current smelt of a foundry; 0 while it waits for ore.
     public int Melt;
+    // Ticks into the frigate building at a port; 0 while none is on the slip.
+    [System.ComponentModel.DefaultValue(0)] public int Keel;
     // Peasants ordered at the hall or a town centre, and ticks into the first of them.
     public int Queue,Birth;
     // Ticks of digging a mine has banked towards its next ore, one per miner inside.
@@ -299,14 +301,14 @@ namespace FoE {
         foreach(var d in new[]{new[]{14,12,40},new[]{14,13,41},new[]{14,11,41},new[]{15,57,40},new[]{15,58,41}})
             if(!Sites.Any(a=>Exists(a)&&Distance(d[1],d[2],a)<=a.Radius))Add(d[0],d[1],d[2]);
     }
-    // A new world from a seed: 0 small, 1 medium, 2 large. The frame is scaled to the map, shifted and
+    // A new world from a seed: 0 small, 1 medium, 2 large, 3 very large. The frame is scaled to the map, shifted and
     // mirrored at random, so the river, its fords and the road fall differently every time. Five settlers
     // with starting supplies camp on the west bank; forests, stone, berries and copper lie around them,
     // tin across the central ford, and the three towns on the far bank.
-    public static readonly string[] Sizes={"Малий","Середній","Великий"};
-    public static readonly int[] Widths={80,96,128},Heights={64,76,100};
+    public static readonly string[] Sizes={"Малий","Середній","Великий","Дуже великий"};
+    public static readonly int[] Widths={80,96,128,176},Heights={64,76,100,136};
     public static Settlement Generate(int size,int seed){
-        size=Math.Max(0,Math.Min(2,size));
+        size=Math.Max(0,Math.Min(Sizes.Length-1,size));
         var rng=new Random(seed);
         var s=new Settlement{WorldW=Widths[size],WorldH=Heights[size],WorldSeed=seed};
         // The map spans 88 of the frame's 96 columns, so the shade texture still covers all of it.
@@ -341,23 +343,81 @@ namespace FoE {
                 s.Add(3+rng.Next(3),x,y);
             }
         }
-        // More stone and berries further out, copper on the home bank, tin on the raiders' side of the ford.
+        // More stone and berries further out, each heap apart from the others.
         for(int i=0;i<2*Math.Max(2,W*H/2400);i++){
             int x=rng.Next(6,W-6),y=rng.Next(6,H-6);
-            if(!town(x,y))s.Scatter(rng,6+i%2,x,y,3,3);
+            if(town(x,y)||s.Sites.Any(a=>(a.K==6||Ore(a.K))&&Distance(x,y,a)<OreGap))continue;
+            s.Scatter(rng,6+i%2,x,y,3,3);
         }
+        // Single deposits, never side by side: copper on the home bank, one of them near the camp, and tin
+        // on the raiders' side, one of them by the gate. Larger worlds have more of both.
+        int bank=Landform<0?BattleX+6:East-6;
         double turn=rng.NextDouble()*Math.PI*2;
-        s.Scatter(rng,14,Math.Min(Landform<0?BattleX+6:East-6,hx+(int)(Math.Cos(turn)*12)),hy+(int)(Math.Sin(turn)*11),3,2);
-        s.Scatter(rng,15,GateX+3,FordA+(FordB>FordA?5:-5),2,2);
+        s.Deposit(14,Math.Min(bank,hx+(int)(Math.Cos(turn)*12)),hy+(int)(Math.Sin(turn)*11),town);
+        s.Deposit(15,GateX+3,FordA+(FordB>FordA?5:-5),town);
+        s.Deposits(rng,14,2+W*H/4000,6,bank,town);
+        s.Deposits(rng,15,1+W*H/5000,Math.Max(6,East+2),W-6,town);
         s.Herds(rng,hx,hy);
         for(int i=0;i<8;i++)s.People.Add(new Villager{X=hx+1+i%4*1.6,Y=hy+5+i/4*2,Selected=true});
         s.Sites.RemoveAll(a=>a.K==1||a.K==2);
         s.HasHall=false;s.NeedsAcademy=true;s.Hardship=true;s.Gold=StartGold;
         s.Food=StartFood;s.Wood=StartWood;s.Stone=StartStone;
         s.StartNeighbours();
+        s.ClearLanes();
         s.People.RemoveRange(5,s.People.Count-5);
         s.Notice="Збудуйте склад: доти здобич носять до табору";
         return s;
+    }
+    // A grove can close a neck of land or a ford with a line of trees. Where the raiders' gate or a town
+    // cannot be walked to from the camp, the shortest way over dry land is cleared of trees, rocks and bushes.
+    void ClearLanes(){
+        var home=Sites[0];
+        var targets=new List<int>{GateX+FordA*W};
+        foreach(var t in Towns)targets.Add(t.X+t.Y*W);
+        foreach(int target in targets){
+            var grid=Grid();
+            int start=Enumerable.Range(0,W*H).Where(p=>!grid[p]).OrderBy(p=>Distance(p%W,p/W,home)).First();
+            var near=new bool[W*H];var open=new Queue<int>();open.Enqueue(start);near[start]=true;
+            while(open.Count>0){int c=open.Dequeue();foreach(int q in new[]{c+1,c-1,c+W,c-W})
+                if(q>=0&&q<W*H&&Math.Abs(q%W-c%W)<=1&&!near[q]&&!grid[q]){near[q]=true;open.Enqueue(q);}}
+            if(new[]{target-1,target+1,target-W,target+W,target}.Any(q=>q>=0&&q<W*H&&near[q]))continue;
+            // From the target back to the camp's ground: wild cells may be crossed, nothing else.
+            var prev=new int[W*H];for(int i=0;i<prev.Length;i++)prev[i]=-1;
+            open.Clear();open.Enqueue(target);prev[target]=target;int meet=-1;
+            while(open.Count>0&&meet<0){
+                int c=open.Dequeue();
+                foreach(int q in new[]{c+1,c-1,c+W,c-W}){
+                    if(q<0||q>=W*H||Math.Abs(q%W-c%W)>1||prev[q]>=0||Water(q%W,q/W))continue;
+                    if(grid[q]&&Sites.Any(a=>Exists(a)&&!(a.K>=3&&a.K<=7)&&Distance(q%W,q/W,a)<=a.Radius))continue;
+                    prev[q]=c;if(near[q]){meet=q;break;}open.Enqueue(q);
+                }
+            }
+            for(int c=meet;c>=0&&c!=target;c=prev[c])Sites.RemoveAll(a=>a.K>=3&&a.K<=7&&Distance(c%W,c/W,a)<=a.Radius);
+        }
+    }
+    // Deposits keep this many cells from one another.
+    public const int OreGap=8;
+    // Room for a deposit: OreGap cells from any other deposit or heap of stone, off the road, the camp and
+    // the towns, with dry ground around it for the mine's 5 × 5 plot.
+    bool OreRoom(int x,int y,Func<int,int,bool> town){
+        if(x<4||y<4||x>=W-4||y>=H-4||Road(x,y)<3||Distance(x,y,Sites[0])<=6||town(x,y)||!CanOwn(x,y))return false;
+        for(int j=y-2;j<=y+2;j++)for(int i=x-2;i<=x+2;i++)if(Riverside(i,j))return false;
+        // Each town gets its own copper and tin later (StartNeighbours), north of its centre.
+        if(Towns.Any(t=>Math.Max(Math.Abs(x-t.X+3),Math.Abs(y-t.Y+7))<OreGap+3))return false;
+        return !Sites.Any(a=>Distance(x,y,a)<=a.Radius+1||(Ore(a.K)||a.K==6)&&Distance(x,y,a)<OreGap);
+    }
+    // One deposit of ore k at the free spot nearest a point.
+    void Deposit(int k,int cx,int cy,Func<int,int,bool> town){
+        for(int r=0;r<=30;r++)for(int j=cy-r;j<=cy+r;j++)for(int i=cx-r;i<=cx+r;i++)
+            if(Math.Max(Math.Abs(i-cx),Math.Abs(j-cy))==r&&OreRoom(i,j,town)){Add(k,i,j);return;}
+    }
+    // Up to count deposits of ore k at random between columns west and east.
+    void Deposits(Random rng,int k,int count,int west,int east,Func<int,int,bool> town){
+        west=Math.Max(4,west);east=Math.Max(west+1,Math.Min(W-4,east));
+        for(int placed=0,tries=0;placed<count&&tries<400;tries++){
+            int x=rng.Next(west,east),y=rng.Next(6,H-6);
+            if(OreRoom(x,y,town)){Add(k,x,y);placed++;}
+        }
     }
     // A cluster of one kind near a point: the nearest free dry cells, kept off the road and the camp.
     void Scatter(Random rng,int k,int cx,int cy,int count,int spread){
@@ -451,6 +511,10 @@ namespace FoE {
         if(!Learned){Notice="Наука відкривається в академії наук";return;}
         if(Known(i)){Notice="Цю технологію вже відкрито";return;}
         if(!Available(i)){Notice="Спочатку потрібно — "+Missing(i);return;}
+        if(World==null&&!Paid(i)){
+            if(!CanAffordStudy){Notice="Дослідження коштує "+StudyPrice+"   •   "+Shortage(StudyFood,StudyWood,0,0,0,StudyGold);return;}
+            Food-=StudyFood;Wood-=StudyWood;Gold-=StudyGold;Funded.Add(i);
+        }
         Research=i;Note("Дослідження — "+Tech[i]);
     }
     public void Recruit(){Enlist('S');}
@@ -496,7 +560,23 @@ namespace FoE {
         return true;
     }
     static void Idle(Villager u){u.Target=-1;u.Path.Clear();u.Destination=-1;u.Job=-1;u.Action=0;}
-    public void Stop(){foreach(var a in People)if(a.Selected)Idle(a);Note("Зупинено");}
+    public void Stop(){
+        foreach(var a in People)if(a.Selected)Idle(a);
+        foreach(var f in Fleet)if(f.Selected){f.Path.Clear();f.Goal=-1;}
+        Note("Зупинено");
+    }
+    // What is missing for a price, as one line: "Бракує 10 деревини, 5 каменю"; null when all is there.
+    public string Shortage(int food,int wood,int stone,int planks,int bronze,int gold){
+        var lack=new List<string>();
+        if(Food<food)lack.Add((food-Food)+" їжі");
+        if(Wood<wood)lack.Add((wood-Wood)+" деревини");
+        if(Stone<stone)lack.Add((stone-Stone)+" каменю");
+        if(Planks<planks)lack.Add((planks-Planks)+" дощок");
+        if(Bronze<bronze)lack.Add((bronze-Bronze)+" бронзи");
+        if(Gold<gold)lack.Add((gold-Gold)+" монет");
+        return lack.Count==0?null:"Бракує "+string.Join(", ",lack.ToArray());
+    }
+    public string BuildShortage(int k){return Shortage(0,Cost[k],StoneCost(k),0,0,0);}
     public bool Build(int k,int x,int y){
         if(k!=1&&k!=2&&k!=8&&k!=9&&k!=Mine&&k!=Foundry&&k!=Centre&&k!=Academy&&k!=Lodge&&k!=Fishery&&k!=Sawmill&&k!=Market&&k!=Port)return false;
         if(k==Academy&&Sites.Any(a=>a.K==Academy)){Notice="Академія наук уже є";return false;}
@@ -510,20 +590,20 @@ namespace FoE {
             if(d<0){Notice="Копальню ставлять на поклад міді чи олова";return false;}
             x=Sites[d].X;y=Sites[d].Y;
             if(!FitMine(x,y)){Notice="Навколо покладу потрібна вільна ділянка 5 × 5";return false;}
-            if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
+            if(Wood<Cost[k]||Stone<StoneCost(k)){Notice=BuildShortage(k);return false;}
             foreach(var a in Sites)if(a.K>=3&&a.K<=7&&Distance(x,y,a)<=2)a.Left=0;
         }else if(k==Port){
             if(!PortPlot(x,y)){Notice="Потрібен вільний рівний берег завширшки 9 клітинок і відкрита вода перед ним";return false;}
-            if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
+            if(Wood<Cost[k]||Stone<StoneCost(k)){Notice=BuildShortage(k);return false;}
             foreach(var a in Sites)if(a.K>=3&&a.K<=7&&Distance(x,y,a)<=PortWing)a.Left=0;
         }else if(!Fit(x,y)){Notice="Потрібна вільна ділянка 5 × 5";return false;}
         else if(k==8&&Fields){
             if(!FieldFree(x,y)){Notice="Млину потрібна вільна суха ділянка 11 × 11 для поля";return false;}
-            if(Wood<Cost[k]){Notice="Бракує будівельних матеріалів";return false;}
+            if(Wood<Cost[k]){Notice=BuildShortage(k);return false;}
             foreach(var a in Sites)if(a.K>=3&&a.K<=7&&Distance(x,y,a)<=FieldReach)a.Left=0;
         }
         if(k==Fishery&&!Shore(x,y)){Notice="Рибальню ставлять на березі річки";return false;}
-        if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
+        if(Wood<Cost[k]||Stone<StoneCost(k)){Notice=BuildShortage(k);return false;}
         Wood-=Cost[k];Stone-=StoneCost(k);Add(k,x,y);Sites.Last().Work=BuildWork(k);Pave(Sites.Last());
         Command(x,y,Sites.Count-1);return true;
     }
@@ -1064,12 +1144,19 @@ namespace FoE {
             if(t==null||Range(u,t)>r)t=Raiders.OrderBy(z=>Range(u,z)).First();
             if(Range(u,t)<=r)Fire(u,t,u.Musket?(Known(9)?55:37):u.Sword?SwordHit:(Known(5)?65:45),u.Musket?GunDelay:u.Sword?SwordDelay:9);
         }
+        Broadsides();
         foreach(var e in Raiders){
             if(e.Reload>0)e.Reload--;
             var near=army.OrderBy(u=>Range(e,u)).FirstOrDefault();
             // Bronze weapons: soldiers of a bronze-age town hit harder.
             var home=e.Origin>0&&e.Origin<=Towns.Count?Towns[e.Origin-1]:null;
             int era=home!=null?home.Era:0;
+            var ship=Fleet.OrderBy(f=>f.Range(e)).FirstOrDefault();
+            if(e.Musket&&ship!=null&&ship.Range(e)<=64&&(near==null||ship.Range(e)<Range(e,near))){
+                e.Angle=Math.Atan2(ship.X-e.X,e.Y-ship.Y)*180/Math.PI;
+                if(e.Reload==0){ship.HP-=28+8*era;e.Reload=36;}
+                continue;
+            }
             if(e.Musket&&near!=null&&Range(e,near)<=64){Fire(e,near,28+8*era,36);continue;}
             // A spearman stabs at arm's length, with iron heads once his town has them, and charges
             // a soldier who comes within eight cells.
@@ -1102,6 +1189,7 @@ namespace FoE {
         }
         foreach(var u in army.Concat(Raiders)){u.HP-=u.Damage;u.Damage=0;}
         People.RemoveAll(u=>u.Soldier&&u.HP<=0);
+        if(Fleet.RemoveAll(f=>f.HP<=0)>0)Note("Фрегат потоплено");
         for(int i=Raiders.Count-1;i>=0;i--)if(Raiders[i].HP<=0){
             int origin=Raiders[i].Origin;if(origin>0&&origin<=Towns.Count)Towns[origin-1].Losses++;
             RemoveEnemy(i);
@@ -1199,10 +1287,117 @@ namespace FoE {
             a.Boat.Tick=0;a.Boat.Trips++;Food+=BoatCatch;
         }
     }
+    // The frigate: a warship built at a port once shipbuilding is known, of planks, bronze for the guns,
+    // timber and coin. It sails only over water, stands still in the winter ice, and its guns fire on
+    // enemy soldiers within FrigateReach cells; enemy musketeers within eight cells fire back.
+    public const int FrigatePlanks=40,FrigateBronze=10,FrigateWood=30,FrigateGold=30,FrigateTime=600;
+    public const int FrigateHP=600,FrigateReach=10,FrigateHit=60,FrigateDelay=40;
+    public const double FrigateSpeed=.12;
+    public class Frigate {
+        public double X,Y,Angle;
+        public int HP=FrigateHP,Reload;
+        public bool Selected;
+        // The cell it sails to, or -1; the course itself is planned again on load.
+        [System.ComponentModel.DefaultValue(-1)] public int Goal=-1;
+        [XmlIgnore] public Queue<int> Path=new Queue<int>();
+        // The last shot, for the flash and the splash on screen.
+        [XmlIgnore] public int Fired=-100;[XmlIgnore] public double AimX,AimY;
+        public double Range(Villager e){double x=X-e.X,y=Y-e.Y;return x*x+y*y;}
+    }
+    public List<Frigate> Fleet=new List<Frigate>();
+    public static string FrigatePrice {get{return FrigatePlanks+" дощок, "+FrigateBronze+" бронзи, "+FrigateWood+" деревини, "+FrigateGold+" монет";}}
+    // Where a new frigate comes out: open water straight out from the port, past its jetties.
+    static int Launch(Place port){
+        int d=PortFacing(port.X,port.Y);
+        if(d<0)return -1;
+        int dx=d==1?1:d==3?-1:0,dy=d==0?-1:d==2?1:0;
+        for(int depth=PortReach+2;depth>=4;depth--){
+            int x=port.X+dx*depth,y=port.Y+dy*depth;
+            if(x>=0&&y>=0&&x<W&&y<H&&Water(x,y))return x+y*W;
+        }
+        return -1;
+    }
+    public bool BuildFrigate(int site){
+        if(site<0||site>=Sites.Count)return false;
+        var a=Sites[site];
+        if(a.K!=Port||!a.Ready||a.Harm>0||a.Keel>0)return false;
+        if(!Known(Shipbuilding)){Notice="Фрегат потребує кораблебудування: Наука → Порох → Кораблебудування";return false;}
+        if(Launch(a)<0){Notice="Немає виходу на воду";return false;}
+        string lack=Shortage(0,FrigateWood,0,FrigatePlanks,FrigateBronze,FrigateGold);
+        if(lack!=null){Notice="Фрегат: "+lack;return false;}
+        Planks-=FrigatePlanks;Bronze-=FrigateBronze;Wood-=FrigateWood;Gold-=FrigateGold;a.Keel=1;
+        Note("На стапелі порту закладено фрегат");return true;
+    }
+    void Shipyard(){
+        foreach(var a in Sites){
+            if(a.Keel<=0)continue;
+            if(a.K!=Port||!a.Ready){a.Keel=0;continue;}
+            if(a.Harm>0||++a.Keel<FrigateTime)continue;
+            a.Keel=0;int cell=Launch(a);if(cell<0)continue;
+            int d=PortFacing(a.X,a.Y);
+            Fleet.Add(new Frigate{X=cell%W,Y=cell/W,Angle=d==1?0:d==3?180:d==0?-90:90});
+            Note("Фрегат спущено на воду. Виберіть його й клацніть ПКМ по воді");
+        }
+    }
+    // A course over water, four ways from cell to cell; null when the water does not reach there.
+    static Queue<int> Course(int from,int to){
+        if(from<0||to<0||from>=W*H||to>=W*H||!Water(to%W,to/W))return null;
+        var prev=new int[W*H];for(int i=0;i<prev.Length;i++)prev[i]=-1;
+        var open=new Queue<int>();open.Enqueue(from);prev[from]=from;
+        while(open.Count>0&&prev[to]<0){
+            int c=open.Dequeue();
+            foreach(int q in new[]{c+1,c-1,c+W,c-W}){
+                if(q<0||q>=W*H||Math.Abs(q%W-c%W)>1||prev[q]>=0||!Water(q%W,q/W))continue;
+                prev[q]=c;open.Enqueue(q);
+            }
+        }
+        if(prev[to]<0)return null;
+        var path=new List<int>();for(int c=to;c!=from;c=prev[c])path.Add(c);
+        path.Reverse();return new Queue<int>(path);
+    }
+    static int Cell(Frigate f){return (int)Math.Round(f.X)+(int)Math.Round(f.Y)*W;}
+    // Selected frigates sail to the water nearest the point, side by side.
+    public bool Sail(int x,int y){
+        var ships=Fleet.Where(f=>f.Selected).ToList();
+        if(ships.Count==0)return false;
+        x=Math.Max(0,Math.Min(W-1,x));y=Math.Max(0,Math.Min(H-1,y));
+        var taken=new HashSet<int>();bool any=false;
+        foreach(var f in ships){
+            int goal=Enumerable.Range(0,W*H).Where(p=>Water(p%W,p/W)&&!taken.Contains(p)&&Math.Abs(p%W-x)<=8&&Math.Abs(p/W-y)<=8)
+                .OrderBy(p=>(p%W-x)*(p%W-x)+(p/W-y)*(p/W-y)).DefaultIfEmpty(-1).First();
+            var path=goal<0?null:Course(Cell(f),goal);
+            if(path==null)continue;
+            f.Path=path;f.Goal=goal;any=true;
+            // Neighbours keep three cells apart.
+            for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++)taken.Add(goal+i+j*W);
+        }
+        Notice=any?"Фрегат пливе":"Туди фрегат не допливе: лише водою";
+        return any;
+    }
+    void Navy(){
+        foreach(var f in Fleet){
+            if(f.Reload>0)f.Reload--;
+            if(Winter||f.Path.Count==0)continue;
+            int p=f.Path.Peek();
+            double dx=p%W-f.X,dy=p/W-f.Y,d=Math.Sqrt(dx*dx+dy*dy);
+            if(d>1e-6)f.Angle=Math.Atan2(dy,dx)*180/Math.PI;
+            if(d<=FrigateSpeed){f.X=p%W;f.Y=p/W;f.Path.Dequeue();if(f.Path.Count==0)f.Goal=-1;}
+            else{f.X+=dx*FrigateSpeed/d;f.Y+=dy*FrigateSpeed/d;}
+        }
+    }
+    // Broadsides at the nearest enemy soldier in reach.
+    void Broadsides(){
+        foreach(var f in Fleet){
+            if(f.Reload>0)continue;
+            var t=Raiders.OrderBy(e=>f.Range(e)).FirstOrDefault();
+            if(t==null||f.Range(t)>FrigateReach*FrigateReach)continue;
+            t.Damage+=FrigateHit;f.Reload=FrigateDelay;f.Fired=Tick;f.AimX=t.X;f.AimY=t.Y;
+        }
+    }
     public void Step(){
         if(Paused)return;
-        Tick++;if(Tick%SeasonTicks==0)Seasonal();Politics();Defense();
-        Advance();Smelt();Saw();Mining();Livelihood();Economy();Fishing();
+        Tick++;if(Tick%SeasonTicks==0)Seasonal();Politics();Navy();Defense();
+        Advance();Smelt();Saw();Mining();Livelihood();Economy();Fishing();Shipyard();
         if(!Known(4)||Tick%4!=0)Consumption+=People.Count;
         while(Consumption>=600){Consumption-=600;Food=Math.Max(0,Food-1);}
         if(Sites[0].Ready&&Mood>=40&&Waiting<Capacity&&Food>=2*People.Count&&++Growth>=900){
@@ -1314,6 +1509,13 @@ namespace FoE {
                 town.Trades.RemoveAll(x=>x==null||x.Offer<0||x.Offer>=Offers);
                 if(town.Trades.Count>TradeHistory)town.Trades.RemoveRange(0,town.Trades.Count-TradeHistory);
             }
+            if(s.Fleet==null)s.Fleet=new List<Frigate>();
+            foreach(var f in s.Fleet){
+                if(f.X<0||f.Y<0||f.X>=W||f.Y>=H||!Water(Cell(f)%W,Cell(f)/W)||f.HP<=0||f.HP>FrigateHP||f.Reload<0)throw new InvalidDataException();
+                if(f.Goal>=0)f.Path=Course(Cell(f),f.Goal)??new Queue<int>();
+                if(f.Path.Count==0)f.Goal=-1;
+            }
+            foreach(var a in s.Sites)if(a.Keel<0||a.Keel>=FrigateTime||a.Keel>0&&(a.K!=Port||!a.Ready))a.Keel=0;
             s.RestoreTech();s.AddOre();s.FoundTowns();
             foreach(var t in s.Towns)if(t.Village!=null)s.BindTown(t);
             foreach(var u in s.People.Concat(s.Raiders))if(u.Destination!=-1)s.Route(u,u.Destination);
