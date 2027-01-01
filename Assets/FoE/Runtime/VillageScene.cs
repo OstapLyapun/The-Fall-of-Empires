@@ -55,12 +55,12 @@ namespace FoE {
         for(int j=0;j<ReliefH;j++)for(int i=0;i<ReliefW;i++){
             float x=i+ReliefX,y=j+ReliefY;
             double px=Settlement.PX(x),py=Settlement.PY(y),k=Settlement.Scale;
-            float valley=Mathf.Clamp01(((float)(Math.Abs(px-Settlement.Bank(py)-3)*k)-4)/6);
+            float valley=Settlement.Landform>=0?Mathf.Clamp01(((float)Settlement.Land(x,y)-1)/6):Mathf.Clamp01(((float)(Math.Abs(px-Settlement.Bank(py)-3)*k)-4)/6);
             float n=.55f*Rolling(x/21f,y/21f,7)+.3f*Rolling(x/10f,y/10f,11)+.15f*Rolling(x/5f,y/5f,13);
             float hills=5*Mathf.SmoothStep(0,1,Mathf.Clamp01((n-.3f)/.5f));
             float near=1e9f;foreach(var c in hearths)near=Mathf.Min(near,Vector2.Distance(c,new Vector2(x,y)));
             float open=Mathf.SmoothStep(0,1,Mathf.Clamp01((near-6)/13));
-            float road=Mathf.SmoothStep(0,1,Mathf.Clamp01(((float)Settlement.Road(x,y)-1.5f)/8))*Mathf.SmoothStep(0,1,Mathf.Clamp01(((float)(Math.Abs(py-61)*k)-1.5f)/8));
+            float road=Settlement.Landform>=0?1:Mathf.SmoothStep(0,1,Mathf.Clamp01(((float)Settlement.Road(x,y)-1.5f)/8))*Mathf.SmoothStep(0,1,Mathf.Clamp01(((float)(Math.Abs(py-61)*k)-1.5f)/8));
             float outside=Mathf.Max(Mathf.Max(-x,x-Settlement.W),Mathf.Max(-y,y-Settlement.H));
             float rim=2.8f*Mathf.SmoothStep(0,1,Mathf.Clamp01(outside/12))*(.6f+.8f*n);
             relief[i+j*ReliefW]=valley*(.3f*Mathf.Sin(.27f*x)+.24f*Mathf.Cos(.31f*y)+hills*open*road+rim);
@@ -88,7 +88,7 @@ namespace FoE {
         r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;r.receiveShadows=false;
     }
     void Awake(){
-        active=this;seedText=UnityEngine.Random.Range(1,1000000000).ToString();s=Settlement.Generate(worldSize,int.Parse(seedText));InitHud();
+        active=this;seedText=UnityEngine.Random.Range(1,1000000000).ToString();s=Settlement.Generate(worldSize,int.Parse(seedText),worldLand);InitHud();
         foreach(Camera c in Camera.allCameras)c.enabled=false;
         eye=new GameObject("Valley camera").AddComponent<Camera>();eye.transform.SetParent(transform);
         eye.orthographic=true;eye.clearFlags=CameraClearFlags.SolidColor;eye.backgroundColor=new Color32(39,63,49,255);
@@ -103,7 +103,7 @@ namespace FoE {
     // The meadow, its grass and the river ice are drawn in the meadow's own frame (Settlement.PX):
     // a child scaled, shifted and mirrored onto the map, so the shaders' river lands where the world has it.
     Transform frame;string shape;
-    string Shape(){return Settlement.W+" "+Settlement.H+" "+Settlement.Scale+" "+Settlement.ShiftX+" "+Settlement.ShiftY+" "+Settlement.FlipX+" "+Settlement.FlipY+" "+s.Sites[0].X+" "+s.Sites[0].Y;}
+    string Shape(){return Settlement.Landform+" "+s.WorldSeed+" "+Settlement.W+" "+Settlement.H+" "+Settlement.Scale+" "+Settlement.ShiftX+" "+Settlement.ShiftY+" "+Settlement.FlipX+" "+Settlement.FlipY+" "+s.Sites[0].X+" "+s.Sites[0].Y;}
     void Reshape(){
         shape=Shape();
         if(frame!=null)Destroy(frame.gameObject);
@@ -122,14 +122,76 @@ namespace FoE {
         }
         landscape=new Mesh();landscape.SetVertices(local);landscape.SetTriangles(faces,0);landscape.RecalculateNormals();landscape.RecalculateBounds();
         Attach(frame,"Meadow",landscape,ground);
-        BuildHillshade(points,faces);
-        ice=Attach(frame,"Ice",iceSheet,iceMat).gameObject;ice.SetActive(wintry);
+        BuildHillshade(points,faces);BuildCoast();
+        ice=Attach(frame,"Ice",iceSheet,iceMat).gameObject;ice.SetActive(wintry&&Settlement.Landform<0);
         PlantSward();Chart();
         lastWorld=null;
     }
+    // A generated world's water, shores and the shade of its buildings, drawn over the meadow. The meadow
+    // shader knows only the classic river, so such a world sets its frame off that river and its road
+    // (see Settlement.Generate), and this skin of coloured vertices, two to a cell, paints the rest.
+    Mesh coast;Material coastSkin;GameObject coastObject;
+    Color32[] coastTint;float[] coastAlpha,coastShade;bool[] coastWet;int coastW,coastH;
+    const float CoastStep=.5f;
+    void BuildCoast(){
+        if(coast!=null){Destroy(coast);Destroy(coastObject);coast=null;}
+        var sprite=Shader.Find("Sprites/Default");
+        if(Settlement.Landform<0||sprite==null)return;
+        int W=Settlement.W,H=Settlement.H;
+        coastW=(int)((W-2*ReliefX)/CoastStep)+1;coastH=(int)((H-2*ReliefY)/CoastStep)+1;
+        int n=coastW*coastH;
+        var pts=new Vector3[n];var uv=new Vector2[n];coastTint=new Color32[n];coastAlpha=new float[n];coastShade=new float[n];coastWet=new bool[n];
+        var faces=new int[(coastW-1)*(coastH-1)*6];int f=0;
+        Color deep=new Color(.105f,.27f,.33f),shallow=new Color(.36f,.57f,.49f),sand=new Color(.59f,.46f,.30f),dune=new Color(.77f,.635f,.425f);
+        for(int j=0;j<coastH;j++)for(int i=0;i<coastW;i++){
+            int v=i+j*coastW;float x=ReliefX+i*CoastStep,y=ReliefY+j*CoastStep;
+            float land=(float)Settlement.Land(x,y),grain=Mathf.PerlinNoise(x*.61f,y*.61f);
+            pts[v]=new Vector3(x,Height(x,y)+.045f,-y);uv[v]=new Vector2(x*.12f,y*.12f);coastShade[v]=1;
+            if(land<0){
+                float depth=Mathf.SmoothStep(0,1,Mathf.Clamp01(-land/2.2f));
+                coastTint[v]=Color.Lerp(shallow,deep,depth)*(.94f+.12f*grain);coastAlpha[v]=Mathf.Lerp(.86f,.98f,depth);coastWet[v]=true;
+            }else{
+                coastTint[v]=Color.Lerp(sand,dune,grain);coastAlpha[v]=.82f*(1-Mathf.SmoothStep(0,1,Mathf.Clamp01((land-.35f)/1.25f)));
+            }
+            if(i>0&&j>0){int a=v-coastW-1;faces[f++]=a;faces[f++]=a+1;faces[f++]=v;faces[f++]=a;faces[f++]=v;faces[f++]=v-1;}
+        }
+        coast=new Mesh();coast.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
+        coast.vertices=pts;coast.uv=uv;coast.triangles=faces;coast.RecalculateBounds();
+        if(coastSkin==null){coastSkin=new Material(sprite);coastSkin.renderQueue=3001;}
+        coastObject=new GameObject("Coast");coastObject.transform.SetParent(transform,false);
+        coastObject.AddComponent<MeshFilter>().sharedMesh=coast;
+        var r=coastObject.AddComponent<MeshRenderer>();r.sharedMaterial=coastSkin;
+        r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;r.receiveShadows=false;
+        TintCoast();
+    }
+    // Shade under a building, like the meadow's shade map: radius in cells.
+    void ShadeCoast(float cx,float cy,float radius){
+        if(coast==null)return;
+        int i0=Mathf.Max(0,(int)((cx-radius-ReliefX)/CoastStep)),i1=Mathf.Min(coastW-1,(int)((cx+radius-ReliefX)/CoastStep)+1);
+        int j0=Mathf.Max(0,(int)((cy-radius-ReliefY)/CoastStep)),j1=Mathf.Min(coastH-1,(int)((cy+radius-ReliefY)/CoastStep)+1);
+        for(int j=j0;j<=j1;j++)for(int i=i0;i<=i1;i++){
+            float dx=ReliefX+i*CoastStep-cx,dy=ReliefY+j*CoastStep-cy,d=(dx*dx+dy*dy)/(radius*radius);
+            int v=i+j*coastW;coastShade[v]=Mathf.Min(coastShade[v],1-132f/255*Mathf.Pow(Mathf.Max(0,1-d),2));
+        }
+    }
+    void ClearCoastShade(){if(coastShade!=null)for(int v=0;v<coastShade.Length;v++)coastShade[v]=1;}
+    // Water or ice, sand, and the shade over them in one blend: colour c at alpha a over the meadow,
+    // then the meadow and all darkened by shade s, is colour c·s·a/A at alpha A = 1 − (1 − a)·s.
+    void TintCoast(){
+        if(coast==null)return;
+        var cols=new Color32[coastTint.Length];
+        for(int v=0;v<cols.Length;v++){
+            Color c=coastTint[v];float a=coastAlpha[v],shade=coastShade[v];
+            if(wintry){if(coastWet[v]){c=Color.white;a=.97f;}else a=0;}
+            float total=1-(1-a)*shade;
+            c=total>0?c*(shade*a/total):Color.black;c.a=total;cols[v]=c;
+        }
+        coast.colors32=cols;
+        coastSkin.mainTexture=wintry?iceSkin:Texture2D.whiteTexture;
+    }
     // The camera over the camp.
     void Home(){center=new Vector3(s.Sites[0].X+3,0,-(s.Sites[0].Y+2));zoom=12.5f;yaw=0;}
-    void OnDestroy(){ReleasePointers();ReleasePhotos();Destroy(timber);Destroy(seal);Destroy(chart);if(rig!=null)rig.Free();if(spearRig!=null)spearRig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);Destroy(shadow);if(hillshade!=null)Destroy(hillshade);if(hillshadeSkin!=null)Destroy(hillshadeSkin);}
+    void OnDestroy(){ReleasePointers();ReleasePhotos();Destroy(timber);Destroy(seal);Destroy(chart);if(rig!=null)rig.Free();if(spearRig!=null)spearRig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);if(coast!=null)Destroy(coast);if(coastSkin!=null)Destroy(coastSkin);Destroy(shadow);if(hillshade!=null)Destroy(hillshade);if(hillshadeSkin!=null)Destroy(hillshadeSkin);}
     void OnDisable(){keys.Clear();drag=false;}
     void OnApplicationFocus(bool focus){if(!focus)keys.Clear();}
     int Held(KeyCode k){return keys.Contains(k)?1:0;}
@@ -240,7 +302,7 @@ namespace FoE {
         science=false;
         if(n==5)build=9;
         else if(n==6)s.Hire();
-        else if(n==7){if(s.Raiders.Count==0)s.Raid();if(s.Raiders.Count>0){center=new Vector3(Settlement.East-17,0,-Settlement.FordA);zoom=17;}}
+        else if(n==7){if(s.Raiders.Count==0)s.Raid();if(s.Raiders.Count>0){center=new Vector3(Settlement.GateX-17,0,-Settlement.FordA);zoom=17;}}
         else if(n==3){
             if(!s.Known(2)){science=true;s.Notice=SpearRoad();}
             else s.Recruit();

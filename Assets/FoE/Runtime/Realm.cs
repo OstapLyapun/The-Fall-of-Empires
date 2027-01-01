@@ -100,7 +100,7 @@ namespace FoE {
         World.Sites.Add(marker);p.Marker=marker;
     }
     bool FreePlot(int x,int y,int kind){
-        if(Ruler.Dist(x,y)>13||x<East||x>=W-3||y<3||y>=H-3)return false;
+        if(Ruler.Dist(x,y)>13||x<East||x>=W-3||y<3||y>=H-3||Coast(x,y,3))return false;
         if(World.Towns.Any(o=>o!=Ruler&&Math.Abs(x-o.X)<=7&&Math.Abs(y-o.Y)<=15))return false;
         if(World.Sites.Any(a=>World.Exists(a)&&Distance(x,y,a)<=a.Radius+(Wild(a.K)?2:3)&&
             !(kind==Mine&&Wild(a.K)&&Distance(x,y,a)<=2)))return false;
@@ -246,6 +246,7 @@ namespace FoE {
         Func<int,int> row=y=>Math.Max(top,Math.Min(H-10,y));
         var plan=classic?new[]{new Town{Name="Вишгород",X=72,Y=29},new Town{Name="Яворів",X=81,Y=61},new Town{Name="Галич",X=88,Y=26,Era=1}}:
             new[]{new Town{Name="Вишгород",X=west+span/3,Y=row(FordA-3*away)},new Town{Name="Яворів",X=west+span*2/3,Y=row(FordB)},new Town{Name="Галич",X=W-8,Y=row(FordA+16*away),Era=1}};
+        if(Landform>=0&&Towns.Count==0)PlanTowns(plan,west,top);
         foreach(var t in plan){
             if(Towns.Any(o=>o.Name==t.Name))continue;
             var cells=Enumerable.Range(0,W*H).Where(i=>i%W>=west&&i%W<=W-8&&i/W>=top&&i/W<=H-10)
@@ -253,12 +254,12 @@ namespace FoE {
             foreach(var p in cells){
                 int x=p%W,y=p/W;
                 if(Towns.Any(o=>o.Dist(x,y)<16))continue;
-                if(Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius+5)||People.Any(u=>Math.Abs(x-u.X)<5&&Math.Abs(y-u.Y)<5))continue;
+                if(!TownGround(x,y)||Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius+5)||People.Any(u=>Math.Abs(x-u.X)<5&&Math.Abs(y-u.Y)<5))continue;
                 t.X=x;t.Y=y;Towns.Add(t);Add(10,x,y);Expand(t);break;
             }
             // A crowded far bank still gets its town: the free cell farthest from the others.
             if(!classic&&!Towns.Contains(t)){
-                int best=cells.Where(p=>!Sites.Any(a=>Exists(a)&&Distance(p%W,p/W,a)<=a.Radius+5))
+                int best=cells.Where(p=>TownGround(p%W,p/W)&&!Sites.Any(a=>Exists(a)&&Distance(p%W,p/W,a)<=a.Radius+5))
                     .OrderByDescending(p=>Towns.Select(o=>o.Dist(p%W,p/W)).DefaultIfEmpty(99).Min()).DefaultIfEmpty(-1).First();
                 if(best>=0){t.X=best%W;t.Y=best/W;Towns.Add(t);Add(10,t.X,t.Y);Expand(t);}
             }
@@ -269,7 +270,7 @@ namespace FoE {
         if(Sites.Any(a=>a.K==kind&&t.Dist(a.X,a.Y)<=9))return;
         int cx=t.X+(kind==11?6:kind==12?1:6),cy=t.Y+(kind==11?-3:kind==12?-7:4);
         for(int r=0;r<=9;r++)for(int x=cx-r;x<=cx+r;x++)for(int y=cy-r;y<=cy+r;y++){
-            if(Math.Max(Math.Abs(cx-x),Math.Abs(cy-y))!=r||x<East||x>=W-3||y<3||y>=H-3||t.Dist(x,y)>9||x<t.X-2)continue;
+            if(Math.Max(Math.Abs(cx-x),Math.Abs(cy-y))!=r||x<East||x>=W-3||y<3||y>=H-3||t.Dist(x,y)>9||x<t.X-2||Coast(x,y,3))continue;
             if(Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius+2)||People.Concat(Raiders).Any(u=>Math.Abs(x-u.X)<3&&Math.Abs(y-u.Y)<3))continue;
             Add(kind,x,y);return;
         }

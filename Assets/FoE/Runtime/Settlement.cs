@@ -49,19 +49,21 @@ namespace FoE {
     // The frame, saved with the game so a loaded world is the one that was played.
     public int WorldW=96,WorldH=76;public double WorldScale=1,WorldShiftX,WorldShiftY;public bool MirrorX,MirrorY;
     [System.ComponentModel.DefaultValue(-1)] public int WorldSeed=-1;
-    public static bool Pristine {get{return W==96&&H==76&&Scale==1&&ShiftX==0&&ShiftY==0&&!FlipX&&!FlipY;}}
+    public static bool Pristine {get{return Landform<0&&W==96&&H==76&&Scale==1&&ShiftX==0&&ShiftY==0&&!FlipX&&!FlipY;}}
     public static double PX(double x){return ShiftX+(FlipX?W-x:x)/Scale;}
     public static double PY(double y){return ShiftY+(FlipY?H-y:y)/Scale;}
     public static double MapX(double px){double u=(px-ShiftX)*Scale;return FlipX?W-u:u;}
     public static double MapY(double py){double u=(py-ShiftY)*Scale;return FlipY?H-u:u;}
     public void Adopt(){
         W=WorldW;H=WorldH;Scale=WorldScale;ShiftX=WorldShiftX;ShiftY=WorldShiftY;FlipX=MirrorX;FlipY=MirrorY;
-        if(Pristine){FordA=35;FordB=61;East=57;BattleX=30;BattleY=57;return;}
+        Landform=WorldLand;
+        if(Landform>=0){Shape(WorldSeed);return;}
+        if(Pristine){FordA=35;FordB=61;East=GateX=57;BattleX=30;BattleY=57;return;}
         FordA=(int)Math.Round(MapY(35));FordB=(int)Math.Round(MapY(61));
         // The far bank starts three cells past the widest reach of the water.
         int reach=0,shore=W;
         for(int y=0;y<H;y++)for(int x=0;x<W;x++)if(Water(x,y)||Math.Abs(PX(x)-Bank(PY(y))-3)<3.2){reach=Math.Max(reach,x);shore=Math.Min(shore,x);}
-        East=Math.Min(W-14,reach+3);
+        East=GateX=Math.Min(W-14,reach+3);
         BattleY=(int)Math.Round(H*.75);BattleX=Math.Max(16,Math.Min(30,shore-12));
     }
     static void Classic(){new Settlement().Adopt();}
@@ -159,9 +161,9 @@ namespace FoE {
     public static readonly string[] Seasons={"Весна","Літо","Осінь","Зима"};
     public int Season {get{return Tick/SeasonTicks%4;}}
     public bool Winter {get{return Season==3;}}
-    public static bool Water(int x,int y){double px=PX(x),py=PY(y),b=Bank(py);return px>=b&&px<b+6&&Math.Abs(py-35)>2&&Math.Abs(py-61)>1;}
+    public static bool Water(int x,int y){if(Landform>=0)return WetAt(x,y);double px=PX(x),py=PY(y),b=Bank(py);return px>=b&&px<b+6&&Math.Abs(py-35)>2&&Math.Abs(py-61)>1;}
     // Distance to the road across the central ford, in map cells.
-    public static double Road(double x,double y){return Math.Abs(PY(y)-35-1.4*Math.Sin(.43*PX(x)))*Scale;}
+    public static double Road(double x,double y){if(Landform>=0)return 1e3;return Math.Abs(PY(y)-35-1.4*Math.Sin(.43*PX(x)))*Scale;}
     public bool Exists(Place p){
         if(p.K==Razed||p.K==0&&!HasHall&&p==Sites[0])return false;
         return p.K<3||p.K>=8&&!Ore(p.K)&&p.K!=Deer||p.Left>0;
@@ -252,6 +254,11 @@ namespace FoE {
         int hx=Math.Max(10,Math.Min(BattleX+2,(int)(BattleX*.9)+rng.Next(-3,4)));
         int hy=FordA+(FordB>FordA?-1:1)*rng.Next(3,7);
         hy=Math.Max(9,Math.Min(H-14,hy));
+        return s.Settle(rng,hx,hy);
+    }
+    // Everything but the lie of the land: the camp, the towns, the wild, the settlers and their supplies.
+    Settlement Settle(Random rng,int hx,int hy){
+        var s=this;
         s.Add(0,hx,hy);
         // The towns first, on open ground; the wild grows around them.
         s.FoundTowns();
@@ -260,6 +267,8 @@ namespace FoE {
         // Forests: one grove for about every 480 cells, none on the water, the road or the camp.
         for(int g=0;g<W*H/480;g++){
             int cx=rng.Next(4,W-4),cy=rng.Next(4,H-4);
+            // Among water, a grove grows where there is land.
+            for(int t=0;t<20&&Landform>=0&&Water(cx,cy);t++){cx=rng.Next(4,W-4);cy=rng.Next(4,H-4);}
             for(int j=0;j<34;j++){
                 int x=cx+rng.Next(-5,6),y=cy+rng.Next(-4,5);
                 if(x<2||x>=W-2||y<2||y>=H-2||Water(x,y)||Road(x,y)<3||Math.Abs(x-hx)<7&&Math.Abs(y-hy)<8||town(x,y))continue;
@@ -273,8 +282,8 @@ namespace FoE {
             if(!town(x,y))s.Scatter(rng,6+i%2,x,y,3,3);
         }
         double turn=rng.NextDouble()*Math.PI*2;
-        s.Scatter(rng,14,Math.Min(BattleX+6,hx+(int)(Math.Cos(turn)*12)),hy+(int)(Math.Sin(turn)*11),3,2);
-        s.Scatter(rng,15,East+3,FordA+(FordB>FordA?5:-5),2,2);
+        s.Scatter(rng,14,Math.Min(Landform<0?BattleX+6:East-6,hx+(int)(Math.Cos(turn)*12)),hy+(int)(Math.Sin(turn)*11),3,2);
+        s.Scatter(rng,15,GateX+3,FordA+(FordB>FordA?5:-5),2,2);
         s.Herds(rng,hx,hy);
         for(int i=0;i<8;i++)s.People.Add(new Villager{X=hx+1+i%4*1.6,Y=hy+5+i/4*2,Selected=true});
         s.Sites.RemoveAll(a=>a.K==1||a.K==2);
@@ -326,7 +335,7 @@ namespace FoE {
         return true;
     }
     // The water and a cell of bank on either side, where nothing is built.
-    static bool Riverside(int x,int y){double px=PX(x),b=Bank(PY(y));return px>=b-1/Scale&&px<b+6+1/Scale;}
+    static bool Riverside(int x,int y){if(Landform>=0){for(int j=y-1;j<=y+1;j++)for(int i=x-1;i<=x+1;i++)if(WetAt(i,j))return true;return false;}double px=PX(x),b=Bank(PY(y));return px>=b-1/Scale&&px<b+6+1/Scale;}
     public bool Fit(int x,int y){
         if(!CanOwn(x,y)||x<3||x>=W-3||y<3||y>=H-3||Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius+2))return false;
         if(People.Any(a=>Math.Abs(a.X-x)<2.6&&Math.Abs(a.Y-y)<2.6))return false;
@@ -859,12 +868,12 @@ namespace FoE {
         if(!People.Any(u=>u.Soldier)){Notice="Спочатку підготуйте військо";return;}
         var grid=Grid();
         for(int i=0;i<35&&Raiders.Count<Math.Min(3+Waves,9);i++){
-            int x=East-2+i/5,y=FordA-2+i%5;
+            int x=GateX-2+i/5,y=FordA-2+i%5;
             if(grid[x+y*W]||People.Any(u=>Cell(u)==x+y*W))continue;
             var enemy=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90};
             if(Route(enemy,0))Raiders.Add(enemy);
         }
-        if(Raiders.Count==0){Notice="Немає шляху від броду";return;}
+        if(Raiders.Count==0){Notice=Landform<0?"Немає шляху від броду":"Немає шляху зі сходу";return;}
         Hall=500;Note("Напад зі сходу! Захистіть залу");
     }
     public void Focus(Villager enemy){
@@ -932,14 +941,15 @@ namespace FoE {
         }else if(exercise&&!Raiders.Any(e=>e.Origin==0)){Waves++;Hall=500;Note("Оборона успішна! Відбито нападів — "+Waves);}
     }
     void Seasonal(){
-        if(Winter){Note("Зима: річка замерзла. Її можна перейти будь-де, і ворог теж");return;}
+        if(Winter){Note(Landform<0?"Зима: річка замерзла. Її можна перейти будь-де, і ворог теж":"Зима: вода замерзла. Її можна перейти будь-де, і ворог теж");return;}
         if(Season!=0){Note(Seasons[Season]);return;}
         Note("Весна: лід скресає. Переправа знову лише бродами");
         // Whoever is on the ice steps onto the nearer bank, and every march is planned again without the ice.
         foreach(var u in People.Concat(Raiders)){
             if(u.Inside)continue;
             int x=(int)Math.Round(u.X),y=(int)Math.Round(u.Y);
-            if(Water(x,y)){
+            if(Landform>=0&&Water(x,y)){int p=Ashore(x,y);u.X=p%W;u.Y=p/W;u.Path.Clear();}
+            else if(Water(x,y)){
                 int left=x,right=x;while(left>0&&Water(left,y))left--;while(right<W-1&&Water(right,y))right++;
                 u.X=x-left<=right-x?left:right;u.Path.Clear();
             }
@@ -1018,13 +1028,13 @@ namespace FoE {
     }
     // A save that fails to load leaves the world in play as it was.
     public static Settlement Load(string path){
-        var keep=new Settlement{WorldW=W,WorldH=H,WorldScale=Scale,WorldShiftX=ShiftX,WorldShiftY=ShiftY,MirrorX=FlipX,MirrorY=FlipY};
+        var keep=new Settlement{WorldW=W,WorldH=H,WorldScale=Scale,WorldShiftX=ShiftX,WorldShiftY=ShiftY,MirrorX=FlipX,MirrorY=FlipY,WorldLand=Landform,WorldSeed=landSeed};
         try{return Read(path);}catch{keep.Adopt();throw;}
     }
     static Settlement Read(string path){
         using(var r=XmlReader.Create(path,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,MaxCharactersInDocument=4000000})){
             var s=(Settlement)new XmlSerializer(typeof(Settlement)).Deserialize(r);
-            if(s.WorldW<40||s.WorldW>200||s.WorldH<30||s.WorldH>160||s.WorldScale<.5||s.WorldScale>2)throw new InvalidDataException();
+            if(s.WorldW<40||s.WorldW>200||s.WorldH<30||s.WorldH>160||s.WorldScale<.5||s.WorldScale>2||s.WorldLand<-1||s.WorldLand>=Landforms.Length)throw new InvalidDataException();
             s.Adopt();
             if(s.Sites.Count==0||s.Sites[0].K!=0||s.People.Count==0||s.Rate<1||s.Rate>4||s.Sites.Any(a=>a.X<a.Radius||a.X+a.Radius>=W||a.Y<a.Radius||a.Y+a.Radius>=H))throw new InvalidDataException();
             if(s.QueueSize<0||s.QueueSize>W*H)throw new InvalidDataException();

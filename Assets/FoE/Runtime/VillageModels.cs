@@ -23,7 +23,8 @@ namespace FoE {
     Material academySkin;
     // Hunting lodge, fishery and the deer of the woods: textured models, or nothing when they are missing.
     Material lodgeSkin,fisherySkin,deerSkin,sawmillSkin,marketSkin,foundrySkin;Mesh deer;
-    // Winter: the meadow texture swapped for a snowy copy and a sheet of ice laid over the river.
+    // Winter: the meadow texture swapped for a snowy copy and a sheet of ice laid over the river;
+    // in a generated world the coast skin turns all the water to ice.
     Texture grass;Texture2D snow,iceSkin;Mesh iceSheet;Material iceMat;GameObject ice;bool wintry;
     Craft builder=new Craft();
     Texture2D shade;
@@ -131,6 +132,7 @@ namespace FoE {
         var pixels=new Color32[768*608];
         for(int n=0;n<pixels.Length;n++)pixels[n]=new Color32(255,255,255,255);
         var pts=new List<V>();var tex=new List<Vector2>();var off=new List<Vector2>();var tris=new List<int>();var tint=new List<Color>();
+        bool masked=Settlement.Landform>=0;ClearCoastShade();
         foreach(var a in s.Sites)if(s.Exists(a)){
             if(combat && Mathf.Abs(a.X-Settlement.BattleX)<=14 && a.Y>=Settlement.BattleY-9 && a.Y<=Settlement.BattleY+13)continue;
             int k=a.ModelKind;
@@ -141,6 +143,7 @@ namespace FoE {
             // The shade map lies in the meadow's frame, 8 pixels to its cell.
             float r=width*5/(float)Settlement.Scale;
             int cx=Mathf.RoundToInt((float)Settlement.PX(a.X)*8),cy=Mathf.RoundToInt((float)Settlement.PY(a.Y)*8);
+            if(masked){ShadeCoast(a.X,a.Y,width*.625f);r=-1;}
             for(int j=-(int)r;j<=r;j++)for(int i=-(int)r;i<=r;i++){
                 int x=cx+i,y=cy+j;if(x<0||x>=768||y<0||y>=608)continue;
                 float d=(i*i+j*j)/(r*r);
@@ -226,11 +229,11 @@ namespace FoE {
         }
         grove.Clear();grove.SetVertices(pts);grove.SetColors(tint);grove.SetUVs(0,tex);grove.SetUVs(1,off);grove.SetTriangles(tris,0);
         grove.bounds=new Bounds(new V(Settlement.W/2f,3,-Settlement.H/2f),new V(Settlement.W+14,22,Settlement.H+14));
-        shade.SetPixels32(pixels);shade.Apply(false);
+        shade.SetPixels32(pixels);shade.Apply(false);TintCoast();
     }
     void Winterize(){
         if(s.Winter==wintry)return;
-        wintry=s.Winter;ground.mainTexture=wintry&&snow!=null?snow:grass;ice.SetActive(wintry);
+        wintry=s.Winter;ground.mainTexture=wintry&&snow!=null?snow:grass;ice.SetActive(wintry&&Settlement.Landform<0);TintCoast();
     }
     // A snowy copy of the meadow: the texture is not readable, so it is copied through a render target.
     static Texture2D Snowy(Texture src){
