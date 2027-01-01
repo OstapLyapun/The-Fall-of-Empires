@@ -357,6 +357,23 @@ namespace FoE {
             var b=a.box;
             if(a.place!=null&&!a.place.Ready)Fill(new Rect(b.x,b.yMax-5,b.width*(1-a.place.Work/(float)Settlement.BuildWork(a.place.ModelKind)),5),Color.yellow);
             else if(a.place!=null&&a.kind==Settlement.Foundry&&a.place.Melt>0)Fill(new Rect(b.x,b.yMax-5,b.width*a.place.Melt/Settlement.MeltTime,5),Hex(0xe08a3c));
+            // A battered building: what is left of it, in red on black.
+            if(a.place!=null&&a.place.Harm>0&&Settlement.Breakable(a.place)){
+                Fill(new Rect(b.x,b.yMax-11,b.width,5),iron);
+                Fill(new Rect(b.x,b.yMax-11,b.width*(1-a.place.Harm/(float)Settlement.BuildWork(a.place.K)),5),Hex(0xd9452f));
+            }
+        }
+        // A green cross over the heads of the sick.
+        foreach(var u in s.People){
+            if(u.Sick<=0||u.Inside)continue;
+            Pose pose;
+            if(!poses.TryGetValue(u,out pose))continue;
+            float x=pose.pos.x,y=-pose.pos.z;
+            var tip=eye.WorldToScreenPoint(new Vector3(x,Height(x,y)+2.3f,-y));
+            if(tip.z<=0)continue;
+            float cx=tip.x,cy=h-tip.y;
+            Fill(new Rect(cx-6,cy-2.5f,12,5),iron);Fill(new Rect(cx-2.5f,cy-6,5,12),iron);
+            Fill(new Rect(cx-5,cy-1.5f,10,3),Hex(0x9fd65c));Fill(new Rect(cx-1.5f,cy-5,3,10),Hex(0x9fd65c));
         }
         foreach(var town in s.Towns)if(town.Village!=null)
             foreach(var worker in town.Village.People){

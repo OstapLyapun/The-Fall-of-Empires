@@ -159,6 +159,53 @@ class VillageTest {
   s=Settlement.New();s.Food=2000;s.Mood=70;before=s.People.Count;Run(s,Settlement.MigrateTime+400);
   Check(s.Mood>=80&&s.Log.Any(l=>l.Contains("переселенець")),"a content town draws settlers: mood "+s.Mood);
  }
+ // How far one settler gets in 12 ticks, sick or well.
+ static double Walk(bool sick){
+  var w=Settlement.Founding();var u=w.People[0];u.Sick=sick?Settlement.SickTime:0;
+  foreach(var v in w.People)v.Selected=v==u;double x=u.X,y=u.Y;
+  w.Command((int)u.X+12,(int)u.Y,-1);Run(w,12);return Math.Abs(u.X-x)+Math.Abs(u.Y-y);
+ }
+ // A new game knows damage and repair, disease and the four needs; the classic valley does not.
+ static void Hardship(){
+  var s=Settlement.Founding();s.Wood=s.Stone=s.Food=2000;s.All();
+  Check(s.Hardship&&!Settlement.New().Hardship,"hardship only in a new game");
+  int p=Plot(s,s.Fit,s.Sites[0].X+2,s.Sites[0].Y);s.Build(2,p%96,p/96);int store=s.Sites.Count-1;
+  Run(s,Settlement.BuildWork(2)/5+300);Check(s.Sites[store].Ready,"storehouse up");
+  var raider=new Villager{X=s.Sites[0].X,Y=s.Sites[0].Y,Musket=true,Soldier=true};s.Raiders.Add(raider);
+  Run(s,1);Check(s.Sites[store].Harm==Settlement.BuildWork(2)/6,"a raider batters the nearest building: "+s.Sites[store].Harm);
+  Run(s,36*6);Check(s.Sites[store].K==Settlement.Razed&&s.Log.Any(l=>l.Contains("зруйнував")),"battered to ruin");
+  s.Raiders.Clear();
+  int h=Plot(s,s.Fit,s.Sites[0].X+2,s.Sites[0].Y);s.Build(1,h%96,h/96);int house=s.Sites.Count-1;s.All();
+  Run(s,Settlement.BuildWork(1)/5+300);Check(s.Sites[house].Ready,"house up");
+  s.Sites[house].Harm=40;int wood=s.Wood;s.All();s.Command(0,0,house);
+  Check(s.People.Any(u=>u.Job==house),"workers sent to mend");
+  Run(s,400);Check(s.Sites[house].Harm==0&&s.Wood==wood-4&&s.Log.Any(l=>l.Contains("Відремонтовано")),"mended for one timber per ten: "+(wood-s.Wood));
+  Check(s.People.All(u=>u.Job!=house),"menders go free");
+  s.Sites[house].Harm=20;s.Wood=0;s.All();s.Command(0,0,house);Run(s,300);
+  Check(s.Sites[house].Harm==20&&s.Notice.Contains("деревини"),"no timber, no repair");
+  var c=Settlement.New();c.Raiders.Add(new Villager{X=c.Sites[0].X,Y=c.Sites[0].Y,Musket=true,Soldier=true});Run(c,40);
+  Check(c.Sites.All(a=>a.Harm==0),"the classic valley keeps its buildings whole");
+  // Crowding brings illness; the sick are slow, recover with food and die without it.
+  var d=Settlement.Founding();d.Food=2000;
+  for(int i=0;i<8;i++)d.People.Add(new Villager{X=d.People[0].X,Y=d.People[0].Y});
+  Check(!d.Wants()[1],"too many people for the room");
+  Run(d,700);Check(d.Sick==1&&d.Log.Any(l=>l.Contains("тіснота"))&&!d.Wants()[2],"crowding makes someone ill");
+  var ill=d.People.First(u=>u.Sick>0);
+  Run(d,Settlement.SickTime);
+  Check(ill.Sick==0&&d.People.Contains(ill)&&d.Log.Any(l=>l.Contains("одужав")),"recovery with food");
+  double fit=Walk(false),slow=Walk(true);
+  Check(slow>0&&slow<fit*.7,"the sick walk slower: "+slow+" vs "+fit);
+  var e=Settlement.Founding();e.Food=0;e.People[1].Sick=20;int n=e.People.Count;Run(e,20);
+  Check(e.People.Count==n-1&&e.Log.Any(l=>l.Contains("хвороби")),"without food the sick die");
+  var f=Settlement.New();f.Food=2000;for(int i=0;i<8;i++)f.People.Add(new Villager{X=f.People[0].X,Y=f.People[0].Y});
+  Run(f,1500);Check(f.Sick==0,"no illness in the classic valley");
+  d.People[2].Sick=300;
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  s.Sites[house].Harm=30;s.Save(path);var g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
+  Check(g.Hardship&&g.Sites[house].Harm==30,"damage saved");
+  d.Save(path);g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
+  Check(g.People[2].Sick==300&&g.Contagion==d.Contagion,"illness saved");
+ }
  // Buildings can be pulled down: half back when finished, everything back when still going up.
  static void Demolition(){
   var s=Settlement.New();s.Wood=500;s.Stone=200;s.All();
@@ -211,7 +258,7 @@ class VillageTest {
  }
  static int Main(){
  try{
-  Worlds();Founding();Needs();Demolition();
+  Worlds();Founding();Needs();Demolition();Hardship();
   Settlement s=Settlement.New();s.Paused=true;Run(s,10);Check(s.Tick==0,"pause");s.Paused=false;
   Check(!s.Build(8,33,43)&&!s.Build(1,27,32)&&s.Wood==120,"locked field and occupied plot");
   foreach(int k in new[]{3,6,7}){
