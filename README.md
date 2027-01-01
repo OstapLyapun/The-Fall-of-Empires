@@ -1,16 +1,16 @@
-# The Fall of Empires — Олов’яний брід beta 1.0 (Unity)
+# The Fall of Empires — Олов’яний брід beta 1.1 (Unity)
 
 ## Завантажити гру для Windows x64
 
-**[Завантажити The Fall of Empires beta 1.0 (.zip, 61 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.0-Windows.zip)**
+**[Завантажити The Fall of Empires beta 1.1 (.zip, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.1-Windows.zip)**
 
-Розпакуйте архів. Відкрийте теку `TheFallOfEmpires-beta-1.0` і запустіть `TheFallOfEmpires.exe`. Не переміщуйте його окремо від інших файлів теки. Unity Hub не потрібен.
+Розпакуйте архів. Відкрийте теку `TheFallOfEmpires-beta-1.1` і запустіть `TheFallOfEmpires.exe`. Не переміщуйте його окремо від інших файлів теки. Unity Hub не потрібен.
 
-Та сама гра одним файлом: [beta 1.0 (.exe, 61 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.0-Windows.exe). Під час першого запуску EXE розпаковує гру в `%LOCALAPPDATA%\TheFallOfEmpires\Windows` і відкриває її. Для повторного запуску використовуйте той самий EXE.
+Та сама гра одним файлом: [beta 1.1 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.1-Windows.exe). Під час першого запуску EXE розпаковує гру в `%LOCALAPPDATA%\TheFallOfEmpires\Windows` і відкриває її. Для повторного запуску використовуйте той самий EXE.
 
 Деякі антивіруси, зокрема Захисник Windows, блокують цей EXE як вірус. Він не має цифрового підпису й сам розпаковує та запускає гру, а так поводяться й шкідливі завантажувачі. Якщо EXE блокується, завантажте ZIP.
 
-Це переносна версія зі скриптами та моделями beta 1.0 і програвачем Unity від 0.15. Нові версії тепер нумеруються як beta 1.0, beta 1.1 і далі. Файли не мають цифрового підпису. [Код програми запуску](Downloads/Launcher.cs). Попередні версії: [0.18 (.exe, 60 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.18-Windows.exe), [0.17 (.exe, 50 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.17-Windows.exe), [0.16 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.16-Windows.exe).
+Це переносна версія зі скриптами та моделями beta 1.1 і програвачем Unity від 0.15. Нові версії тепер нумеруються як beta 1.0, beta 1.1 і далі. Файли не мають цифрового підпису. [Код програми запуску](Downloads/Launcher.cs). Попередні версії: [beta 1.0 (.exe, 61 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.0-Windows.exe), [0.18 (.exe, 60 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.18-Windows.exe), [0.17 (.exe, 50 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.17-Windows.exe), [0.16 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.16-Windows.exe).
 
 ## План розробки
 
@@ -19,6 +19,10 @@
 Це початковий план від проєктування до релізу. Згадка про етап 0 і приблизні строки стосуються моменту написання документа.
 
 [П’ять етапів прототипу й критерії готовності](Docs/ROADMAP-UA.md) · [Документ ігрового дизайну (.docx)](Docs/The-Fall-of-Empires-GDD-UA.docx)
+
+## Нове в beta 1.1
+
+**Поклади міді** тепер тривимірні: замість підфарбованого каменю в землі видно потріскану яму. Її дно вкрите темним щебенем, між яким світяться червоно-помаранчеві жили міді. На краях стоять уламки сірих брил, усередині лежать камені з мідними прожилками, а від ями в траву розходяться темні тріщини. Кожен поклад повернутий по-своєму. Модель і текстуру генерує `SourceArt/copper.py` (numpy і Pillow). Олово поки що виглядає як раніше.
 
 ## Нове в beta 1.0
 
