@@ -76,23 +76,25 @@ namespace FoE {
     public bool Winter {get{return Season==3;}}
     public static bool Water(int x,int y){return x>=Bank(y)&&x<Bank(y)+6&&Math.Abs(y-35)>2&&Math.Abs(y-61)>1;}
     public bool Exists(Place p){
-        if(p.K==Razed||p.K==0&&!Settled&&p==Sites[0])return false;
+        if(p.K==Razed||p.K==0&&!HasHall&&p==Sites[0])return false;
         return p.K<3||p.K>=8&&!Ore(p.K)||p.Left>0;
     }
-    // False from a founding start until the first settlers pick the place of their hall.
-    [System.ComponentModel.DefaultValue(true)] public bool Settled=true;
+    // A new game has no hall: Sites[0] only marks the heart of the settlement, where raiders strike
+    // and newcomers arrive until there are houses. Older saves keep the hall they had.
+    [XmlElement("Settled"),System.ComponentModel.DefaultValue(true)] public bool HasHall=true;
     // Contentment 0-100, ticks without food, and the clock of the next arrival or departure.
     [System.ComponentModel.DefaultValue(70)] public int Mood=70;
     public int Hunger,Migration;
     public static int Distance(int x,int y,Place a){return Math.Max(Math.Abs(a.X-x),Math.Abs(a.Y-y));}
-    // A new game from nothing: five settlers, no buildings and no stores. The hall is placed first.
+    // A new game: five settlers with the supplies they brought, no hall and no buildings.
+    public const int StartFood=100,StartWood=150,StartStone=50;
     public static Settlement Founding(){
         var s=New();
         s.Sites.RemoveAll(a=>a.K==1||a.K==2);
-        var hall=s.Sites[0];hall.Work=BuildWork(0);s.Settled=false;
-        s.Food=s.Wood=s.Stone=0;
+        s.HasHall=false;
+        s.Food=StartFood;s.Wood=StartWood;s.Stone=StartStone;
         s.People.RemoveRange(5,s.People.Count-5);
-        s.Notice="Виберіть місце для зали й клацніть лівою кнопкою";
+        s.Notice="Збудуйте склад: доти здобич носять до табору";
         return s;
     }
     public static Settlement New(){
@@ -123,7 +125,6 @@ namespace FoE {
     public bool Minable(Place a){return Ore(a.K)&&Known(12)&&Sites.Any(m=>m.K==Mine&&m.Ready&&Distance(m.X,m.Y,a)<=MineReach);}
     public bool NearOre(int x,int y){return Sites.Any(d=>Ore(d.K)&&d.Left>0&&Distance(x,y,d)<=MineReach);}
     public bool CanPlace(int k,int x,int y){
-        if(k==0)return CanFound(x,y);
         if(k!=Mine)return Fit(x,y);
         int d=OreAt(x,y);return d>=0&&FitMine(Sites[d].X,Sites[d].Y);
     }
@@ -198,8 +199,6 @@ namespace FoE {
     static void Idle(Villager u){u.Target=-1;u.Path.Clear();u.Destination=-1;u.Job=-1;u.Action=0;}
     public void Stop(){foreach(var a in People)if(a.Selected)Idle(a);Note("Зупинено");}
     public bool Build(int k,int x,int y){
-        if(k==0)return Found(x,y);
-        if(!Settled){Notice="Спочатку закладіть залу";return false;}
         if(k!=1&&k!=2&&k!=8&&k!=9&&k!=Mine&&k!=Foundry&&k!=Centre)return false;
         if(k==8&&!Known(0)){Notice="Для поля потрібне рільництво";return false;}
         if(k==Mine&&!Known(12)){Notice="Для копальні потрібне гірництво";return false;}
@@ -217,23 +216,6 @@ namespace FoE {
         if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
         Wood-=Cost[k];Stone-=StoneCost(k);Add(k,x,y);Sites.Last().Work=BuildWork(k);
         Command(x,y,Sites.Count-1);return true;
-    }
-    // The settlers' first building is free: they lay the hall wherever there is room and start on it.
-    public bool Found(int x,int y){
-        if(Settled){Notice="Зала вже закладена";return false;}
-        if(!People.Any(a=>a.Selected&&!a.Soldier)){Notice="Спочатку виберіть будівельників";return false;}
-        var hall=Sites[0];
-        if(!CanOwn(x,y)||x<4||x>=W-4||y<4||y>=H-4){Notice="Тут залу не закласти";return false;}
-        if(Sites.Any(a=>a!=hall&&Exists(a)&&Distance(x,y,a)<=a.Radius+3)||People.Any(a=>Math.Abs(a.X-x)<3.6&&Math.Abs(a.Y-y)<3.6)){Notice="Потрібна вільна ділянка 7 × 7";return false;}
-        for(int i=x-3;i<=x+3;i++)for(int j=y-3;j<=y+3;j++)if(i>=Bank(j)-1&&i<Bank(j)+7){Notice="Тут залу не закласти";return false;}
-        hall.X=x;hall.Y=y;Settled=true;Command(x,y,0);
-        Note("Залу закладено. Будуйте її: доки вона не готова, здобич складають біля неї");return true;
-    }
-    public bool CanFound(int x,int y){
-        if(Settled||!CanOwn(x,y)||x<4||x>=W-4||y<4||y>=H-4)return false;
-        if(Sites.Any(a=>a!=Sites[0]&&Exists(a)&&Distance(x,y,a)<=a.Radius+3)||People.Any(a=>Math.Abs(a.X-x)<3.6&&Math.Abs(a.Y-y)<3.6))return false;
-        for(int i=x-3;i<=x+3;i++)for(int j=y-3;j<=y+3;j++)if(i>=Bank(j)-1&&i<Bank(j)+7)return false;
-        return true;
     }
     // Own buildings that can be pulled down. The hall stays: everything depends on it.
     public static bool Demolishable(Place a){return a.K==1||a.K==2||a.K==8||a.K==9||a.K==Mine||a.K==Foundry||a.K==Centre;}
@@ -254,7 +236,6 @@ namespace FoE {
     // Contentment follows food, room and peace; hunger kills, and contentment draws settlers in or drives them away.
     void Livelihood(){
         int locals=People.Count(a=>a.Origin==0);
-        // While the hall is going up the settlers live off the land; hunger starts once they have a home.
         if(Food==0&&locals>0&&Sites[0].Ready){
             if(++Hunger>=StarveTime){
                 Hunger=0;
@@ -267,7 +248,7 @@ namespace FoE {
             target=Math.Max(0,Math.Min(100,target));
             Mood+=Math.Sign(target-Mood)*Math.Min(5,Math.Abs(target-Mood));
         }
-        if(!Settled||!Sites[0].Ready){Migration=0;return;}
+        if(!Sites[0].Ready){Migration=0;return;}
         if(Mood>=80&&Waiting<Capacity&&Food>=People.Count){
             if(++Migration>=MigrateTime){
                 int p=Doorstep(Sites[0]);Migration=0;
@@ -321,15 +302,18 @@ namespace FoE {
                 u.Path=new Queue<int>(path);return true;
     }
     void Return(Villager u){
-        // Before the hall is finished, the settlers pile their haul at its foundation.
-        int best=Sites.Select((a,i)=>i).Where(i=>(Sites[i].K==0||Sites[i].K==2)&&Sites[i].Ready)
+        int best=Sites.Select((a,i)=>i).Where(i=>(Sites[i].K==0&&HasHall||Sites[i].K==2)&&Sites[i].Ready)
             .OrderBy(i=>Math.Abs(u.X-Sites[i].X)+Math.Abs(u.Y-Sites[i].Y)).DefaultIfEmpty(0).First();
+        // With no storehouse yet the haul is carried to the camp, where the hall used to stand.
         Route(u,best);
+    }
+    void Stock(Villager u){
+        if(u.Kind==6)Stone+=u.Carry;else if(u.Kind==14)Copper+=u.Carry;else if(u.Kind==15)Tin+=u.Carry;else if(u.Kind>=7)Food+=u.Carry;else Wood+=u.Carry;
+        u.Carry=0;
     }
     public void Command(int x,int y,int site){
         if(x<0||x>=W||y<0||y>=H)return;
         if(Selected==0){Notice="Виберіть людей лівою кнопкою";return;}
-        if(!Settled&&site>=0){Notice="Спочатку закладіть залу";return;}
         // Ore under a mine is dug from inside it.
         if(site>=0&&Ore(Sites[site].K)&&MineOver(Sites[site])>=0&&Sites[MineOver(Sites[site])].Ready)site=MineOver(Sites[site]);
         bool mining=site>=0&&Sites[site].K==Mine&&Sites[site].Ready;
@@ -668,7 +652,7 @@ namespace FoE {
         if(Hall<=0){
             Raiders.Clear();foreach(var u in army)u.Target=-1;
             Hall=500;Waves=0;Food=Math.Max(0,Food-20);Wood=Math.Max(0,Wood-20);
-            Note("Залу пограбовано. Втрачено до 20 їжі та 20 деревини");
+            Note((HasHall?"Залу":"Поселення")+" пограбовано. Втрачено до 20 їжі та 20 деревини");
         }else if(exercise&&!Raiders.Any(e=>e.Origin==0)){Waves++;Hall=500;Note("Оборона успішна! Відбито нападів — "+Waves);}
     }
     void Seasonal(){
@@ -719,8 +703,7 @@ namespace FoE {
             }
             if(u.Destination==-1)continue;
             if(u.Carry>0){
-                if(u.Kind==6)Stone+=u.Carry;else if(u.Kind==14)Copper+=u.Carry;else if(u.Kind==15)Tin+=u.Carry;else if(u.Kind>=7)Food+=u.Carry;else Wood+=u.Carry;
-                u.Carry=0;if(u.Job>=0&&Spent(Sites[u.Job]))Retarget(u,Sites[u.Job].K);else if(u.Job>=0)Route(u,u.Job);else Idle(u);continue;
+                Stock(u);if(u.Job>=0&&Spent(Sites[u.Job]))Retarget(u,Sites[u.Job].K);else if(u.Job>=0)Route(u,u.Job);else Idle(u);continue;
             }
             if(u.Job<0){Idle(u);continue;}
             var a=Sites[u.Job];

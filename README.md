@@ -1,16 +1,16 @@
-# The Fall of Empires — Олов’яний брід beta 1.7 (Unity)
+# The Fall of Empires — Олов’яний брід beta 1.8 (Unity)
 
 ## Завантажити гру для Windows x64
 
-**[Завантажити The Fall of Empires beta 1.7 (.zip, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.7-Windows.zip)**
+**[Завантажити The Fall of Empires beta 1.8 (.zip, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.8-Windows.zip)**
 
-Розпакуйте архів. Відкрийте теку `TheFallOfEmpires-beta-1.7` і запустіть `TheFallOfEmpires.exe`. Не переміщуйте його окремо від інших файлів теки. Unity Hub не потрібен.
+Розпакуйте архів. Відкрийте теку `TheFallOfEmpires-beta-1.8` і запустіть `TheFallOfEmpires.exe`. Не переміщуйте його окремо від інших файлів теки. Unity Hub не потрібен.
 
-Та сама гра одним файлом: [beta 1.7 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.7-Windows.exe). Під час першого запуску EXE розпаковує гру в `%LOCALAPPDATA%\TheFallOfEmpires\Windows` і відкриває її. Для повторного запуску використовуйте той самий EXE.
+Та сама гра одним файлом: [beta 1.8 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.8-Windows.exe). Під час першого запуску EXE розпаковує гру в `%LOCALAPPDATA%\TheFallOfEmpires\Windows` і відкриває її. Для повторного запуску використовуйте той самий EXE.
 
 Деякі антивіруси, зокрема Захисник Windows, блокують цей EXE як вірус. Він не має цифрового підпису й сам розпаковує та запускає гру, а так поводяться й шкідливі завантажувачі. Якщо EXE блокується, завантажте ZIP.
 
-Це переносна версія зі скриптами та моделями beta 1.7 і програвачем Unity від 0.15. Нові версії тепер нумеруються як beta 1.0, beta 1.1 і далі. Файли не мають цифрового підпису. [Код програми запуску](Downloads/Launcher.cs). Попередні версії: [beta 1.6 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.6-Windows.exe), [beta 1.5 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.5-Windows.exe), [beta 1.4 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.4-Windows.exe), [beta 1.3 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.3-Windows.exe), [beta 1.2 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.2-Windows.exe), [beta 1.1 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.1-Windows.exe), [beta 1.0 (.exe, 61 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.0-Windows.exe), [0.18 (.exe, 60 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.18-Windows.exe), [0.17 (.exe, 50 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.17-Windows.exe), [0.16 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.16-Windows.exe).
+Це переносна версія зі скриптами та моделями beta 1.8 і програвачем Unity від 0.15. Нові версії тепер нумеруються як beta 1.0, beta 1.1 і далі. Файли не мають цифрового підпису. [Код програми запуску](Downloads/Launcher.cs). Попередні версії: [beta 1.7 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.7-Windows.exe), [beta 1.6 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.6-Windows.exe), [beta 1.5 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.5-Windows.exe), [beta 1.4 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.4-Windows.exe), [beta 1.3 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.3-Windows.exe), [beta 1.2 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.2-Windows.exe), [beta 1.1 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.1-Windows.exe), [beta 1.0 (.exe, 61 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.0-Windows.exe), [0.18 (.exe, 60 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.18-Windows.exe), [0.17 (.exe, 50 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.17-Windows.exe), [0.16 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.16-Windows.exe).
 
 ## План розробки
 
@@ -19,6 +19,16 @@
 Це початковий план від проєктування до релізу. Згадка про етап 0 і приблизні строки стосуються моменту написання документа.
 
 [П’ять етапів прототипу й критерії готовності](Docs/ROADMAP-UA.md) · [Документ ігрового дизайну (.docx)](Docs/The-Fall-of-Empires-GDD-UA.docx)
+
+## Нове в beta 1.8
+
+**Без зали, з початковими запасами.** Нова гра більше не починається із закладання зали: її в грі немає. П’ятеро поселенців приходять із запасами: 100 їжі, 150 деревини й 50 каменю. Цього вистачить на склад, кілька жител чи поле.
+- Будувати можна одразу.
+- Поки складу немає, здобич носять до табору, на те місце, де раніше стояла зала.
+- Нових селян навчає центр міста.
+- Вороги йдуть грабувати поселення.
+
+Старі збереження із залою зберігають її.
 
 ## Нове в beta 1.7
 

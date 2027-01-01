@@ -354,7 +354,7 @@ namespace FoE {
             if(s.Raiders.Count>0){
                 float row=s.QueueSize>0?87:51;
                 if(row>51)Frame(new Rect(5,row,422,36),iron);
-                Label(new Rect(14,row+4,400,26),"Вороги  "+s.Raiders.Count+"    Зала  "+s.Hall+" / 500",14,ivory);
+                Label(new Rect(14,row+4,400,26),"Вороги  "+s.Raiders.Count+(s.HasHall?"    Зала  ":"    Поселення  ")+s.Hall+" / 500",14,ivory);
             }
         }
         Inside(w,h,true);

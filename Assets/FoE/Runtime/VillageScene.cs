@@ -57,8 +57,7 @@ namespace FoE {
     void Update(){
         float dt=Mathf.Min(.2f,Time.unscaledDeltaTime);
         if(combat){BattleStep(dt);return;}
-        // Until the hall is laid, every left click on the field places it.
-        if(!s.Settled&&build<0)build=0;if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
+if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
         yaw+=65*dt*(Held(KeyCode.E)-Held(KeyCode.Q));
         center+=Quaternion.Euler(0,yaw,0)*new Vector3(Held(KeyCode.D)-Held(KeyCode.A),0,Held(KeyCode.W)-Held(KeyCode.S))*zoom*dt*1.6f;
         center.x=Mathf.Clamp(center.x,5,91);center.z=Mathf.Clamp(center.z,-71,-5);
