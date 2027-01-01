@@ -15,6 +15,8 @@ namespace FoE {
     readonly Mesh[,] trees=new Mesh[3,2];readonly Material[,] treeSkins=new Material[3,2];
     // The copper deposit: a cracked pit with veined rubble, about 1 unit across.
     Mesh copper;Material copperSkin;
+    // The finished mine: a textured entrance dug into a rocky mound.
+    Mesh mine;Material mineSkin;
     Craft builder=new Craft();
     Texture2D shade;
     Settlement lastWorld;
@@ -62,6 +64,12 @@ namespace FoE {
             copperSkin=new Material(Resources.Load<Shader>("Uniform"));copperSkin.mainTexture=ore;copperSkin.SetColor("_Faction",Color.white);
             copper=new Mesh();LoadTextured(copper,"Copper");
         }
+        var shaft=Resources.Load<Texture2D>("MineSkin");
+        if(shaft!=null&&Resources.Load<TextAsset>("Mine")!=null){
+            shaft.filterMode=FilterMode.Trilinear;shaft.anisoLevel=4;
+            mineSkin=new Material(Resources.Load<Shader>("Uniform"));mineSkin.mainTexture=shaft;mineSkin.SetColor("_Faction",Color.white);
+            mine=new Mesh();LoadTextured(mine,"Mine");
+        }
         leaves=new Material(Resources.Load<Shader>("Grove"));leaves.mainTexture=village;
         actors=new Mesh();actors.MarkDynamic();Attach(transform,"Residents",actors,craft);
         grove=new Mesh();Attach(transform,"Woodland",grove,leaves).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -70,7 +78,7 @@ namespace FoE {
         GraphicsMode(PlayerPrefs.GetInt("FoE.LowDetail",0)==1);
     }
     void ReleaseModels(){
-        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();
+        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();
         if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
         foreach(var m in library.Values)Destroy(m);
     }
@@ -83,6 +91,7 @@ namespace FoE {
             if(combat && a.X>=16 && a.X<=44 && a.Y>=48 && a.Y<=70)continue;
             int k=a.K;
             bool ore=Settlement.Ore(k);
+            if(ore&&s.MineOver(a)>=0)continue;
             float width=ore?2.3f:k==0||k==10||k==Settlement.Centre?8.6f:k==8?6:k<3?5.6f:k==6?2.3f:k==7?1.94f:3.2f+(a.X*13+a.Y)%11*.12f;
             V p=new V(a.X,Height(a.X,a.Y),-a.Y);
             float r=width*5;
@@ -93,7 +102,10 @@ namespace FoE {
                 byte v=(byte)Mathf.Min(pixels[index].r,255-132*Mathf.Pow(Mathf.Max(0,1-d),2));
                 pixels[index]=new Color32(v,v,v,255);
             }
-            if(!ore&&(k<3||k>=9)){
+            if(k==Settlement.Mine&&a.Ready&&mine!=null){
+                var obj=Attach(transform,Settlement.Names[k],mine,mineSkin).gameObject;
+                obj.transform.localPosition=p;houses.Add(a,obj);
+            }else if(!ore&&(k<3||k>=9)){
                 Town town=k==10?s.Towns.Find(t=>t.X==a.X&&t.Y==a.Y):null;
                 int key=town!=null?100+10*town.Level+(int)town.Status:k==0&&a.Ready?200+s.Era:k>=Settlement.Mine?300+2*k+(a.Ready?1:0):k+(a.Ready?0:3);
                 if(!library.ContainsKey(key)){
@@ -158,6 +170,8 @@ namespace FoE {
         SyncGuards(dt);DropSpears();DropPeasants();SyncFallen(dt);
         foreach(var u in s.People){
             if(u.Musket)continue;
+            // Miners at work are inside the mine, out of sight.
+            if(u.Inside){PeasantView hid;if(peasants.TryGetValue(u,out hid))hid.root.gameObject.SetActive(false);poses.Remove(u);continue;}
             V dest=new V((float)u.X,0,-(float)u.Y);
             Pose pose;if(!poses.TryGetValue(u,out pose)){pose=new Pose{pos=dest};poses.Add(u,pose);}
             float stride=0;

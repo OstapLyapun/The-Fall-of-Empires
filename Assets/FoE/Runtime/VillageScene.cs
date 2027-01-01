@@ -62,11 +62,12 @@ namespace FoE {
         center.x=Mathf.Clamp(center.x,5,91);center.z=Mathf.Clamp(center.z,-71,-5);
         eye.orthographicSize=zoom;eye.transform.rotation=Quaternion.Euler(41,yaw,0);eye.transform.position=center-eye.transform.forward*140;
         display.Clear();
-        foreach(var a in s.Sites)if(s.Exists(a)){
+        // A deposit under a mine is hidden by the mine itself.
+        foreach(var a in s.Sites)if(s.Exists(a)&&!(Settlement.Ore(a.K)&&s.MineOver(a)>=0)){
             float w=Settlement.Ore(a.K)?2.3f:a.K==10?8.8f:a.K>=9?6.5f:a.K==0?8.6f:a.K==1||a.K==2||a.K==8?5.7f:a.K==6||a.K==7?2.3f:3.3f+(a.X*13+a.Y)%11*.12f;
             Add(a.X,a.Y,w,a.K,a,null);
         }
-        foreach(var u in s.People)Add((float)u.X,(float)u.Y,u.Soldier?1.55f:1.28f,u.Soldier?11:u.Kind==7||u.Kind==8?9:10,null,u);
+        foreach(var u in s.People)if(!u.Inside)Add((float)u.X,(float)u.Y,u.Soldier?1.55f:1.28f,u.Soldier?11:u.Kind==7||u.Kind==8?9:10,null,u);
         display.Sort((a,b)=>b.depth.CompareTo(a.depth));SyncModels(dt);
     }
     void Add(float x,float y,float w,int k,Place site,Villager u){
@@ -269,7 +270,13 @@ namespace FoE {
         Borders();GuardBars();DrawRallies(m,field);
         if(field&&formation!=FormationMode.Off)DrawFormation(m);
         if(drag)Fill(box,new Color(.86f,.79f,.42f,.3f));
-        if(build>=0&&field){var p=Cell(m);float sz=Screen.height*2.5f/zoom;Fill(new Rect(m.x-sz/2,m.y-sz*.32f,sz,sz*.64f),s.CanPlace(build,p.x,p.y)?new Color(0,1,0,.26f):new Color(1,0,0,.3f));}
+        if(build>=0&&field){
+            var p=Cell(m);float sz=Screen.height*2.5f/zoom;Vector2 at=m;
+            // Over a deposit the mine snaps onto it, centred on the ore.
+            int ore=build==Settlement.Mine?s.OreAt(p.x,p.y):-1;
+            if(ore>=0){var d=s.Sites[ore];var q=eye.WorldToScreenPoint(new Vector3(d.X,Height(d.X,d.Y),-d.Y));at=new Vector2(q.x,h-q.y);}
+            Fill(new Rect(at.x-sz/2,at.y-sz*.32f,sz,sz*.64f),s.CanPlace(build,p.x,p.y)?new Color(0,1,0,.26f):new Color(1,0,0,.3f));
+        }
         if(s.BlastUntil>s.Tick){
             var p=eye.WorldToScreenPoint(new Vector3(s.BlastX,1,-s.BlastY));
             float life=(s.BlastUntil-s.Tick)/18f,r=(1.3f-life)*h*11/zoom;
