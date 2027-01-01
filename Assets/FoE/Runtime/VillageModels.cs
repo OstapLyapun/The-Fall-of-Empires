@@ -101,9 +101,9 @@ namespace FoE {
         var pts=new List<V>();var tex=new List<Vector2>();var off=new List<Vector2>();var tris=new List<int>();var tint=new List<Color>();
         foreach(var a in s.Sites)if(s.Exists(a)){
             if(combat && a.X>=16 && a.X<=44 && a.Y>=48 && a.Y<=70)continue;
-            int k=a.K;
+            int k=a.ModelKind;
             bool ore=Settlement.Ore(k);
-            if(ore&&s.MineOver(a)>=0)continue;
+            if(ore&&s.CoveredDeposit(a))continue;
             float width=ore?2.3f:k==0||k==10||k==Settlement.Centre?8.6f:k==8?6:k<3?5.6f:k==6?2.3f:k==7?1.94f:3.2f+(a.X*13+a.Y)%11*.12f;
             V p=new V(a.X,Height(a.X,a.Y),-a.Y);
             float r=width*5;
@@ -233,7 +233,7 @@ namespace FoE {
         int i=0;
         bool steel=s.Known(5);
         SyncGuards(dt);DropSpears();DropPeasants();SyncFallen(dt);
-        foreach(var u in s.People){
+        foreach(var u in s.VisibleLocals()){
             if(u.Musket)continue;
             // Miners at work are inside the mine, out of sight.
             if(u.Inside){PeasantView hid;if(peasants.TryGetValue(u,out hid))hid.root.gameObject.SetActive(false);poses.Remove(u);continue;}
@@ -251,8 +251,9 @@ namespace FoE {
             }
             int tool=0;
             float swing=0,since=1;
-            if(!u.Soldier&&u.Job>=0&&u.Job<s.Sites.Count&&!walking&&u.Path.Count==0&&u.Carry==0){
-                var site=s.Sites[u.Job];
+            var employer=s.Employer(u);
+            if(!u.Soldier&&u.Job>=0&&u.Job<employer.Sites.Count&&!walking&&u.Path.Count==0&&u.Carry==0){
+                var site=employer.Sites[u.Job];
                 // The hammer builds, the pickaxe quarries stone and ore, the axe fells trees.
                 tool=!site.Ready?3:site.K==6||Settlement.Ore(site.K)?2:site.K>=3&&site.K<=5?1:0;
                 // One blow every 1.1 s with the axe, 1.5 s with the pick and 0.6 s with the hammer:
@@ -268,7 +269,7 @@ namespace FoE {
                 i++;continue;
             }
             Peasant(u,p,pose.angle,pose.cycle,walking,swing,tool,dt);
-            builder.Gear(p,pose.angle,swing,tool,since,u.Carry>0,u.Selected);i++;
+            builder.Gear(p,pose.angle,swing,tool,since,u.Carry>0,employer==s&&u.Selected);i++;
         }
         builder.Finish(actors);
     }

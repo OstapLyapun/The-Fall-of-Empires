@@ -4,7 +4,7 @@ $compiler="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $root=Split-Path $PSScriptRoot
 $baseFiles=@('Valley','TerrainPlan','Session')
 $groups=[ordered]@{
-    game=@('SettlementTests','DefenseTests','RealmTests','TechTests','DiplomacyTests','BronzeTests')
+    game=@('SettlementTests','DefenseTests','RealmTests','TechTests','DiplomacyTests','BronzeTests','BotTests')
     session=@('Verify','SessionTests')
 }
 Push-Location $root

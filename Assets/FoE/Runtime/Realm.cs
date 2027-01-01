@@ -9,6 +9,7 @@ namespace FoE {
  }
  public class Town {
     public string Name;
+    public Settlement Village;
     // Last successful exchanges, oldest first. Saves before 0.16 have none.
     public List<Trade> Trades=new List<Trade>();
     public int TradeAfter;
@@ -33,6 +34,178 @@ namespace FoE {
     public string State {get{return Status==Treaty.Owned&&Counter<0?"Контратака":Status==Treaty.Owned&&Counter>0?"Чекає контратаки":new[]{"Мир","Війна","Перемир’я","Союз","Під контролем"}[(int)Status];}}
  }
  public partial class Settlement {
+    // Each independent town runs the same simulation as the player. Local job indices
+    // point at its own buildings and shared map deposits. Only the outer map owns diplomacy.
+    [System.Xml.Serialization.XmlIgnore] public Settlement World;
+    [System.Xml.Serialization.XmlIgnore] public Town Ruler;
+    public IEnumerable<Villager> VisibleLocals(){
+        foreach(var u in People)yield return u;
+        foreach(var t in Towns)if(t.Village!=null)
+            foreach(var u in t.Village.People)if(!u.Soldier)yield return u;
+    }
+    public Settlement Employer(Villager u){
+        foreach(var t in Towns)if(t.Village!=null&&t.Village.People.Contains(u))return t.Village;
+        return this;
+    }
+    public bool CoveredDeposit(Place a){
+        return MineOver(a)>=0||Sites.Any(p=>p.Foreign==Mine+1&&Distance(a.X,a.Y,p)<=2);
+    }
+    public string TownReport(){
+        var project=Sites.FirstOrDefault(a=>!a.Ready);
+        string activity=project==null?(Smelted?"Бронза":"Камінь")+" • мури "+Ruler.Walls:
+            Names[project.K]+" "+(100-project.Work*100/BuildWork(project.K))+"%";
+        if(Ruler.Siege>0)activity="Облога "+Ruler.Siege+"%";
+        return "Жителі "+People.Count+"   Їжа "+Food+"   Резерв "+Troops+"   "+activity;
+    }
+    void StartNeighbours(){
+        Sites.RemoveAll(a=>a.K>=10&&a.K<=13);
+        Towns[0].X=67;Towns[1].Y=59;Towns[2].X=86;
+        foreach(var t in Towns){
+            t.Stock=StartFood+StartWood+StartStone;
+            t.Reserve=t.Era=t.Level=0;
+            var v=t.Village=new Settlement{Food=StartFood,Wood=StartWood,Stone=StartStone,HasHall=false,World=this,Ruler=t};
+            v.Sites.Add(new Place{K=0,X=t.X,Y=t.Y});
+            // Clear the settlement plain during map generation, keeping approach
+            // lanes between the plots. Resources occupy ordinary, finite map cells.
+            Sites.RemoveAll(a=>a.K>=3&&a.K<=5&&Math.Abs(a.X-t.X)<=8&&Math.Abs(a.Y-t.Y)<=15);
+            Add(7,t.X-5,t.Y+2);Add(6,t.X-5,t.Y-2);
+            Add(14,t.X-6,t.Y-7);Add(15,t.X,t.Y-7);
+            for(int i=0;i<10;i++)Add(3+i%3,t.X-5+i,t.Y+(i%2==0?4:-4));
+            for(int y=t.Y-4;y<=t.Y+4&&v.People.Count<5;y++)
+            for(int x=t.X-4;x<=t.X+4&&v.People.Count<5;x++)
+                if(t.Dist(x,y)==4&&!Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius))
+                    v.People.Add(new Villager{X=x,Y=y});
+        }
+        foreach(var t in Towns)
+            t.Village.Sites.AddRange(Sites.Where(a=>Wild(a.K)&&Math.Abs(a.X-t.X)<=7&&Math.Abs(a.Y-t.Y)<=15));
+    }
+    // XML stores each reference independently. Reconnect the same finite resources
+    // after loading, then reconstruct paths against the complete world grid.
+    void BindTown(Town t){
+        var v=t.Village;
+        v.World=this;v.Ruler=t;v.RestoreTech();
+        for(int i=0;i<v.Sites.Count;i++){
+            var p=v.Sites[i];
+            if(Wild(p.K))v.Sites[i]=Sites.First(a=>a.K==p.K&&a.X==p.X&&a.Y==p.Y);
+            else if(i!=0)p.Marker=Sites.First(a=>a.Foreign==p.K+1&&a.X==p.X&&a.Y==p.Y);
+        }
+        foreach(var u in v.People)if(u.Destination!=-1&&!u.Inside)v.Route(u,u.Destination);
+    }
+    void MarkBuilding(Place p){
+        // A foreign footprint blocks roads and construction but cannot train, store,
+        // provide housing or receive orders for the player.
+        var marker=new Place{K=11,Foreign=p.K+1,X=p.X,Y=p.Y,Work=p.Work};
+        World.Sites.Add(marker);p.Marker=marker;
+    }
+    bool FreePlot(int x,int y,int kind){
+        if(Ruler.Dist(x,y)>13||x<57||x>=W-3||y<3||y>=H-3)return false;
+        if(World.Towns.Any(o=>o!=Ruler&&Math.Abs(x-o.X)<=7&&Math.Abs(y-o.Y)<=15))return false;
+        if(World.Sites.Any(a=>World.Exists(a)&&Distance(x,y,a)<=a.Radius+(Wild(a.K)?2:3)&&
+            !(kind==Mine&&Wild(a.K)&&Distance(x,y,a)<=2)))return false;
+        return !World.VisibleLocals().Concat(World.Raiders).Any(u=>Math.Abs(u.X-x)<3&&Math.Abs(u.Y-y)<3);
+    }
+    bool PlaceNext(int k){
+        if(Wood<Cost[k]||Stone<StoneCost(k))return false;
+        if(k==Mine){
+            foreach(var a in Sites.Where(o=>Ore(o.K)&&o.Left>0&&MineOver(o)<0).ToArray())
+                if(FreePlot(a.X,a.Y,k)&&Build(k,a.X,a.Y))return true;
+            return false;
+        }
+        foreach(int dy in new[]{7,-7,13,-13})
+        foreach(int dx in new[]{0,-6,6}){
+            int x=Ruler.X+dx,y=Ruler.Y+dy;
+            if(FreePlot(x,y,k)&&Build(k,x,y))return true;
+        }
+        return false;
+    }
+    static readonly int[] Topics={0,1,12,13,3,4,2,5,7,6,8,9,10,14};
+    int NextProject(){
+        if(!Sites.Any(a=>a.K==2))return 2;
+        if(World.Towns.IndexOf(Ruler)==1&&!Sites.Any(a=>a.K==1))return 1;
+        if(!Sites.Any(a=>a.K==8))return 8;
+        if(!Sites.Any(a=>a.K==1))return 1;
+        if(Sites.Any(a=>Ore(a.K)&&a.Left>0&&MineOver(a)<0))return Mine;
+        if(World.Towns.IndexOf(Ruler)==2&&!HasBarracks)return 9;
+        if(!Sites.Any(a=>a.K==Foundry))return Foundry;
+        if(!HasBarracks)return 9;
+        if(!Sites.Any(a=>a.K==Centre))return Centre;
+        return Waiting>=Capacity-1&&Capacity<25?1:-1;
+    }
+    void Assign(Villager u,int job){
+        if(u.Job==job||u.Carry>0)return;
+        if(u.Inside)Leave(u);
+        Idle(u);
+        if(job>=0){u.Job=job;Route(u,job);}
+    }
+    int ResourceJob(int k){
+        return Enumerable.Range(1,Sites.Count-1).Where(i=>Sites[i].Source&&Group(Sites[i].K)==k)
+            .OrderBy(i=>Ruler.Dist(Sites[i].X,Sites[i].Y)).DefaultIfEmpty(-1).First();
+    }
+    void Plan(){
+        if(Research<0)foreach(int tech in Topics)if(!Known(tech)&&Available(tech)){Study(tech);break;}
+        var workers=People.Where(u=>!u.Soldier).ToList();
+        int centre=Sites.FindIndex(a=>a.K==Centre&&a.Ready);
+        if(centre>=0&&workers.Count<9&&Food>=25&&Sites[centre].Queue==0)Train(centre);
+        if(HasBarracks&&Known(7)&&Troops+QueueSize<6&&Food>=22)Hire();
+        int build=Sites.FindIndex(a=>!a.Ready);
+        if(build<0){
+            int k=NextProject();
+            if(k>=0&&(k!=8||Known(0))&&(k!=Mine||Known(12))&&(k!=Foundry||Known(13))&&Wood>=Cost[k]&&Stone>=StoneCost(k)){
+                foreach(var u in People)u.Selected=false;
+                var builder=workers.LastOrDefault(u=>!u.Inside&&u.Carry==0);
+                if(builder!=null){
+                    builder.Selected=true;
+                    if(PlaceNext(k)){build=Sites.Count-1;MarkBuilding(Sites[build]);}
+                    builder.Selected=false;
+                }
+            }
+        }
+        int food=ResourceJob(8);if(food<0)food=ResourceJob(7);
+        int wood=ResourceJob(3),stone=ResourceJob(6);
+        var jobs=new List<int>();
+        if(food>=0&&Food<100)jobs.Add(food);
+        if(build>=0)jobs.Add(build);
+        if(wood>=0&&Wood<180)jobs.Add(wood);
+        if(stone>=0&&Stone<80)jobs.Add(stone);
+        if(build>=0){jobs.Add(build);jobs.Add(build);}
+        for(int i=1;i<Sites.Count;i++){
+            var m=Sites[i];
+            if(m.K==Mine&&m.Ready&&Sites.Any(d=>Covers(m,d)&&d.Left>0&&(d.K==14?Copper<20:Tin<12)))jobs.Add(i);
+        }
+        for(int i=0;i<workers.Count;i++){
+            int job=i<jobs.Count?jobs[i]:Wood<150&&wood>=0?wood:Food<70?food:-1;
+            Assign(workers[i],job);
+        }
+    }
+    void RunTown(Town t){
+        var v=t.Village;
+        if(Tick<t.DisabledUntil)return;
+        v.Tick=Tick-1;
+        if(Tick==1||Tick%20==0)v.Plan();
+        v.Step();
+        foreach(var a in v.Sites)if(a.Marker!=null)a.Marker.Work=a.Work;
+        t.Level=v.HasBarracks&&v.Smelted?3:v.Capacity>10?2:v.Sites.Any(a=>a.K==2&&a.Ready)?1:0;
+        t.Era=v.Smelted?1:0;
+        t.Reserve=v.Troops;
+        if(Tick%100==0&&t.Walls<2&&v.HasBarracks&&v.Stone>=30){v.Stone-=20;t.Walls++;}
+        t.Stock=v.Food+v.Wood+v.Stone+v.Tin;
+    }
+    // Reserve changes in the existing combat code correspond to real departures
+    // and withdrawals. Reconcile immediately, including orders between ticks.
+    void SyncReserve(Town t){
+        var v=t.Village;if(v==null)return;
+        int change=t.Reserve-v.Troops;
+        while(change<0){v.People.Remove(v.People.Last(u=>u.Soldier));change++;}
+        while(change>0){v.People.Add(new Villager{X=t.X-4,Y=t.Y,Soldier=true,Musket=true});change--;}
+    }
+    void Annex(Town t){
+        foreach(var a in t.Village.Sites)if(a.Marker!=null){
+            var p=a.Marker;p.Foreign=0;
+            p.K=a.K;p.Left=a.Left;p.Melt=a.Melt;
+        }
+        t.Village=null;t.Counter=0;
+        Note(t.Name+" захоплено. Будівлі перейшли під ваш контроль");CheckWin();
+    }
     public List<Town> Towns=new List<Town>();
     public bool Won;
     // Two stone-age towns east of the river and Halych, a bronze-age state on the eastern edge behind Vyshhorod.
@@ -60,7 +233,7 @@ namespace FoE {
             Add(kind,x,y);return;
         }
     }
-    public bool CanOwn(int x,int y){return Towns.All(t=>t.Status==Treaty.Owned||t.Dist(x,y)>10);}
+    public bool CanOwn(int x,int y){return Towns.All(t=>t.Status==Treaty.Owned||t.Dist(x,y)>10&&(t.Village==null||Math.Abs(x-t.X)>8||Math.Abs(y-t.Y)>16));}
     public void Negotiate(Town t,Treaty status){
         if(!Towns.Contains(t)||Won||status==Treaty.Owned||status==t.Status||t.Status==Treaty.Owned)return;
         if(status==Treaty.War){
@@ -72,11 +245,11 @@ namespace FoE {
         }else if(status==Treaty.Ally){
             if(t.Status!=Treaty.Peace||Towns.Any(a=>a.Status==Treaty.Ally)){Notice="Можливий лише один союз із мирним містом";return;}
             if(Wood<25){Notice="Для союзу потрібно 25 деревини";return;}
-            Wood-=25;
+            Wood-=25;if(t.Village!=null){t.Village.Wood+=25;t.Stock+=25;}
             foreach(var other in Towns)if(other.Offer==Treaty.Ally)other.OfferUntil=0;
         }else if(t.Status==Treaty.War){Notice="Спочатку укладіть перемир’я";return;}
         if(status!=Treaty.War){
-            Withdraw(t);t.Siege=0;
+            Withdraw(t);SyncReserve(t);t.Siege=0;
         }
         if(status==Treaty.Peace)t.Losses=0;
         t.Status=status;t.OfferUntil=0;t.Think=Tick+200;Note(t.Name+" — "+t.State);CheckWin();
@@ -125,10 +298,11 @@ namespace FoE {
     }
     void Strategy(Town t){
         if(Won||Tick<t.Think)return;
+        if(t.Village!=null&&t.Level==0)return;
         int power=Power(t),force=Troops;
         if(t.Status==Treaty.Peace){
             // The bronze-age state is bolder: it strikes from level 2 with a smaller edge.
-            if((t.Level==3||t.Era>0&&t.Level>=2)&&Tick>=Calm&&power>=(t.Era>0?2:3)*force+5){
+            if((t.Level==3||t.Era>0&&t.Level>=2)&&Tick>=Calm+(t.Village==null?0:Towns.IndexOf(t)*600)&&power>=(t.Era>0?2:3)*force+5){
                 t.Status=Treaty.War;t.Next=Tick+200;t.Losses=0;t.Think=Tick+600;t.OfferUntil=0;
                 Note(t.Name+" оголошує вам війну");
             }else if(!Towns.Any(a=>a.Status==Treaty.Ally)&&(Towns.Any(a=>a!=t&&a.Status==Treaty.War)||force>power+2))
@@ -159,7 +333,7 @@ namespace FoE {
         if(offer==3&&!Known(14)){q.Reason="Для купівлі олова дослідіть обмін";return q;}
         q.Wait=Math.Max(0,t.TradeAfter-Tick);
         if(q.Wait>0)q.Reason="Дочекайтеся наступного обміну";
-        else if(t.Stock<MarketStock)q.Reason="Місту бракує запасів для обміну";
+        else if(t.Village!=null?(offer==0?t.Village.Food:offer==1?t.Village.Wood:offer==2?t.Village.Stone:t.Village.Tin)<q.Gain:t.Stock<MarketStock)q.Reason="Місту бракує запасів для обміну";
         else if((offer==0?Wood:Food)<q.Cost)q.Reason=offer==0?"Бракує деревини":"Бракує їжі";
         return q;
     }
@@ -193,7 +367,14 @@ namespace FoE {
         else if(offer==1){Food-=q.Cost;Wood+=q.Gain;}
         else if(offer==2){Food-=q.Cost;Stone+=q.Gain;}
         else {Food-=q.Cost;Tin+=q.Gain;}
-        t.Stock-=MarketStock;t.TradeAfter=Tick+MarketDelay;
+        if(t.Village==null)t.Stock-=MarketStock;
+        else{
+            var v=t.Village;
+            if(offer==0){v.Wood+=q.Cost;v.Food-=q.Gain;}
+            else{v.Food+=q.Cost;if(offer==1)v.Wood-=q.Gain;else if(offer==2)v.Stone-=q.Gain;else v.Tin-=q.Gain;}
+            t.Stock=v.Food+v.Wood+v.Stone+v.Tin;
+        }
+        t.TradeAfter=Tick+MarketDelay;
         t.Trades.Add(new Trade{Tick=Tick,Offer=offer,Gave=offer==0?"Деревина":"Їжа",Paid=q.Cost,Got=offer==0?"Їжа":offer==1?"Деревина":offer==2?"Камінь":"Олово",Received=q.Gain});
         if(t.Trades.Count>TradeHistory)t.Trades.RemoveRange(0,t.Trades.Count-TradeHistory);
         Note(t.Name+" • Обмін завершено. Отримано "+q.Gain+" "+q.Get);
@@ -219,7 +400,7 @@ namespace FoE {
                 if(x>=0&&x<W&&y>=0&&y<H&&!grid[x+y*W])cells.Add(x+y*W);
             }
         if(cells.Count<2){Notice="Звільніть західний підхід до фортеці";return false;}
-        t.Reserve-=2;t.SentAid=true;
+        t.Reserve-=2;SyncReserve(t);t.SentAid=true;
         foreach(var u in People)u.Selected=false;
         foreach(int cell in cells)People.Add(new Villager{X=cell%W,Y=cell/W,Selected=true,Soldier=true,Angle=-90});
         Note(t.Name+" • Два списники під вашим командуванням. Виберіть «Вести загін»");
@@ -317,6 +498,7 @@ namespace FoE {
     void Politics(){
         for(int i=0;i<Towns.Count;i++){
             var t=Towns[i];
+            if(t.Village!=null){SyncReserve(t);RunTown(t);}
             Deal(t);
             if(t.Status==Treaty.Owned&&t.Counter>0&&Tick>=t.Counter)CounterAttack(t);
             else if(t.Status==Treaty.Owned&&t.Counter<0)Hold(t);
@@ -326,8 +508,11 @@ namespace FoE {
             if(Tick%100==0){
                 if(t.Status==Treaty.Owned){Food+=5;Wood+=4;Stone+=1;continue;}
                 if(Tick>=t.DisabledUntil){
-                    Develop(t);Strategy(t);
-                    if(t.Status==Treaty.Ally){Food+=3;Wood+=2;Join(t);}
+                    if(t.Village==null)Develop(t);
+                    Strategy(t);
+                    if(t.Status==Treaty.Ally){if(t.Village==null){Food+=3;Wood+=2;}
+                        else if(t.Village.Food>=13&&t.Village.Wood>=7){t.Village.Food-=3;t.Village.Wood-=2;t.Stock-=5;Food+=3;Wood+=2;}
+                        Join(t);SyncReserve(t);}
                 }
             }
             if(t.Status!=Treaty.War)continue;
@@ -344,10 +529,12 @@ namespace FoE {
                 if(send>=2&&2*send>=Troops+t.Losses/2){Send(t,false,send);t.Next=Tick+500;}
                 else t.Next=Tick+200;
             }
+            SyncReserve(t);
             if(!held)t.Siege=Math.Max(0,t.Siege-2);
             else if(t.Reserve==0&&!Raiders.Any(e=>e.Origin==i+1&&t.Dist(e)<=9))t.Siege++;
             if(t.Siege>=100){
                 Withdraw(t);t.Status=Treaty.Owned;t.Reserve=0;t.OfferUntil=0;t.Siege=0;t.Counter=Tick+CounterDelay;
+                if(t.Village!=null){Annex(t);continue;}
                 foreach(var site in Sites)if(site.K>=11&&site.K<=13&&t.Dist(site.X,site.Y)<=9)site.K=site.K==13?9:site.K-10;
                 Note(t.Name+" захоплено. Відкрито будівництво та дохід. Готуйтеся до контратаки");CheckWin();
             }

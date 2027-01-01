@@ -64,7 +64,7 @@ if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
         eye.orthographicSize=zoom;eye.transform.rotation=Quaternion.Euler(41,yaw,0);eye.transform.position=center-eye.transform.forward*140;
         display.Clear();
         // A deposit under a mine is hidden by the mine itself.
-        foreach(var a in s.Sites)if(s.Exists(a)&&!(Settlement.Ore(a.K)&&s.MineOver(a)>=0)){
+        foreach(var a in s.Sites)if(s.Exists(a)&&!(Settlement.Ore(a.K)&&s.CoveredDeposit(a))){
             float w=Settlement.Ore(a.K)?2.3f:a.K==10?8.8f:a.K>=9?6.5f:a.K==0?8.6f:a.K==1||a.K==2||a.K==8?5.7f:a.K==6||a.K==7?2.3f:3.3f+(a.X*13+a.Y)%11*.12f;
             Add(a.X,a.Y,w,a.K,a,null);
         }
@@ -265,7 +265,7 @@ if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
 
         foreach(var a in display){
             var b=a.box;
-            if(a.place!=null&&!a.place.Ready)Fill(new Rect(b.x,b.yMax-5,b.width*(1-a.place.Work/(float)Settlement.BuildWork(a.kind)),5),Color.yellow);
+            if(a.place!=null&&!a.place.Ready)Fill(new Rect(b.x,b.yMax-5,b.width*(1-a.place.Work/(float)Settlement.BuildWork(a.place.ModelKind)),5),Color.yellow);
             else if(a.place!=null&&a.kind==Settlement.Foundry&&a.place.Melt>0)Fill(new Rect(b.x,b.yMax-5,b.width*a.place.Melt/Settlement.MeltTime,5),Hex(0xe08a3c));
         }
         Borders();GuardBars();DrawRallies(m,field);
