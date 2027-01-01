@@ -178,6 +178,20 @@ namespace FoE {
                 razing=opened;
             }
         }else razing=-1;
+        if(a.K==Settlement.Port&&a.Ready&&a.Harm==0){
+            if(a.Boat==null){
+                Label(new Rect(box.x+12,box.y+39,380,24),"Рибальський човен   •   +5 їжі за рейс (20 с)",15,ivory);
+                if(Button(new Rect(box.x+12,box.y+70,376,32),"Купити човен   •   "+Settlement.BoatPrice+" монет"))s.BuyBoat(opened);
+                Label(new Rect(box.x+12,box.y+107,380,22),s.Gold<Settlement.BoatPrice?"Бракує монет":"Автоматичний вилов з весни до осені",13,muted);
+            }else{
+                var boat=a.Boat;
+                Label(new Rect(box.x+12,box.y+38,380,26),"Рибальський човен   •   "+(s.Winter?"Лід — чекає весни":boat.State),15,ivory);
+                Fill(new Rect(box.x+12,box.y+73,376,6),enamel);
+                Fill(new Rect(box.x+12,box.y+73,376f*boat.Tick/Settlement.TripTime,6),mint);
+                Label(new Rect(box.x+12,box.y+90,380,28),"+5 їжі за рейс   •   Доставлено їжі "+(boat.Trips*Settlement.BoatCatch),14,brass);
+            }
+            return box;
+        }
         if(a.K==Settlement.Market&&a.Ready&&a.Harm==0){
             // Each good in its own row: sell a lot for coin, or buy one for twice the price.
             for(int g=0;g<Settlement.Goods.Length;g++){
