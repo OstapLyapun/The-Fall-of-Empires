@@ -18,6 +18,8 @@ namespace FoE {
     public int Queue,Birth;
     // Ticks of digging a mine has banked towards its next ore, one per miner inside.
     public int Dig;
+    // Damage done by raiders, in units of building work; at the full work of the building it falls to ruin.
+    [System.ComponentModel.DefaultValue(0)] public int Harm;
     public bool Ready {get{return Work==0;}}
     public int Radius {get{return K==0||K==10||K==Settlement.Academy?3:Settlement.Ore(K)?0:K>=11||K==1||K==2||K==9||K==8?2:0;}}
     public bool Source {get{return (K>=3&&K<=8||Settlement.Ore(K))&&Ready&&Left>0;}}
@@ -29,6 +31,8 @@ namespace FoE {
     // A miner at work inside a mine: hidden from the map and digging there.
     public bool Inside;
     [System.ComponentModel.DefaultValue(false)] public bool Pioneer;
+    // Ticks of illness left: a sick villager walks and works at half speed.
+    [System.ComponentModel.DefaultValue(0)] public int Sick;
     public int Origin;public bool Guard;public bool Selected,Soldier,Musket; public int HP=100,MaxHP=100,Reload,Target=-1; public double Angle; [XmlIgnore] public int Damage;
     [XmlIgnore] public Queue<int> Path=new Queue<int>();
  }
@@ -122,13 +126,27 @@ namespace FoE {
     // Contentment 0-100, ticks without food, and the clock of the next arrival or departure.
     [System.ComponentModel.DefaultValue(70)] public int Mood=70;
     public int Hunger,Migration;
+    // New games know disease and damage to buildings; saves from before beta 2.4 and the classic valley do not.
+    [System.ComponentModel.DefaultValue(false)] public bool Hardship;
+    // Risk of the next illness, built up every 10 seconds by crowding, hunger and the sick themselves.
+    public int Contagion;
+    public const int SickTime=900,ContagionLimit=20,RepairWood=10;
+    public static readonly string[] NeedNames={"Їжа","Житло","Здоров’я","Безпека"};
+    public int Sick {get{return People.Count(a=>a.Sick>0);}}
+    public bool AtWar {get{return Ruler!=null?Ruler.Status==Treaty.War:Towns.Any(t=>t.Status==Treaty.War);}}
+    // What the people need to be content: food, room, health and peace.
+    public bool[] Wants(){
+        return new[]{Food>0,People.Count(a=>a.Origin==0)<=Capacity,Sick==0,!AtWar&&!Raiders.Any(e=>e.Origin!=0)};
+    }
+    // An own building that raiders can damage and workers can mend.
+    public static bool Breakable(Place a){return a.Foreign==0&&Demolishable(a)&&a.Ready;}
     public static int Distance(int x,int y,Place a){return Math.Max(Math.Abs(a.X-x),Math.Abs(a.Y-y));}
     // A new game: five settlers with the supplies they brought, no hall and no buildings.
     public const int StartFood=100,StartWood=150,StartStone=50;
     public static Settlement Founding(){
         var s=New();
         s.Sites.RemoveAll(a=>a.K==1||a.K==2);
-        s.HasHall=false;s.NeedsAcademy=true;
+        s.HasHall=false;s.NeedsAcademy=true;s.Hardship=true;
         s.Food=StartFood;s.Wood=StartWood;s.Stone=StartStone;
         s.StartNeighbours();
         s.People.RemoveRange(5,s.People.Count-5);
@@ -204,7 +222,7 @@ namespace FoE {
         s.Scatter(rng,15,East+3,FordA+(FordB>FordA?5:-5),2,2);
         for(int i=0;i<8;i++)s.People.Add(new Villager{X=hx+1+i%4*1.6,Y=hy+5+i/4*2,Selected=true});
         s.Sites.RemoveAll(a=>a.K==1||a.K==2);
-        s.HasHall=false;s.NeedsAcademy=true;
+        s.HasHall=false;s.NeedsAcademy=true;s.Hardship=true;
         s.Food=StartFood;s.Wood=StartWood;s.Stone=StartStone;
         s.StartNeighbours();
         s.People.RemoveRange(5,s.People.Count-5);
@@ -332,14 +350,55 @@ namespace FoE {
     public bool Demolish(int i){
         if(i<0||i>=Sites.Count||!Demolishable(Sites[i])){Notice="Цю споруду не можна знести";return false;}
         var a=Sites[i];
-        if(a.K==Mine)Release(i);
         if(a.K==9&&Sites.Count(b=>b.K==9&&b.Ready)==1&&a.Ready&&QueueSize>0){Notice="Спершу скасуйте найм у казармі";return false;}
         int wood=Refund(a,false),stone=Refund(a,true);
-        foreach(var u in People)if(u.Job==i&&u.Carry==0)Idle(u);else if(u.Job==i)u.Job=-1;
         string name=Names[a.K];
-        Wood+=wood;Stone+=stone;a.K=Razed;a.Work=0;a.Queue=0;a.Melt=0;a.Dig=0;a.Rally=-1;
-        if(PreferredBarracks==i)PreferredBarracks=-1;
+        Raze(i);Wood+=wood;Stone+=stone;
         Note("Знесено — "+name+". Повернуто "+wood+" деревини"+(stone>0?" і "+stone+" каменю":""));return true;
+    }
+    // A building comes down: its workers go free and ruins stay on the plot.
+    void Raze(int i){
+        var a=Sites[i];
+        if(a.K==Mine)Release(i);
+        foreach(var u in People)if(u.Job==i&&u.Carry==0)Idle(u);else if(u.Job==i)u.Job=-1;
+        a.K=Razed;a.Work=0;a.Queue=0;a.Melt=0;a.Dig=0;a.Rally=-1;a.Harm=0;
+        if(PreferredBarracks==i)PreferredBarracks=-1;
+    }
+    // A raider at the heart of the settlement also batters the nearest own building within reach.
+    void Batter(Villager e){
+        if(!Hardship)return;
+        int x=Cell(e)%W,y=Cell(e)/W,best=-1,near=0;
+        for(int i=0;i<Sites.Count;i++){
+            var a=Sites[i];if(!Breakable(a))continue;
+            int d=Distance(x,y,a)-a.Radius;
+            if(d<=4&&(best<0||d<near)){best=i;near=d;}
+        }
+        if(best<0)return;
+        var b=Sites[best];string name=Names[b.K];
+        b.Harm+=(BuildWork(b.K)+5)/6;
+        if(b.Harm>=BuildWork(b.K)){Raze(best);Note("Ворог зруйнував — "+name);}
+        else Notice="Ворог пошкодив — "+name+". Полагодьте її робітниками (ПКМ)";
+    }
+    // Crowding and hunger make people ill, and the sick pass it on; illness ends in recovery,
+    // or in death when there is no food left.
+    void Sickness(){
+        int locals=People.Count(a=>a.Origin==0);
+        var dead=new List<Villager>();
+        foreach(var u in People)if(u.Sick>0&&--u.Sick==0){
+            if(Food==0&&locals-dead.Count>1)dead.Add(u);else Note("Житель одужав");
+        }
+        foreach(var u in dead){People.Remove(u);Note("Житель помер від хвороби: не було їжі");}
+        if(Tick%100!=0)return;
+        int sick=Sick,risk=(locals>Capacity?3:0)+(Food==0?3:0)+sick;
+        if(risk>0&&Winter)risk+=2;
+        if(risk==0){Contagion=Math.Max(0,Contagion-5);return;}
+        Contagion+=risk;
+        if(Contagion<ContagionLimit)return;
+        Contagion=0;
+        var v=People.Where(a=>a.Origin==0&&a.Sick==0&&!a.Inside).OrderBy(a=>a.Soldier?1:0).FirstOrDefault();
+        if(v==null)return;
+        v.Sick=SickTime;
+        Note("Захворів житель"+(locals>Capacity?": тіснота":Food==0?": голод":": зараза від хворих")+". Хворий ходить і працює вдвічі повільніше");
     }
     public const int StarveTime=600,MigrateTime=900;
     // Contentment follows food, room and peace; hunger kills, and contentment draws settlers in or drives them away.
@@ -353,10 +412,12 @@ namespace FoE {
             }
         }else Hunger=0;
         if(Tick%100==0){
-            int target=40+(Food>0?30:-30)+(locals<=Capacity?15:-25)-((Ruler!=null?Ruler.Status==Treaty.War:Towns.Any(t=>t.Status==Treaty.War))?10:0);
+            var needs=Wants();
+            int target=40+(needs[0]?30:-30)+(needs[1]?15:-25)-(needs[2]?0:10)-(needs[3]?0:10);
             target=Math.Max(0,Math.Min(100,target));
             Mood+=Math.Sign(target-Mood)*Math.Min(5,Math.Abs(target-Mood));
         }
+        if(Hardship)Sickness();
         if(!Sites[0].Ready){Migration=0;return;}
         if(Mood>=80&&Waiting<Capacity&&Food>=People.Count){
             if(++Migration>=MigrateTime){
@@ -427,9 +488,9 @@ namespace FoE {
         // Ore under a mine is dug from inside it.
         if(site>=0&&Sites[site].Foreign!=0)site=-1;
         if(site>=0&&Ore(Sites[site].K)&&MineOver(Sites[site])>=0&&Sites[MineOver(Sites[site])].Ready)site=MineOver(Sites[site]);
-        bool mining=site>=0&&Sites[site].K==Mine&&Sites[site].Ready;
+        bool mining=site>=0&&Sites[site].K==Mine&&Sites[site].Ready&&Sites[site].Harm==0;
         if(mining&&OreLeft(Sites[site])==0){Notice="Поклад під копальнею вичерпано";return;}
-        if(site>=0&&Sites[site].Ready&&!Sites[site].Source&&!mining)site=-1;
+        if(site>=0&&Sites[site].Ready&&!Sites[site].Source&&!mining&&!(Sites[site].Harm>0&&Breakable(Sites[site])))site=-1;
         if(site>=0&&Ore(Sites[site].K)&&!Minable(Sites[site])){
             Notice=Known(12)?"Біля покладу потрібна готова копальня (9)":"Для видобутку руди дослідіть гірництво";return;
         }
@@ -448,7 +509,7 @@ namespace FoE {
                 if(a>=0&&a<W&&b>=0&&b<H&&!grid[a+b*W]){p=a+b*W;break;}
             if(p>=0&&Route(u,-p-2)){grid[p]=true;assigned++;}
         }
-        if(assigned>0)Note((site<0?"Рух":(Sites[site].Ready?"Збір — "+Sites[site].Resource:"Будівництво — "+Names[Sites[site].K]))+"   ("+assigned+")");
+        if(assigned>0)Note((site<0?"Рух":Sites[site].Harm>0&&Breakable(Sites[site])?"Ремонт — "+Names[Sites[site].K]:(Sites[site].Ready?"Збір — "+Sites[site].Resource:"Будівництво — "+Names[Sites[site].K]))+"   ("+assigned+")");
         else Notice="Немає доступних виконавців або шляху";
     }
     // A miner steps out of the mine onto a free cell beside it.
@@ -743,7 +804,7 @@ namespace FoE {
             }
             else if(Distance(Cell(e)%W,Cell(e)/W,Sites[0])<=5){
                 e.Angle=Math.Atan2(Sites[0].X-e.X,e.Y-Sites[0].Y)*180/Math.PI;
-                if(e.Reload==0){Hall-=50;e.Reload=36;}continue;
+                if(e.Reload==0){Hall-=50;e.Reload=36;Batter(e);}continue;
             }
             if(e.Path.Count==0&&!Route(e,goal))continue;
             if(goal>0)e.Job=goal;
@@ -809,7 +870,8 @@ namespace FoE {
                 int p=u.Path.Peek();
                 if(Sites.Any(obj=>obj.Radius>0&&Exists(obj)&&Distance(p%W,p/W,obj)<=obj.Radius)){Route(u,u.Destination);continue;}
                 double dx=p%W-u.X,dy=p/W-u.Y,d=Math.Sqrt(dx*dx+dy*dy);
-                if(d<=.32){u.X=p%W;u.Y=p/W;u.Path.Dequeue();}else{u.X+=.32*dx/d;u.Y+=.32*dy/d;}
+                double pace=u.Sick>0?.16:.32;
+                if(d<=pace){u.X=p%W;u.Y=p/W;u.Path.Dequeue();}else{u.X+=pace*dx/d;u.Y+=pace*dy/d;}
                 continue;
             }
             if(u.Destination==-1)continue;
@@ -818,6 +880,15 @@ namespace FoE {
             }
             if(u.Job<0){Idle(u);continue;}
             var a=Sites[u.Job];
+            // The sick do every other tick of work.
+            if(u.Sick>0&&Tick%2==0)continue;
+            if(a.Harm>0&&Breakable(a)){
+                if(Distance(Cell(u)%W,Cell(u)/W,a)>a.Radius+1){Route(u,u.Job);continue;}
+                // One timber for every ten points of repair, paid as the work goes.
+                if(a.Harm%RepairWood==0){if(Wood==0){Notice="Бракує деревини для ремонту";Idle(u);continue;}Wood--;}
+                if(--a.Harm==0){Note("Відремонтовано — "+Names[a.K]);int mended=u.Job;foreach(var b in People)if(b.Job==mended&&b.Carry==0)Idle(b);}
+                continue;
+            }
             if(a.K==Mine&&a.Ready){
                 // At the mine: go in while there is room and ore.
                 if(Miners(u.Job)<MineCrew&&OreLeft(a)>0){u.Inside=true;u.X=a.X;u.Y=a.Y;u.Path.Clear();u.Destination=u.Job;}
@@ -855,10 +926,12 @@ namespace FoE {
             if(s.QueueSize<0||s.QueueSize>W*H)throw new InvalidDataException();
             if(string.IsNullOrEmpty(s.TrainingOrder))s.TrainingOrder=new string('M',s.QueueSize);
             if(s.TrainingOrder.Length!=s.QueueSize||s.TrainingOrder.Any(c=>c!='M'&&c!='S'))throw new InvalidDataException();
+            foreach(var u in s.People)if(u.Sick<0||u.Sick>SickTime)u.Sick=0;
             foreach(var u in s.People)if(u.Inside&&(u.Job<0||u.Job>=s.Sites.Count||s.Sites[u.Job].K!=Mine||u.Soldier))u.Inside=false;
             foreach(var a in s.Sites){
                 if(a.K!=9||a.Rally<-1||a.Rally>=W*H)a.Rally=-1;
                 if(a.K!=Foundry||a.Melt<0||a.Melt>=MeltTime)a.Melt=0;
+                if(a.Harm<0||a.Harm>=BuildWork(a.K)||!Breakable(a))a.Harm=0;
                 if(!Trains(a)||a.Queue<0||a.Queue>PeasantQueue)a.Queue=0;
                 if(a.Queue==0||a.Birth<0||a.Birth>=PeasantTime)a.Birth=0;
             }

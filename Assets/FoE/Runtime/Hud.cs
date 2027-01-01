@@ -52,9 +52,25 @@ namespace FoE {
         var hit=display.LastOrDefault(a=>a.place!=null&&a.box.Contains(m));
         if(hit==null||hit.place.Foreign!=0)return Pointer.Arrow;
         var p=hit.place;
-        if(!p.Ready)return Pointer.Build;
+        if(!p.Ready||p.Harm>0&&Settlement.Breakable(p))return Pointer.Build;
         if(!p.Source&&p.K!=Settlement.Mine)return Pointer.Arrow;
         return p.K>=3&&p.K<=5?Pointer.Chop:p.K==7||p.K==8?Pointer.Reap:Pointer.Dig;
+    }
+    // Under the population counter: the four needs that set contentment, each met or not.
+    Vector2 needsAt;
+    void Wants(Vector2 at){
+        var met=s.Wants();int locals=s.People.Count(u=>u.Origin==0),sick=s.Sick;
+        string[] detail={s.Food>0?"запас "+s.Food:"їжа скінчилася  −30%",locals<=s.Capacity?locals+" з "+s.Capacity+" місць":"тіснота: "+locals+" на "+s.Capacity+" місць  −25%",
+            sick==0?"усі здорові":"хворих: "+sick+"  −10%",s.AtWar?"війна  −10%":!met[3]?"напад ворога  −10%":"мир"};
+        var box=new Rect(at.x,at.y,300,34+22*4);
+        Frame(box,iron,true);
+        Label(new Rect(box.x+10,box.y+6,280,20),"Потреби жителів  •  задоволеність "+s.Mood+"%",14,brass,false,true);
+        for(int i=0;i<4;i++){
+            var row=new Rect(box.x+10,box.y+30+22*i,280,20);
+            Fill(new Rect(row.x,row.y+5,10,10),met[i]?mint:Hex(0xe0603f));
+            Label(new Rect(row.x+18,row.y,90,20),Settlement.NeedNames[i],14,ivory,false);
+            Label(new Rect(row.x+104,row.y,176,20),detail[i],13,met[i]?muted:Hex(0xffaa82),false);
+        }
     }
     void InitHud(){
         timber=new Texture2D(256,128,TextureFormat.RGBA32,false);
@@ -144,6 +160,7 @@ namespace FoE {
         if(!a.Ready||!Settlement.Trains(a)&&a.K!=9&&a.K!=Settlement.Mine){
             string about=!a.Ready?"Будується: "+(100-100*a.Work/Settlement.BuildWork(a.K))+"%. Знесення поверне все витрачене":
                 a.K==1?"Житло на 5 людей":a.K==2?"Склад: сюди носять здобич":a.K==8?"Поле дає їжу":a.K==Settlement.Foundry?"Ливарня виплавляє бронзу":a.K==Settlement.Academy?"Академія наук відкриває дерево технологій (5)":"";
+            if(a.Ready&&a.Harm>0)about="Пошкоджено на "+(100*a.Harm/Settlement.BuildWork(a.K))+"%. Виберіть робітників і ПКМ по будівлі: ремонт коштує 1 деревину за 10 міцності";
             Label(new Rect(box.x+12,box.y+40,box.width-24,44),about,14,Color.white,false);
             Label(new Rect(box.x+12,box.y+88,box.width-24,44),"Знесена споруда повертає половину деревини й каменю, недобудована — усе",12,muted,false);
             return box;
@@ -283,6 +300,7 @@ namespace FoE {
             Label(new Rect(a+pad,20,step-pad-3,22),value,value.Length>5?13:16,
                 i==6&&s.Waiting>=s.Capacity?Hex(0xffaa82):ivory,!showIcon,true);
             Fill(new Rect(a+step-3,10,1,28),edge);
+            if(i==6&&new Rect(a,0,step,48).Contains(Event.current.mousePosition))needsAt=new Vector2(a,50);
         }
         if(Button(new Rect(w-buttons-quality-clockWidth,7,clockWidth-3,34),Settlement.Seasons[s.Season]+"  "+s.Clock,s.Paused||s.Winter))s.Paused=!s.Paused;
         if(quality>0&&Button(new Rect(w-buttons-quality,7,quality-3,34),economy?"F6  Економний":"F6  Деталі",economy))Key(KeyCode.F6);
@@ -384,6 +402,7 @@ namespace FoE {
             if(Button(new Rect(6,y-30,half,28),"R  Наступна"))NextBarracks();
             if(Button(new Rect(8+half,y-30,half,28),"Зняти прапор")){s.ClearRally(rallySite);rallySite=-1;}
         }else Label(new Rect(15,y-30,noticeWidth-16,29),formation!=FormationMode.Off?"ЛКМ  Шикувати    ПКМ  Скасувати":(build>=0?"ЛКМ   Розмістити     ПКМ   Скасувати":s.Notice),14,ivory);
+        if(needsAt.y>0){Wants(needsAt);needsAt=Vector2.zero;}
         if(hint!=null&&rallySite<0&&formation==FormationMode.Off&&!council){
             float tipWidth=Mathf.Min(490,w-12);
             var tipBox=new Rect(w-tipWidth-6,y-88,tipWidth,54);
@@ -417,7 +436,7 @@ namespace FoE {
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"beta 2.3   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"beta 2.4   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         float bw=(r.width-16)/3;
