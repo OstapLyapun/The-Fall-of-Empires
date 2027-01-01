@@ -258,20 +258,23 @@ namespace FoE {
         if(selected)Ring(p,angle);
     }
     // What a peasant model holds: the swinging axe or pick, the load on the back and the selection ring.
+    // Where the hands hold a tool during its swing: the grip point, the haft direction from the grip
+    // to the head, and the direction the striking edge faces.
+    public static void Hold(V p,float angle,float swing,int tool,out V grip,out V axis,out V edge){
+        V z=Quaternion.Euler(0,angle,0)*fwd;
+        float arc=Mathf.Lerp(tool==2?-.42f:-.15f,tool==2?2.2f:1.72f,swing);
+        axis=up*Mathf.Cos(arc)+z*Mathf.Sin(arc);edge=z*Mathf.Cos(arc)-up*Mathf.Sin(arc);
+        grip=p+up*(1.36f-.42f*swing)+z*(.3f+.17f*swing);
+    }
+    // The pickaxe (tool 2) is the textured Pickaxe model placed by the peasant view; the axe is built here.
     public void Gear(V p,float angle,float swing,int tool,bool loaded,bool selected){
-        Quaternion q=Quaternion.Euler(0,angle,0);
-        V z=q*fwd;
-        if(tool!=0){
-            float arc=Mathf.Lerp(tool==2?-.42f:-.15f,tool==2?2.2f:1.72f,swing);
-            V axis=up*Mathf.Cos(arc)+z*Mathf.Sin(arc),edge=z*Mathf.Cos(arc)-up*Mathf.Sin(arc);
-            V grip=p+up*(1.36f-.42f*swing)+z*(.3f+.17f*swing),head=grip+axis*.64f;
+        V z=Quaternion.Euler(0,angle,0)*fwd;
+        if(tool==1){
+            V grip,axis,edge;Hold(p,angle,swing,tool,out grip,out axis,out edge);
+            V head=grip+axis*.64f;
             Beam(grip-axis*.26f,head+axis*.06f,.031f,oak,5);
-            if(tool==2){
-                for(int side=-1;side<=1;side+=2)Beam(head,head+edge*side*.29f+axis*.065f,.068f,0x6b7175,5,.009f);
-            }else{
-                Beam(head-edge*.075f,head+edge*.14f,.068f,0x55575a,6,.12f);
-                Beam(head+edge*.14f,head+edge*.18f,.12f,0xb4bcc1,6,.11f);
-            }
+            Beam(head-edge*.075f,head+edge*.14f,.068f,0x55575a,6,.12f);
+            Beam(head+edge*.14f,head+edge*.18f,.12f,0xb4bcc1,6,.11f);
         }
         if(loaded){V back=p+up*.95f-z*.3f;Beam(back,back+up*.46f,.19f,oak,9,.24f);}
         if(selected)Ring(p,angle);

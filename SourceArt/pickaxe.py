@@ -1,9 +1,11 @@
-# Procedural medieval pickaxe with PBR textures, written to SourceArt/Pickaxe.glb.
+# Procedural medieval pickaxe with PBR textures: the peasants' pick for quarrying and building.
 #   python3 SourceArt/pickaxe.py [seed]      (needs numpy and Pillow, no Blender)
+# Writes the full model to SourceArt/Pickaxe.glb and a light one for the village to
+# Assets/FoE/Resources: Pickaxe.bytes, PickaxeAlbedo.png, PickaxeSurface.png, PickaxeNormal.png.
 # Geometry: every part is a loft of cross-section rings. Textures: one 1024 px atlas
 # (base colour, normal, occlusion/roughness/metallic) built from tileable noise.
 # Units are metres, Y is up, the head points along ±X. The haft butt sits at the origin.
-import io, json, math, pathlib, struct, sys
+import io, json, math, pathlib, struct, sys, uuid
 import numpy as np
 from PIL import Image
 
@@ -24,6 +26,7 @@ RECT = {
 }
 
 # ---------------------------------------------------------------- geometry
+TURNS = 13  # spiral turns of the leather strap, shared by the mesh and the texture
 parts = []  # (positions, normals, uvs, triangles)
 
 def loft(rings, rect, cap0=True, cap1=True):
@@ -102,83 +105,88 @@ def around_haft(y, offset, N, e=2.2, bump=None):
         rings.append(np.c_[prof[:, 0] * (rx[i] + o), np.full(N, yy), prof[:, 1] * (rz[i] + o)])
     return np.array(rings)
 
-# Haft: ash wood, 0.9 m, pokes 4 mm out of the eye.
-y = np.linspace(0.004, .897, 90)
-loft(around_haft(y, np.zeros_like(y), 40), RECT['wood'], cap0=False)
+def build(lod):
+    """Every part of the pickaxe; lod 0 is the full model, lod 1 the light one used in the village."""
+    global parts
+    parts = []
+    q = lambda full, game: game if lod else full
+    # Haft: ash wood, 0.9 m, pokes 4 mm out of the eye.
+    y = np.linspace(0.004, .897, q(90, 12))
+    loft(around_haft(y, np.zeros_like(y), q(40, 10)), RECT['wood'], cap0=False)
 
-# Leather grip wrapped as a spiral strap: 13 turns, ridges where the turns overlap.
-TURNS = 13
-y = np.linspace(.055, .315, 160)
-v = (y - y[0]) / (y[-1] - y[0])
-def strap(i, t):
-    f = (t / (2 * np.pi) + v[i] * TURNS) % 1
-    return .0011 * smooth(f, 0, .12) - .0006 * smooth(f, .85, 1)
-off = .0012 + .0016 * smooth(v, 0, .03) * (1 - smooth(v, .97, 1))
-loft(around_haft(y, off, 56, bump=strap), RECT['leather'])
+    # Leather grip wrapped as a spiral strap: 13 turns, ridges where the turns overlap.
+    y = np.linspace(.055, .315, q(160, 8))
+    v = (y - y[0]) / (y[-1] - y[0])
+    def strap(i, t):
+        f = (t / (2 * np.pi) + v[i] * TURNS) % 1
+        return .0011 * smooth(f, 0, .12) - .0006 * smooth(f, .85, 1)
+    off = .0012 + .0016 * smooth(v, 0, .03) * (1 - smooth(v, .97, 1))
+    loft(around_haft(y, off, q(56, 10), bump=None if lod else strap), RECT['leather'])
 
-# Iron butt ferrule.
-y = np.linspace(0, .032, 14)
-off = .0018 + .0006 * np.sin(np.pi * y / .032)
-loft(around_haft(y, off, 40), RECT['fitting'], cap1=False)
+    # Iron butt ferrule.
+    y = np.linspace(0, .032, q(14, 3))
+    off = .0018 + .0006 * np.sin(np.pi * y / .032)
+    loft(around_haft(y, off, q(40, 10)), RECT['fitting'], cap1=False)
 
-# Langets: riveted straps running down both faces of the haft (±Z) from the eye.
-def langet(side):
-    y = np.linspace(.585, .775, 30)
-    N = 24
-    prof, _ = superellipse(N, 6)
-    rings = []
-    for i, yy in enumerate(y):
-        rx, rz = haft_radius(np.array([yy]))
-        half = .0075 * (.75 + .25 * smooth(yy, .585, .64))
-        x = prof[:, 0] * half
-        surf = rz[0] * np.sqrt(np.clip(1 - (np.abs(x) / rx[0]) ** 2.2, 0, 1) ** (1 / 1.1))
-        z = surf + .0003 + (prof[:, 1] + 1) * .0012
-        rings.append(np.c_[x, np.full(N, yy), side * z])
-    loft(rings, RECT['fitting'])
-    for yy in (.61, .70):
-        rx, rz = haft_radius(np.array([yy]))
-        rivet(np.array([0, yy, side * (rz[0] + .0027)]), np.array([0., 0., side]), .0033)
+    # Langets: riveted straps running down both faces of the haft (±Z) from the eye.
+    def langet(side):
+        y = np.linspace(.585, .775, q(30, 3))
+        N = q(24, 6)
+        prof, _ = superellipse(N, 6)
+        rings = []
+        for i, yy in enumerate(y):
+            rx, rz = haft_radius(np.array([yy]))
+            half = .0075 * (.75 + .25 * smooth(yy, .585, .64))
+            x = prof[:, 0] * half
+            surf = rz[0] * np.sqrt(np.clip(1 - (np.abs(x) / rx[0]) ** 2.2, 0, 1) ** (1 / 1.1))
+            z = surf + .0003 + (prof[:, 1] + 1) * .0012
+            rings.append(np.c_[x, np.full(N, yy), side * z])
+        loft(rings, RECT['fitting'])
+        for yy in (.61, .70) if not lod else ():
+            rx, rz = haft_radius(np.array([yy]))
+            rivet(np.array([0, yy, side * (rz[0] + .0027)]), np.array([0., 0., side]), .0033)
 
-def rivet(c, n, r):
-    prof, _ = superellipse(16, 2)
-    a = np.cross(n, [0, 1, 0] if abs(n[1]) < .9 else [1, 0, 0]); a /= np.linalg.norm(a); b = np.cross(n, a)
-    th = np.linspace(0, np.pi / 2, 8)
-    rings = [c + n * (r * .6 * np.sin(q) - .0008) + r * np.cos(q) * (prof[:, :1] * a + prof[:, 1:] * b) for q in th[:-1]]
-    rings.append(c + n * (r * .6 - .0008) + .00015 * (prof[:, :1] * a + prof[:, 1:] * b))
-    loft(rings, RECT['fitting'], cap0=False)
+    def rivet(c, n, r):
+        prof, _ = superellipse(16, 2)
+        a = np.cross(n, [0, 1, 0] if abs(n[1]) < .9 else [1, 0, 0]); a /= np.linalg.norm(a); b = np.cross(n, a)
+        th = np.linspace(0, np.pi / 2, 8)
+        rings = [c + n * (r * .6 * np.sin(q) - .0008) + r * np.cos(q) * (prof[:, :1] * a + prof[:, 1:] * b) for q in th[:-1]]
+        rings.append(c + n * (r * .6 - .0008) + .00015 * (prof[:, :1] * a + prof[:, 1:] * b))
+        loft(rings, RECT['fitting'], cap0=False)
 
-langet(1); langet(-1)
+    langet(1); langet(-1)
 
-# Eye socket collar wrapped around the top of the haft.
-y = np.linspace(.765, .893, 28)
-t = (y - y[0]) / (y[-1] - y[0])
-flare = .0022 * (1 - smooth(t, 0, .18)) + .0016 * smooth(t, .85, 1)
-prof, _ = superellipse(44, 4.5)
-rings = [np.c_[prof[:, 0] * (.0295 + f), np.full(44, yy), prof[:, 1] * (.0245 + f)] for yy, f in zip(y, flare)]
-loft(rings, RECT['collar'])
+    # Eye socket collar wrapped around the top of the haft.
+    y = np.linspace(.765, .893, q(28, 5))
+    t = (y - y[0]) / (y[-1] - y[0])
+    flare = .0022 * (1 - smooth(t, 0, .18)) + .0016 * smooth(t, .85, 1)
+    prof, _ = superellipse(q(44, 12), 4.5)
+    rings = [np.c_[prof[:, 0] * (.0295 + f), np.full(len(prof), yy), prof[:, 1] * (.0245 + f)] for yy, f in zip(y, flare)]
+    loft(rings, RECT['collar'])
 
-# Iron wedge split into the haft top.
-y = np.array([.8968, .8995]); rx, rz = haft_radius(y)
-prof, _ = superellipse(16, 8)
-loft([np.c_[prof[:, 0] * rx[0] * .92, np.full(16, yy), prof[:, 1] * .0022] for yy in y], RECT['fitting'])
+    # Iron wedge split into the haft top.
+    y = np.array([.8968, .8995]); rx, rz = haft_radius(y)
+    prof, _ = superellipse(q(16, 6), 8)
+    loft([np.c_[prof[:, 0] * rx[0] * .92, np.full(len(prof), yy), prof[:, 1] * .0022] for yy in y], RECT['fitting'])
 
-# Pick arm: square-ish section tapering to a point, drooping toward the tip.
-M = 48
-s = np.linspace(0, 1, M)
-path = np.c_[.0 + .30 * s, .835 - .075 * s ** 1.7, np.zeros(M)]
-hv = .024 * (1 - s) ** .85 + .0012 + .003 * (1 - smooth(s, 0, .12))
-hz = .019 * (1 - s) ** .95 + .0010 + .002 * (1 - smooth(s, 0, .12))
-prof, _ = superellipse(36, 2.8)
-loft(sweep(path, hv, hz, prof), RECT['pick'], cap0=False)
+    # Pick arm: square-ish section tapering to a point, drooping toward the tip.
+    M = q(48, 10)
+    s = np.linspace(0, 1, M)
+    path = np.c_[.0 + .30 * s, .835 - .075 * s ** 1.7, np.zeros(M)]
+    hv = .024 * (1 - s) ** .85 + .0012 + .003 * (1 - smooth(s, 0, .12))
+    hz = .019 * (1 - s) ** .95 + .0010 + .002 * (1 - smooth(s, 0, .12))
+    prof, _ = superellipse(q(36, 8), 2.8)
+    loft(sweep(path, hv, hz, prof), RECT['pick'], cap0=False)
 
-# Adze arm: flattens and widens into a horizontal chisel edge.
-M = 40
-s = np.linspace(0, 1, M)
-path = np.c_[-.0 - .215 * s, .835 - .05 * s ** 2, np.zeros(M)]
-hv = .022 * (1 - s) ** 1.1 + .0026 + .003 * (1 - smooth(s, 0, .12))
-hz = .0195 + .019 * s ** 2.2
-prof, _ = superellipse(40, 5)
-loft(sweep(path, hv, hz, prof), RECT['adze'], cap0=False)
+    # Adze arm: flattens and widens into a horizontal chisel edge.
+    M = q(40, 8)
+    s = np.linspace(0, 1, M)
+    path = np.c_[-.0 - .215 * s, .835 - .05 * s ** 2, np.zeros(M)]
+    hv = .022 * (1 - s) ** 1.1 + .0026 + .003 * (1 - smooth(s, 0, .12))
+    hz = .0195 + .019 * s ** 2.2
+    prof, _ = superellipse(q(40, 8), 5)
+    loft(sweep(path, hv, hz, prof), RECT['adze'], cap0=False)
+    return parts
 
 # ---------------------------------------------------------------- textures
 def noise(h, w, fy, fx, octaves=5, gain=.5, seed_off=0):
@@ -313,6 +321,7 @@ tex_orm = png(np.dstack([ao, rough, metal]))                           # linear
 tex_nrm = png(n * .5 + .5)
 
 # ---------------------------------------------------------------- glTF binary
+build(0)
 P = np.vstack([p[0] for p in parts]).astype(np.float32)
 N_ = np.vstack([p[1] for p in parts]); N_ /= np.linalg.norm(N_, axis=1, keepdims=True)
 UV = np.vstack([p[2] for p in parts]).astype(np.float32)
@@ -371,3 +380,34 @@ out = root / 'Pickaxe.glb'
 out.write_bytes(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(bin_))
                 + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(bin_), 0x004E4942) + bin_)
 print(f'{out.name}: {len(P)} vertices, {len(I)} triangles, {out.stat().st_size / 1e6:.2f} MB')
+
+# ---------------------------------------------------------------- Unity resources
+# The village draws the light model. Pickaxe.bytes has the layout VillageScene.LoadTextured reads:
+# vertex and index counts, position, normal and uv per vertex, then the indices.
+res = root.parent / 'Assets' / 'FoE' / 'Resources'
+game = build(1)
+P = np.vstack([p[0] for p in game]); N_ = np.vstack([p[1] for p in game])
+N_ /= np.linalg.norm(N_, axis=1, keepdims=True)
+UV = np.vstack([p[2] for p in game])
+offs = np.cumsum([0] + [len(p[0]) for p in game])
+I = np.vstack([p[3] + o for p, o in zip(game, offs)])
+# glTF is right-handed and Unity left-handed: mirror Z, reverse the winding, start v at the bottom.
+P = P * [1, 1, -1]; N_ = N_ * [1, 1, -1]; I = I[:, ::-1]; UV = np.c_[UV[:, 0], 1 - UV[:, 1]]
+face = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
+assert np.mean(np.sum(face * N_[I].sum(1), 1) > 0) > .99, 'triangles face inward'
+data = struct.pack('<ii', len(P), I.size) + np.hstack([P, N_, UV]).astype('<f4').tobytes() + I.astype('<i4').tobytes()
+(res / 'Pickaxe.bytes').write_bytes(data)
+for name, png_ in (('PickaxeAlbedo', tex_base), ('PickaxeSurface', tex_orm), ('PickaxeNormal', tex_nrm)):
+    (res / (name + '.png')).write_bytes(png_)
+    meta = res / (name + '.png.meta')
+    if not meta.exists():  # keep the GUID of an existing import
+        m = (res / 'SpearmanSkin.png.meta').read_text()
+        m = m.replace(m.split('guid: ')[1].split('\n')[0], uuid.uuid4().hex)
+        if name != 'PickaxeAlbedo': m = m.replace('sRGBTexture: 1', 'sRGBTexture: 0')
+        if name == 'PickaxeNormal': m = m.replace('  textureType: 0', '  textureType: 1')
+        m = m.replace('maxTextureSize: 2048', 'maxTextureSize: 1024')
+        meta.write_text(m)
+meta = res / 'Pickaxe.bytes.meta'
+if not meta.exists():
+    meta.write_text((res / 'Spearman.bytes.meta').read_text().replace('c244bbefad51414a901e934a442c3a80', uuid.uuid4().hex))
+print(f'Pickaxe.bytes: {len(P)} vertices, {len(I)} triangles')
