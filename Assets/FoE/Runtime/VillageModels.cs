@@ -22,7 +22,10 @@ namespace FoE {
     // The academy of sciences: a domed stone palace with a portico; without the model it is a large house.
     Material academySkin;
     // Hunting lodge, fishery and the deer of the woods: textured models, or nothing when they are missing.
-    Material lodgeSkin,fisherySkin,deerSkin,sawmillSkin,marketSkin,foundrySkin;Mesh deer;
+    Material lodgeSkin,fisherySkin,deerSkin,sawmillSkin,marketSkin,foundrySkin,millSkin;Mesh deer,mill,millSails;
+    // The mill's sails turn on the rotor's axis, tilted back, about the hub (from SourceArt/windmill_bake.py).
+    static readonly V MillHub=new V(0,5.906f,-2.606f),MillAxis=new V(0,-.14f,.99f);
+    readonly List<Transform> mills=new List<Transform>();
     // Winter: the meadow texture swapped for a snowy copy and a sheet of ice laid over the river;
     // in a generated world the coast skin turns all the water to ice.
     Texture grass;Texture2D snow,iceSkin;Mesh iceSheet;Material iceMat;GameObject ice;bool wintry;
@@ -89,7 +92,8 @@ namespace FoE {
             study.filterMode=FilterMode.Trilinear;study.anisoLevel=4;
             academySkin=new Material(Resources.Load<Shader>("Uniform"));academySkin.mainTexture=study;academySkin.SetColor("_Faction",Color.white);
         }
-        lodgeSkin=Skin("Lodge");fisherySkin=Skin("Fishery");deerSkin=Skin("Deer");sawmillSkin=Skin("Sawmill");marketSkin=Skin("Market");foundrySkin=Skin("Foundry");
+        lodgeSkin=Skin("Lodge");fisherySkin=Skin("Fishery");deerSkin=Skin("Deer");sawmillSkin=Skin("Sawmill");marketSkin=Skin("Market");foundrySkin=Skin("Foundry");millSkin=Skin("Mill");
+        if(millSkin!=null){mill=new Mesh();LoadTextured(mill,"Mill");millSails=new Mesh();LoadTextured(millSails,"MillSails");}
         if(deerSkin!=null){deer=new Mesh();LoadTextured(deer,"Deer");}
         grass=ground.mainTexture;snow=Snowy(grass);
         iceSkin=IceTexture();iceMat=new Material(Resources.Load<Shader>("Uniform"));iceMat.mainTexture=iceSkin;iceMat.SetColor("_Faction",Color.white);
@@ -103,7 +107,7 @@ namespace FoE {
     }
     void ReleaseModels(){
         ReleaseHarbour();ReleaseBoats();
-        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}if(houseSkin!=null)Destroy(houseSkin);if(academySkin!=null)Destroy(academySkin);foreach(var m in new[]{lodgeSkin,fisherySkin,deerSkin,sawmillSkin,marketSkin,foundrySkin})if(m!=null)Destroy(m);if(deer!=null)Destroy(deer);Destroy(snow);Destroy(iceSkin);Destroy(iceSheet);Destroy(iceMat);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();if(preview!=null){Destroy(previewSkin);Destroy(earthSkin);Destroy(earth);}
+        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}if(houseSkin!=null)Destroy(houseSkin);if(academySkin!=null)Destroy(academySkin);foreach(var m in new[]{lodgeSkin,fisherySkin,deerSkin,sawmillSkin,marketSkin,foundrySkin,millSkin})if(m!=null)Destroy(m);if(mill!=null){Destroy(mill);Destroy(millSails);}if(deer!=null)Destroy(deer);Destroy(snow);Destroy(iceSkin);Destroy(iceSheet);Destroy(iceMat);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();if(preview!=null){Destroy(previewSkin);Destroy(earthSkin);Destroy(earth);}
         if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
         foreach(var m in library.Values)Destroy(m);
     }
@@ -129,7 +133,7 @@ namespace FoE {
         return (total-a.Work)*3/total;
     }
     void Scenery(){
-        foreach(var g in houses.Values)Destroy(g);houses.Clear();ports.Clear();ClearBoats();
+        foreach(var g in houses.Values)Destroy(g);houses.Clear();ports.Clear();mills.Clear();ClearBoats();
         var pixels=new Color32[768*608];
         for(int n=0;n<pixels.Length;n++)pixels[n]=new Color32(255,255,255,255);
         var pts=new List<V>();var tex=new List<Vector2>();var off=new List<Vector2>();var tris=new List<int>();var tint=new List<Color>();
@@ -175,6 +179,12 @@ namespace FoE {
                     obj.transform.localScale=V.one*(.9f+.1f*((a.X+n)%3));
                     if(n==0)houses.Add(a,obj);else obj.transform.SetParent(houses[a].transform,true);
                 }
+            }else if(k==8&&a.Ready&&mill!=null){
+                // The mill stands in the middle of its wheat, sails to the south.
+                var obj=Attach(transform,Settlement.Names[k],mill,millSkin).gameObject;
+                obj.transform.localPosition=p;houses.Add(a,obj);
+                var sails=Attach(obj.transform,"Крила",millSails,millSkin).transform;
+                sails.localPosition=MillHub;mills.Add(sails);
             }else if(k==Settlement.Mine&&a.Ready&&mine!=null){
                 var obj=Attach(transform,Settlement.Names[k],mine,mineSkin).gameObject;
                 obj.transform.localPosition=p;houses.Add(a,obj);
@@ -295,6 +305,7 @@ namespace FoE {
         look=Texture2D.whiteTexture;
         if(k==Settlement.Port){LoadHarbour();look=portSkin.mainTexture;return portPreview;}
         if(k==Settlement.Mine&&mine!=null){look=mineSkin.mainTexture;return mine;}
+        if(k==8&&mill!=null){look=millSkin.mainTexture;return mill;}
         if((k==1)&&houseSkin!=null)look=houseSkin.mainTexture;
         else if(k==9)look=fort.mainTexture;
         else if(k==Settlement.Centre)look=centre.mainTexture;
@@ -339,12 +350,12 @@ namespace FoE {
         int k=previewKind;
         var spot=new Place{K=k,X=previewX,Y=previewY};
         preview.transform.localPosition=new V(previewX,Seat(spot),-previewY);
-        preview.transform.localRotation=Quaternion.Euler(0,k==9||k==Settlement.Centre||k==Settlement.Academy||Hunting(k)!=null?0:-23,0);
+        preview.transform.localRotation=Quaternion.Euler(0,k==8||k==9||k==Settlement.Centre||k==Settlement.Academy||Hunting(k)!=null?0:-23,0);
         if(k==Settlement.Port)OrientHarbour(preview.transform,previewX,previewY);
         else preview.transform.localScale=V.one;
         previewSkin.color=previewOk?new Color(.82f,1,.82f,.62f):new Color(1,.5f,.45f,.58f);
         // Trodden earth: brown and soft-edged, with a thin rim at the edge of the plot.
-        float reach=k==Settlement.Centre||k==Settlement.Academy?4.6f:k==Settlement.Mine?3.2f:3.1f;
+        float reach=k==8?4f:k==Settlement.Centre||k==Settlement.Academy?4.6f:k==Settlement.Mine?3.2f:3.1f;
         var rim=previewOk?new Color32(110,235,120,200):new Color32(240,90,70,210);
         var pts=new List<V>();var tint=new List<Color32>();var tris=new List<int>();
         const int Around=40;float[] rings={0,.35f,.7f,.92f,.97f,1.03f};
@@ -363,6 +374,9 @@ namespace FoE {
     void SyncModels(float dt){
         Winterize();SyncPreview();
         AnimateHarbour();
+        // Ten turns a minute, as in the model's own animation.
+        var turn=Quaternion.AngleAxis(-Time.time*60,MillAxis);
+        foreach(var sails in mills)if(sails!=null)sails.localRotation=turn;
         int era=s.Era;
         int key=s.Sites.Count*7+era;
         foreach(var t in s.Towns)key=unchecked(key*31+t.Level*5+(int)t.Status);
