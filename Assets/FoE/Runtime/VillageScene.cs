@@ -323,6 +323,17 @@ if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
             if(a.place!=null&&!a.place.Ready)Fill(new Rect(b.x,b.yMax-5,b.width*(1-a.place.Work/(float)Settlement.BuildWork(a.place.ModelKind)),5),Color.yellow);
             else if(a.place!=null&&a.kind==Settlement.Foundry&&a.place.Melt>0)Fill(new Rect(b.x,b.yMax-5,b.width*a.place.Melt/Settlement.MeltTime,5),Hex(0xe08a3c));
         }
+        foreach(var town in s.Towns)if(town.Village!=null)
+            foreach(var worker in town.Village.People){
+                if(worker.Inside||worker.Soldier)continue;
+                Pose pose;
+                if(!poses.TryGetValue(worker,out pose))continue;
+                float x=pose.pos.x,y=-pose.pos.z;
+                var tip=eye.WorldToScreenPoint(new Vector3(x,Height(x,y)+2.1f,-y));
+                if(tip.z<=0)continue;
+                Fill(new Rect(tip.x-4,h-tip.y-2,8,5),Color.black);
+                Fill(new Rect(tip.x-3,h-tip.y-1,6,3),Ink(town));
+            }
         Borders();GuardBars();DrawRallies(m,field);
         if(field&&formation!=FormationMode.Off)DrawFormation(m);
         if(drag)Fill(box,new Color(.86f,.79f,.42f,.3f));
@@ -331,8 +342,12 @@ if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
             // Over a deposit the mine snaps onto it, centred on the ore.
             int ore=build==Settlement.Mine?s.OreAt(p.x,p.y):-1;
             if(ore>=0){var d=s.Sites[ore];var q=eye.WorldToScreenPoint(new Vector3(d.X,Height(d.X,d.Y),-d.Y));at=new Vector2(q.x,h-q.y);}
-            Fill(new Rect(at.x-sz/2,at.y-sz*.32f,sz,sz*.64f),s.CanPlace(build,p.x,p.y)?new Color(0,1,0,.26f):new Color(1,0,0,.3f));
-        }
+            // The finished building follows the cursor, see-through, on a patch of trodden earth;
+            // the rim is green where it can stand and red where it cannot.
+            int px=p.x,py=p.y;if(ore>=0){px=s.Sites[ore].X;py=s.Sites[ore].Y;}
+            previewOn=true;previewKind=build;previewX=px;previewY=py;previewOk=s.CanPlace(build,p.x,p.y);
+            if(!PreviewReady)Fill(new Rect(at.x-sz/2,at.y-sz*.32f,sz,sz*.64f),previewOk?new Color(0,1,0,.26f):new Color(1,0,0,.3f));
+        }else previewOn=false;
         if(s.BlastUntil>s.Tick){
             var p=eye.WorldToScreenPoint(new Vector3(s.BlastX,1,-s.BlastY));
             float life=(s.BlastUntil-s.Tick)/18f,r=(1.3f-life)*h*11/zoom;

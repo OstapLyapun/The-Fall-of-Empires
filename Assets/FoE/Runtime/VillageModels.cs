@@ -90,7 +90,7 @@ namespace FoE {
         GraphicsMode(PlayerPrefs.GetInt("FoE.LowDetail",0)==1);
     }
     void ReleaseModels(){
-        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}if(houseSkin!=null)Destroy(houseSkin);Destroy(snow);Destroy(iceSkin);Destroy(iceSheet);Destroy(iceMat);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();
+        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}if(houseSkin!=null)Destroy(houseSkin);Destroy(snow);Destroy(iceSkin);Destroy(iceSheet);Destroy(iceMat);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();if(preview!=null){Destroy(previewSkin);Destroy(earthSkin);Destroy(earth);}
         if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
         foreach(var m in library.Values)Destroy(m);
     }
@@ -99,6 +99,11 @@ namespace FoE {
         float low=Height(a.X,a.Y);int r=a.Radius;
         for(int j=-r;j<=r;j+=Mathf.Max(1,r))for(int i=-r;i<=r;i+=Mathf.Max(1,r))low=Mathf.Min(low,Height(a.X+i,a.Y+j));
         return low;
+    }
+    static int WorkStage(Place a){
+        if(a.Ready||a.Foreign==0)return -1;
+        int total=Settlement.BuildWork(a.ModelKind);
+        return (total-a.Work)*3/total;
     }
     void Scenery(){
         foreach(var g in houses.Values)Destroy(g);houses.Clear();
@@ -120,7 +125,15 @@ namespace FoE {
                 byte v=(byte)Mathf.Min(pixels[index].r,255-132*Mathf.Pow(Mathf.Max(0,1-d),2));
                 pixels[index]=new Color32(v,v,v,255);
             }
-            if(k==Settlement.Mine&&a.Ready&&mine!=null){
+            int stage=WorkStage(a);
+            if(stage>=0){
+                int key=500+stage;
+                if(!library.ContainsKey(key)){
+                    var mesh=new Mesh();builder.BuildingSite(stage);builder.Finish(mesh);library.Add(key,mesh);
+                }
+                var frame=Attach(transform,"Будівництво",library[key],craft).gameObject;
+                frame.transform.localPosition=p;houses.Add(a,frame);
+            }else if(k==Settlement.Mine&&a.Ready&&mine!=null){
                 var obj=Attach(transform,Settlement.Names[k],mine,mineSkin).gameObject;
                 obj.transform.localPosition=p;houses.Add(a,obj);
             }else if(!ore&&(k<3||k>=9)){
@@ -229,12 +242,79 @@ namespace FoE {
         }
         var m=new Mesh();m.SetVertices(pts);m.SetNormals(nor);m.SetUVs(0,uv);m.SetTriangles(tris,0);m.RecalculateBounds();return m;
     }
+    // Placement preview: the finished model, see-through, over a patch of trodden earth with a coloured rim.
+    bool previewOn,previewOk;int previewKind=-1,previewX,previewY;
+    GameObject preview,patch;MeshFilter previewShape;Material previewSkin,earthSkin;Mesh earth;
+    int shownKind=-1,shownX=-999,shownY=-999;bool shownOk;
+    bool PreviewReady {get{return Shader.Find("Sprites/Default")!=null;}}
+    Mesh Finished(int k,out Texture look){
+        look=Texture2D.whiteTexture;
+        if(k==Settlement.Mine&&mine!=null){look=mineSkin.mainTexture;return mine;}
+        if((k==1)&&houseSkin!=null)look=houseSkin.mainTexture;
+        else if(k==9)look=fort.mainTexture;
+        else if(k==Settlement.Centre)look=centre.mainTexture;
+        int key=k>=Settlement.Mine?300+2*k+1:k;
+        if(!library.ContainsKey(key)){
+            var mesh=new Mesh();
+            if(k==1){if(houseSkin!=null)LoadTextured(mesh,"House");else LoadBuilding(mesh,"Cottage");}
+            else if(k==2)LoadBuilding(mesh,"Storehouse");
+            else if(k==9)LoadTextured(mesh,"Barracks");
+            else if(k==Settlement.Centre)LoadTextured(mesh,"TownCenter");
+            else{
+                if(k==Settlement.Mine)builder.Mine(true);
+                else if(k==Settlement.Foundry)builder.Foundry(true);
+                else builder.House(k,true);
+                builder.Finish(mesh);
+            }
+            library.Add(key,mesh);
+        }
+        return library[key];
+    }
+    void SyncPreview(){
+        if(!previewOn||previewKind<0||!PreviewReady){if(preview!=null){preview.SetActive(false);patch.SetActive(false);}shownKind=-1;return;}
+        var sprite=Shader.Find("Sprites/Default");
+        if(preview==null){
+            previewSkin=new Material(sprite);earthSkin=new Material(sprite);earthSkin.mainTexture=Texture2D.whiteTexture;
+            preview=new GameObject("Placement preview");preview.transform.SetParent(transform,false);
+            previewShape=preview.AddComponent<MeshFilter>();
+            var r=preview.AddComponent<MeshRenderer>();r.sharedMaterial=previewSkin;r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;r.receiveShadows=false;
+            earth=new Mesh();earth.MarkDynamic();
+            patch=new GameObject("Placement ground");patch.transform.SetParent(transform,false);
+            patch.AddComponent<MeshFilter>().sharedMesh=earth;
+            var e=patch.AddComponent<MeshRenderer>();e.sharedMaterial=earthSkin;e.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;e.receiveShadows=false;
+        }
+        preview.SetActive(true);patch.SetActive(true);
+        if(previewKind!=shownKind){Texture look;previewShape.sharedMesh=Finished(previewKind,out look);previewSkin.mainTexture=look;}
+        if(previewKind==shownKind&&previewX==shownX&&previewY==shownY&&previewOk==shownOk)return;
+        shownKind=previewKind;shownX=previewX;shownY=previewY;shownOk=previewOk;
+        int k=previewKind;
+        var spot=new Place{K=k,X=previewX,Y=previewY};
+        preview.transform.localPosition=new V(previewX,Seat(spot),-previewY);
+        preview.transform.localRotation=Quaternion.Euler(0,k==9||k==Settlement.Centre?0:-23,0);
+        previewSkin.color=previewOk?new Color(.82f,1,.82f,.62f):new Color(1,.5f,.45f,.58f);
+        // Trodden earth: brown and soft-edged, with a thin rim at the edge of the plot.
+        float reach=k==Settlement.Centre?4.6f:k==Settlement.Mine?3.2f:3.1f;
+        var rim=previewOk?new Color32(110,235,120,200):new Color32(240,90,70,210);
+        var pts=new List<V>();var tint=new List<Color32>();var tris=new List<int>();
+        const int Around=40;float[] rings={0,.35f,.7f,.92f,.97f,1.03f};
+        foreach(float f in rings)for(int i=0;i<Around;i++){
+            float ang=i*Mathf.PI*2/Around,x=previewX+Mathf.Cos(ang)*reach*f,y=previewY+Mathf.Sin(ang)*reach*f;
+            pts.Add(new V(x,Height(x,y)+.07f,-y));
+            byte dust=(byte)(f<.7f?150:f<.92f?110:0);
+            tint.Add(f<.95f?new Color32(92,72,46,dust):f<1?rim:new Color32(rim.r,rim.g,rim.b,0));
+        }
+        for(int r=0;r+1<rings.Length;r++)for(int i=0;i<Around;i++){
+            int a=r*Around+i,b=r*Around+(i+1)%Around,c=a+Around,d=b+Around;
+            tris.AddRange(new[]{a,c,b,b,c,d});
+        }
+        earth.Clear();earth.SetVertices(pts);earth.SetColors(tint);earth.SetTriangles(tris,0);earth.RecalculateBounds();
+    }
     void SyncModels(float dt){
-        Winterize();
+        Winterize();SyncPreview();
         int era=s.Era;
         int key=s.Sites.Count*7+era;
         foreach(var t in s.Towns)key=unchecked(key*31+t.Level*5+(int)t.Status);
-        foreach(var a in s.Sites)key=unchecked(key*31+(a.Ready?1:0)+(s.Exists(a)?2:0));
+        foreach(var a in s.Sites)key=unchecked(key*31+4*WorkStage(a)+(a.Ready?1:0)+(s.Exists(a)?2:0));
         if(lastWorld!=s||key!=lastKey){if(lastWorld!=s){poses.Clear();ClearFallen();ClearPeasants();}lastWorld=s;lastKey=key;Scenery();}
         int i=0;
         bool steel=s.Known(5);

@@ -1,6 +1,6 @@
-# The Fall of Empires — Олов’яний брід beta 1.9 (Unity)
+# The Fall of Empires — Олов’яний брід
 
-## Завантажити гру для Windows x64
+## Завантажити beta 1.9 · Windows x64
 
 **[Завантажити The Fall of Empires beta 1.9 (.zip, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.9-Windows.zip)**
 
@@ -10,7 +10,20 @@
 
 Деякі антивіруси, зокрема Захисник Windows, блокують цей EXE як вірус. Він не має цифрового підпису й сам розпаковує та запускає гру, а так поводяться й шкідливі завантажувачі. Якщо EXE блокується, завантажте ZIP.
 
-Це переносна версія зі скриптами та моделями beta 1.9 і програвачем Unity від 0.15. Нові версії тепер нумеруються як beta 1.0, beta 1.1 і далі. Файли не мають цифрового підпису. [Код програми запуску](Downloads/Launcher.cs). Попередні версії: [beta 1.8 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.8-Windows.exe), [beta 1.7 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.7-Windows.exe), [beta 1.6 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.6-Windows.exe), [beta 1.5 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.5-Windows.exe), [beta 1.4 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.4-Windows.exe), [beta 1.3 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.3-Windows.exe), [beta 1.2 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.2-Windows.exe), [beta 1.1 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.1-Windows.exe), [beta 1.0 (.exe, 61 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.0-Windows.exe), [0.18 (.exe, 60 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.18-Windows.exe), [0.17 (.exe, 50 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.17-Windows.exe), [0.16 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.16-Windows.exe).
+Beta 1.9 містить самостійні поселення ботів із [PR №52](https://github.com/OstapLyapun/The-Fall-of-Empires/pull/52) і [PR №54](https://github.com/OstapLyapun/The-Fall-of-Empires/pull/54). Щоб подивитися, як вони будуються, почніть **нову гру**, натисніть **P** і виберіть **Оглянути** біля Вишгорода, Яворова або Галича. Клавіша **Home** повертає камеру до вашого поселення. Старі збереження зберігають попередній старт.
+
+| На початку гри | Гравець | Кожен бот |
+| --- | ---: | ---: |
+| Поселенці | 5 | 5 |
+| Їжа | 100 | 0 |
+| Деревина | 150 | 0 |
+| Камінь | 50 | 0 |
+| Будівлі, включно із залою | 0 | 0 |
+| Воїни | 0 | 0 |
+
+**Як з’являється перший склад.** П’ятеро поселенців виходять на збір їжі, деревини й каменю. Коли до табору принесуть 35 деревини та 5 каменю, будівельник вирушить на ділянку. Після його прибуття з’явиться фундамент. Далі робітники зведуть стовпи й крокви. Якщо всі підуть, робота зупиниться.
+
+Це переносна версія зі скриптами та моделями beta 1.9 і програвачем Unity від 0.15. Нові версії нумеруються як beta 1.0, beta 1.1 і далі. Файли не мають цифрового підпису. [Код програми запуску](Downloads/Launcher.cs). Попередні версії: [beta 1.8 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.8-Windows.exe), [тестова збірка з ботами-поселенцями на базі beta 1.8 (.zip, 68 МіБ)](Downloads/TheFallOfEmpires-Settlers-Windows.zip?raw=true), [beta 1.7 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.7-Windows.exe), [beta 1.6 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.6-Windows.exe), [beta 1.5 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.5-Windows.exe), [beta 1.4 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.4-Windows.exe), [beta 1.3 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.3-Windows.exe), [beta 1.2 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.2-Windows.exe), [beta 1.1 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.1-Windows.exe), [beta 1.0 (.exe, 61 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.0-Windows.exe), [0.18 (.exe, 60 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.18-Windows.exe), [0.17 (.exe, 50 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.17-Windows.exe), [0.16 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.16-Windows.exe).
 
 ## План розробки
 
@@ -20,13 +33,9 @@
 
 [П’ять етапів прототипу й критерії готовності](Docs/ROADMAP-UA.md) · [Документ ігрового дизайну (.docx)](Docs/The-Fall-of-Empires-GDD-UA.docx)
 
-## У розробці — самостійні поселення ботів
+## Як розвиваються міста ботів
 
-Ці зміни є у вихідному коді. ZIP та EXE beta 1.8 вище містять попередню поведінку ботів.
-
-У **новій грі** Вишгород, Яворів і Галич починають так само, як ви. У кожного п’ятеро поселенців, 100 їжі, 150 деревини й 50 каменю. Немає зали, готових будинків, війська чи стартової бронзи. У старих збереженнях міста зберігають попередні правила.
-
-Натисніть **P → Оглянути** біля назви міста. Спочатку поселенці закладають склад. Яворів далі береться за житло, інші міста — за поле. Галич ставить казарму раніше за ливарню. У раді видно, скільки в місті людей, їжі й резервістів та як просувається будівництво.
+Після складу Яворів береться за житло, інші міста — за поле. Галич ставить казарму раніше за ливарню. У раді видно, скільки в місті людей, їжі й резервістів та як просувається будівництво.
 
 - Робітники рубають дерева, збирають їжу, добувають камінь і руду на спільній мапі. Робота на будівництві починається після прибуття робітників. За нестачі їжі діють голод і міграція.
 - Міста досліджують технології, будують копальні й ливарні, виплавляють бронзу та наймають мушкетерів через чергу казарми. Обмін віднімає саме той товар, який ви купили.
@@ -34,11 +43,15 @@
 
 ## Нове в beta 1.9
 
+Версія зібрана на основі тестової збірки з ботами-поселенцями, тож боти будують свої міста з нуля, як описано вище.
+
 **Висотна мапа.** Долина більше не пласка: на обох берегах здіймаються пагорби заввишки до 5 клітин, а до країв мапи земля росте ще вище.
 - Рівними лишаються місця, де живуть люди: річкова долина, дорога, броди, табір поселенців і всі міста.
 - Схили, обернені від сонця, затінені, а звернені до нього світліші. Пагорби ще й кидають тіні.
 - На схилі будівля стає на найнижчу точку своєї ділянки й заглиблюється в підйом, а не висить у повітрі.
 - Рельєф лише візуальний: ходити й будувати можна там само, як і раніше.
+
+**Новий вигляд будівництва.** Замість зеленого прямокутника за курсором тепер іде напівпрозора готова будівля. Вона стоїть на латці втоптаної землі з тонкою облямівкою: зеленою, якщо ставити можна, і червоною, якщо ні. Над покладом руди копальня так само стає точно на нього.
 
 ## Нове в beta 1.8
 
