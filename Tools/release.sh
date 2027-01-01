@@ -2,34 +2,38 @@
 # Builds a new Windows release without Unity: the previous release's player with a freshly
 # compiled Assembly-CSharp.dll and the changed resources put in by patch_resources.py.
 #
-# Usage: Tools/release.sh X.Y [Resource ...]
-#   X.Y       the new version, e.g. 3.4 (the previous one is read from Downloads/Launcher.cs)
+# Usage: Tools/release.sh [alpha|beta] X.Y [Resource ...]
+#   alpha|beta  the stage of the new version; left out, it stays that of the previous one
+#   X.Y       the new version, e.g. 3.4 (the previous one and its stage are read from Downloads/Launcher.cs)
 #   Resource  names in Assets/FoE/Resources that are new or changed: Mill (Mill.bytes), MillSkin
 #             (MillSkin.png) ... Icons.bytes is always included.
 # Before running, write the README section for the new version and point its download links at
-# beta-X.Y with the sizes written as ZIPSIZE МіБ and EXESIZE МіБ: the script fills them in.
+# <stage>-X.Y with the sizes written as ZIPSIZE МіБ and EXESIZE МіБ: the script fills them in.
 # Shaders cannot change this way: only those already in the player (Craft, Grove, Uniform,
 # ValleyPaint, Meadow and the built-in ones) are available.
 # Needs: mono-complete (mcs, mono, System.Windows.Forms), zip, unzip, python3 with UnityPy and pillow.
 set -e
 cd "$(dirname "$0")/.."
+PSTAGE=$(grep -o 'AssemblyTitle("The Fall of Empires [a-z]*' Downloads/Launcher.cs|grep -o '[a-z]*$')
+STAGE=$PSTAGE;if [[ $1 =~ ^(alpha|beta)$ ]];then STAGE=$1;shift;fi
 NEW=$1;shift
-[[ $NEW =~ ^[0-9]+\.[0-9]+$ ]] || { echo "usage: Tools/release.sh X.Y [Resource ...]";exit 1;}
+[[ $NEW =~ ^[0-9]+\.[0-9]+$ ]] || { echo "usage: Tools/release.sh [alpha|beta] X.Y [Resource ...]";exit 1;}
 PREV=$(grep -o 'AssemblyVersion("[0-9]*\.[0-9]*' Downloads/Launcher.cs|grep -o '[0-9]*\.[0-9]*$')
-ROOT=$PWD;WORK=${WORK:-/tmp/foe-release};NAME=TheFallOfEmpires-beta-$NEW
-echo "beta $PREV -> beta $NEW"
+ROOT=$PWD;WORK=${WORK:-/tmp/foe-release};NAME=TheFallOfEmpires-$STAGE-$NEW
+echo "$PSTAGE $PREV -> $STAGE $NEW"
 # 1. Version numbers.
-if [ "$PREV" != "$NEW" ]; then
-  sed -i "s/The Fall of Empires beta $PREV/The Fall of Empires beta $NEW/g; s/AssemblyVersion(\"$PREV\.0\.0\")/AssemblyVersion(\"$NEW.0.0\")/; s/\"beta-$PREV-\"+/\"beta-$NEW-\"+/" Downloads/Launcher.cs
-  sed -i "s/bundleVersion=\"$PREV\.0-beta\"/bundleVersion=\"$NEW.0-beta\"/" Assets/Editor/EmpiresBuild.cs
-  sed -i "s/\"beta $PREV   ·   /\"beta $NEW   ·   /" Assets/FoE/Runtime/Hud.cs
+if [ "$PSTAGE $PREV" != "$STAGE $NEW" ]; then
+  sed -i "s/The Fall of Empires $PSTAGE $PREV/The Fall of Empires $STAGE $NEW/g; s/AssemblyVersion(\"$PREV\.0\.0\")/AssemblyVersion(\"$NEW.0.0\")/; s/\"$PSTAGE-$PREV-\"+/\"$STAGE-$NEW-\"+/" Downloads/Launcher.cs
+  sed -i "s/bundleVersion=\"$PREV\.0-$PSTAGE\"/bundleVersion=\"$NEW.0-$STAGE\"/" Assets/Editor/EmpiresBuild.cs
+  sed -i "s/\"$PSTAGE $PREV   ·   /\"$STAGE $NEW   ·   /" Assets/FoE/Runtime/Hud.cs
 fi
-grep -q "beta $NEW   ·   " Assets/FoE/Runtime/Hud.cs
-# 2. The previous player.
-BASE=$PREV;[ -f Downloads/TheFallOfEmpires-beta-$BASE-Windows.zip ]||BASE=${BASE_VERSION:?set BASE_VERSION to a release in Downloads}
+grep -q "$STAGE $NEW   ·   " Assets/FoE/Runtime/Hud.cs
+# 2. The previous player (BASE_STAGE and BASE_VERSION name another release in Downloads).
+BASE=$PREV;BSTAGE=$PSTAGE
+[ -f Downloads/TheFallOfEmpires-$BSTAGE-$BASE-Windows.zip ]||{ BASE=${BASE_VERSION:?set BASE_VERSION to a release in Downloads};BSTAGE=${BASE_STAGE:-$PSTAGE};}
 rm -rf "$WORK";mkdir -p "$WORK/prev"
-unzip -q Downloads/TheFallOfEmpires-beta-$BASE-Windows.zip -d "$WORK/prev"
-mv "$WORK/prev/TheFallOfEmpires-beta-$BASE" "$WORK/player"
+unzip -q Downloads/TheFallOfEmpires-$BSTAGE-$BASE-Windows.zip -d "$WORK/prev"
+mv "$WORK/prev/TheFallOfEmpires-$BSTAGE-$BASE" "$WORK/player"
 M="$WORK/player/TheFallOfEmpires_Data/Managed"
 # 3. Scripts.
 refs=$(ls "$M"/UnityEngine*.dll "$M"/Unity.*.dll|sed 's/^/-r:/'|tr '\n' ' ')

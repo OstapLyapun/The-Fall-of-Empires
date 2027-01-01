@@ -162,6 +162,8 @@ namespace FoE {
     // Panel of the open building: the units it trains, their cost, the queue and its progress.
     Rect Inside(float w,float h,bool draw=false){
         var box=new Rect(Mathf.Round(w/2-200),Mathf.Round(h-BarH-178),400,146);
+        // The port has a second row: the frigate on its slip.
+        if(opened>=0&&opened<s.Sites.Count&&s.Sites[opened].K==Settlement.Port&&s.Sites[opened].Ready){box.y-=112;box.height+=112;}
         if(!draw)return box;
         if(opened>=s.Sites.Count||opened>=0&&!Enterable(s.Sites[opened]))opened=-1;
         if(opened<0||science||council)return box;
@@ -180,6 +182,24 @@ namespace FoE {
             }
         }else razing=-1;
         if(a.K==Settlement.Port&&a.Ready&&a.Harm==0){
+            Fill(new Rect(box.x+12,box.y+140,376,1),edge);
+            float fy=box.y+148;
+            if(!s.Known(Settlement.Shipbuilding)){
+                Label(new Rect(box.x+12,fy,376,24),"Фрегат   •   бойовий корабель із гарматами",15,muted);
+                if(Button(new Rect(box.x+12,fy+30,376,32),"5   Наука → Порох → Кораблебудування")){science=true;opened=-1;return box;}
+                Label(new Rect(box.x+12,fy+68,376,22),"Після дослідження фрегат будують тут",13,muted);
+            }else if(a.Keel>0){
+                Label(new Rect(box.x+12,fy,376,24),"Фрегат на стапелі   •   ще "+Mathf.CeilToInt((Settlement.FrigateTime-a.Keel)/10f)+" с",15,ivory);
+                Fill(new Rect(box.x+12,fy+34,376,6),enamel);
+                Fill(new Rect(box.x+12,fy+34,376f*a.Keel/Settlement.FrigateTime,6),mint);
+                Label(new Rect(box.x+12,fy+50,376,36),"Готовий фрегат вийде на воду перед портом. Виберіть його й клацніть ПКМ по воді",13,muted);
+            }else{
+                string lack=s.Shortage(0,Settlement.FrigateWood,0,Settlement.FrigatePlanks,Settlement.FrigateBronze,Settlement.FrigateGold);
+                Label(new Rect(box.x+12,fy,376,24),"Фрегат   •   гармати б’ють ворога за "+Settlement.FrigateReach+" клітинок",15,ivory);
+                if(Button(new Rect(box.x+12,fy+30,376,32),"Збудувати фрегат   •   60 с",lack==null))s.BuildFrigate(opened);
+                Label(new Rect(box.x+12,fy+66,376,22),Settlement.FrigatePrice,13,brass);
+                Label(new Rect(box.x+12,fy+86,376,22),lack??("Флот: "+s.Fleet.Count+"   •   дошки дає лісопилка, бронзу ливарня"),13,lack!=null?Hex(0xffaa82):muted);
+            }
             if(a.Boat==null){
                 Label(new Rect(box.x+12,box.y+39,380,24),"Рибальський човен   •   +5 їжі за рейс (20 с)",15,ivory);
                 if(Button(new Rect(box.x+12,box.y+70,376,32),"Купити човен   •   "+Settlement.BoatPrice+" монет"))s.BuyBoat(opened);
@@ -333,6 +353,7 @@ namespace FoE {
         }
         foreach(var u in s.People)if(u.Soldier)Fill(new Rect(r.x+(float)u.X*dx,r.y+(float)u.Y*dy,4,4),Color.cyan);
         foreach(var u in s.Raiders)Fill(new Rect(r.x+(float)u.X*dx,r.y+(float)u.Y*dy,4,4),Color.red);
+        foreach(var f in s.Fleet){var p=new Rect(r.x+(float)f.X*dx-4,r.y+(float)f.Y*dy-3,9,7);Fill(p,iron);Fill(Inset(p,1),f.Selected?mint:Color.white);}
         foreach(var a in s.Sites)if(a.K==9&&a.Rally>=0){
             var marker=new Rect(r.x+(a.Rally%Settlement.W)*dx-3,r.y+(a.Rally/Settlement.W)*dy-3,7,7);
             Fill(marker,iron);Fill(Inset(marker,1),mint);
@@ -365,11 +386,22 @@ namespace FoE {
         return s.Known(1)?"5   Наука → Бронзові списи":"5   Наука → Знаряддя → Бронзові списи";
     }
     static readonly string[] resourceNames={"Їжа","Деревина","Камінь","Мідь","Олово","Бронза","Жителі","Військо","Гроші","Дошки"};
+    // Where each good comes from and what it is for, shown over the top bar.
+    static readonly string[] resourceTips={
+        "Їжа: ягоди, мисливська хижа (=), рибальня ([), човен у порту, поле біля млина (3). Люди їдять щохвилини",
+        "Деревина: робітники рубають ліс (ПКМ по дереву). Потрібна для будівель, найму й досліджень",
+        "Камінь: робітники ламають сірі брили (ПКМ по каменю). Для складу, казарми, академії й ринку",
+        "Мідь: копальня (9) на покладі міді, помаранчеві точки на мапі. Потрібне гірництво",
+        "Олово: копальня (9) на покладі олова, світлі точки на мапі, або обмін із містами",
+        "Бронза: ливарня (0) виплавляє 2 бронзи з 2 міді, 1 олова й 1 деревини. Для списників і фрегатів",
+        "","Військо: казарма (6). Мечники без досліджень, списники з бронзою, мушкетери з порохом","",
+        "Дошки: лісопилка (]) робить 2 дошки з 3 деревини. Для фрегатів і на продаж на ринку"};
+    Vector2 resourceAt;int resourceTip;
     static readonly int[] buildOrders={1,2,8,-1,-1,9,-1,-1,Settlement.Mine,Settlement.Foundry,Settlement.Centre,Settlement.Lodge,Settlement.Fishery,Settlement.Sawmill,Settlement.Market,Settlement.Port};
     // The command card changes with the selection: peasants build, soldiers form up and fight,
     // and with nobody chosen it gathers the people and runs the settlement. Buildings and units
     // are shown by photos of their own models, cut from one strip in Resources/Icons.
-    sealed class Tile {public string name,key,tip;public int photo=-1,sign=-1;public System.Action act;public bool locked,current;}
+    sealed class Tile {public string name,key,tip;public int photo=-1,sign=-1;public System.Action act;public bool locked,current,poor;}
     readonly System.Collections.Generic.List<Tile> card=new System.Collections.Generic.List<Tile>();
     const int Photos=17,PeasantPhoto=10,SpearPhoto=11,MusketPhoto=12,AcademyPhoto=9,SwordPhoto=16;
     static readonly int[] orderPhotos={0,1,2,SpearPhoto,AcademyPhoto,3,MusketPhoto,-1,4,5,6,7,8,13,14,15};
@@ -397,8 +429,11 @@ namespace FoE {
     }
     Tile Order(int i){
         int n=i;
+        // A building the stores cannot pay for yet: its name turns red and the tip says what is missing.
+        int k=i==4&&!s.Learned?Settlement.Academy:buildOrders[i];
+        string lack=k>=0&&!Locked(i)?s.BuildShortage(k):null;
         return new Tile{name=i==7&&s.Raiders.Count>0?"До бою":i==6?(s.Known(9)?"Стрілець":"Мушкетер"):i==4?(s.Learned?"Наука":"Академія"):orders[i],
-            key=OrderKey(i),tip=OrderTip(i),photo=orderPhotos[i],sign=i,locked=Locked(i),act=()=>Act(n),
+            key=OrderKey(i),tip=OrderTip(i)+(lack!=null?"\n"+lack:""),photo=orderPhotos[i],sign=i,locked=Locked(i),poor=lack!=null,act=()=>Act(n),
             current=build>=0&&buildOrders[i]==build||i==4&&(science||build==Settlement.Academy)};
     }
     Tile Command(string name,string key,string tip,int photo,int sign,System.Action act,bool current=false){
@@ -422,6 +457,10 @@ namespace FoE {
             foreach(int i in new[]{0,1,2,5,8,9,10,11,12,13,14,15})card.Add(Order(i));
             card.Add(Order(4));
             return "Будівництво";
+        }
+        if(s.Fleet.Any(f=>f.Selected)){
+            card.Add(Command("Стій","X","Зупинити вибрані фрегати",-1,103,()=>s.Stop()));
+            return "Флот";
         }
         card.Add(Command("Робітники","F","Вибрати всіх робітників",PeasantPhoto,-1,()=>s.All()));
         card.Add(Command("Вільні","I","Знайти робітників без роботи",PeasantPhoto,105,()=>FocusWorkers(Settlement.Duty.Idle)));
@@ -455,7 +494,7 @@ namespace FoE {
             GUI.color=Color.white;
             var badge=new Rect(r.x+3,r.y+3,t.key.Length>1?27:17,17);
             Fill(badge,iron);Label(badge,t.key,12,brass,true,true);
-            Label(new Rect(r.x+2,r.yMax-20,r.width-4,18),t.name,cw<95?11:13,t.locked?muted:ivory,true,true);
+            Label(new Rect(r.x+2,r.yMax-20,r.width-4,18),t.name,cw<95?11:13,t.locked?muted:t.poor?Hex(0xffaa82):ivory,true,true);
             if(t.locked){
                 var lockRect=new Rect(r.xMax-19,r.y+7,13,11);
                 Fill(new Rect(lockRect.x+2,lockRect.y-3,9,7),brass);
@@ -526,6 +565,7 @@ namespace FoE {
             Fill(new Rect(a+step-3,10,1,28),edge);
             var cell=new Rect(a,0,step,48);
             if(i==6&&cell.Contains(Event.current.mousePosition))needsAt=new Vector2(a,50);
+            if(i!=6&&i!=8&&cell.Contains(Event.current.mousePosition)){resourceAt=new Vector2(Mathf.Min(a,w-346),50);resourceTip=i;}
             if(i==8&&cell.Contains(Event.current.mousePosition)){
                 treasuryAt=new Vector2(Mathf.Min(a,w-336),50);
                 if(Event.current.type==EventType.MouseDown&&Event.current.button==0){s.SetTaxes((s.TaxLevel+1)%3);Event.current.Use();}
@@ -556,11 +596,18 @@ namespace FoE {
         hint=null;Card(w,y,gw,bh);
         var lead=s.People.FirstOrDefault(a=>a.Selected);float size=Mathf.Min(bh-55,sw*.26f);
         var portrait=new Rect(x,y+10,size,size);GUI.DrawTexture(portrait,seal);
-        if(lead==null)SiteIcon(Inset(portrait,12),0);else if(lead.Musket)Insignia(Inset(portrait,8),6);else Person(Inset(portrait,11),lead.Soldier?2:1);
+        int ships=s.Fleet.Count(f=>f.Selected);
+        if(lead==null&&ships>0)TechEmblem(Inset(portrait,8),Settlement.Shipbuilding);
+        else if(lead==null)SiteIcon(Inset(portrait,12),0);else if(lead.Musket)Insignia(Inset(portrait,8),6);else Person(Inset(portrait,11),lead.Soldier?2:1);
         float tx=x+size+11,tw=sw-size-14;
         int troops=s.People.Count(a=>a.Selected&&a.Soldier);
-        string who=lead==null?"Олов’яний брід":troops==0?"Робітники":troops==s.Selected?"Військо":"Змішаний загін";
-        Label(new Rect(tx,y+7,tw,25),who+(lead==null?"":"   × "+s.Selected),17,ivory,false,true);
+        string who=lead==null?(ships>0?"Фрегат":"Олов’яний брід"):troops==0?"Робітники":troops==s.Selected?"Військо":"Змішаний загін";
+        Label(new Rect(tx,y+7,tw,25),who+(lead==null?(ships>1?"   × "+ships:""):"   × "+s.Selected),17,ivory,false,true);
+        if(lead==null&&ships>0){
+            int hp=s.Fleet.Where(f=>f.Selected).Sum(f=>f.HP);
+            var life=new Rect(x+4,portrait.yMax-4,size-8,6);
+            Fill(life,iron);Fill(new Rect(life.x,life.y,life.width*hp/(float)(ships*Settlement.FrigateHP),6),hp*3<ships*Settlement.FrigateHP?Hex(0xee8467):mint);
+        }
         Label(new Rect(tx,y+32,tw,21),Settlement.Ages[s.Era]+"   •   "+s.Science.Where((v,i)=>s.Known(i)).Count()+" / "+Settlement.Tech.Length,14,muted);
         if(troops>0){
             int hp=0,max=0,guns=0;
@@ -575,7 +622,7 @@ namespace FoE {
         if(n>=0)Fill(new Rect(bar.x+2,bar.y+2,(tw-4)*fraction,bar.height-4),sea);
         Label(bar,n<0?"5   Обрати дослідження":Settlement.Tech[n]+"   "+s.Seconds(n)+" с",tw<180?11:13,ivory,true,true);
         if(GUI.Button(bar,GUIContent.none,GUIStyle.none))Act(4);
-        if(bh>=165)Label(new Rect(tx,y+92,tw,24),rallySite>=0?"ЛКМ — прапор, ПКМ — скасувати":troops>0?"Лінія або колона   •   ЛКМ підтвердити":"ПКМ   Рух або робота",12,muted);
+        if(bh>=165)Label(new Rect(tx,y+92,tw,24),rallySite>=0?"ЛКМ — прапор, ПКМ — скасувати":troops>0?"Лінія або колона   •   ЛКМ підтвердити":lead==null&&ships>0?(s.Winter?"Узимку вода замерзла: флот стоїть":"ПКМ по воді   Плисти   •   гармати б’ють самі"):"ПКМ   Рух або робота",12,muted);
         System.Array.Clear(workers,0,workers.Length);
         foreach(var worker in s.People)if(!worker.Soldier)workers[(int)s.WorkGroup(worker)]++;
         int columns=w>=900?6:w>=700?4:1;
@@ -595,10 +642,11 @@ namespace FoE {
             if(Button(new Rect(8+half,y-30,half,28),"Зняти прапор")){s.ClearRally(rallySite);rallySite=-1;}
         }else Label(new Rect(15,y-30,noticeWidth-16,29),formation!=FormationMode.Off?"ЛКМ  Шикувати    ПКМ  Скасувати":(build>=0?"ЛКМ   Розмістити     ПКМ   Скасувати":s.Notice),14,ivory);
         if(needsAt.y>0){Wants(needsAt);needsAt=Vector2.zero;}
+        if(resourceAt.y>0){var tip=new Rect(resourceAt.x,resourceAt.y,340,58);Frame(tip,iron);Label(Inset(tip,7),resourceTips[resourceTip],13,ivory);resourceAt=Vector2.zero;}
         if(treasuryAt.y>0){Treasury(treasuryAt);treasuryAt=Vector2.zero;}
         if(hint!=null&&rallySite<0&&formation==FormationMode.Off&&!council){
             float tipWidth=Mathf.Min(490,w-12);
-            var tipBox=new Rect(w-tipWidth-6,y-88,tipWidth,54);
+            var tipBox=new Rect(w-tipWidth-6,y-98,tipWidth,64);
             Frame(tipBox,iron);Label(Inset(tipBox,6),hint,14,ivory,true);
         }
         if(s.QueueSize>0||s.Raiders.Count>0){
@@ -615,25 +663,65 @@ namespace FoE {
                 Label(new Rect(14,row+4,400,26),"Вороги  "+s.Raiders.Count+(s.HasHall?"    Зала  ":"    Поселення  ")+s.Hall+" / 500",14,ivory);
             }
         }
+        DrawGoal(w);
         Inside(w,h,true);
         Council(w);
         if(journal){Frame(new Rect(12,91,505,165),iron);int row=0;foreach(var l in s.Log.Skip(Mathf.Max(0,s.Log.Count-6)))Label(new Rect(21,98+row++*25,480,25),l,13,ivory);}
         if(science)Tree(w,h);
+    }
+    // The goal: the next step of the game read from the state of the settlement, in a slim bar under the
+    // top bar between the army's bar and the council. It says what to do and why; a click starts it
+    // (picks the workers and the building, or opens science, the barracks or the council).
+    bool goalHidden;
+    const int Goals=11;
+    string Goal(out System.Action act,out int step){
+        act=null;step=0;
+        System.Action work=()=>{if(!s.People.Any(u=>u.Selected&&!u.Soldier))s.All();};
+        if(s.Won)return null;
+        step++;if(!s.Sites.Any(a=>a.K==2)){act=()=>{work();Act(1);};return "Збудуйте склад (2): туди носять здобич, і їй не треба йти до табору";}
+        step++;if(s.Sites.Count(a=>a.K==1)<2){act=()=>{work();Act(0);};return "Збудуйте житло (1): кожне дає +5 місць, і людей стає більше";}
+        step++;if(!s.Sites.Any(a=>a.K==8||a.K==Settlement.Lodge||a.K==Settlement.Fishery)){act=()=>{work();Act(11);};return "Подбайте про їжу: мисливська хижа (=) або рибальня ([) біля води";}
+        step++;if(!s.Learned){act=()=>{work();Act(4);};return s.Sites.Any(a=>a.K==Settlement.Academy)?"Академія наук будується: пошліть туди робітників (ПКМ)":"Збудуйте академію наук (5): вона відкриває дослідження";}
+        step++;if(s.Learnt==0&&s.Research<0){act=()=>Act(4);return "Оберіть перше дослідження (5). Кожне коштує їжу й деревину, наступні дорожчі";}
+        step++;if(!s.Sites.Any(a=>a.K==9)){act=()=>{work();Act(5);};return "Збудуйте казарму (6): там наймають військо";}
+        step++;if(s.Troops==0&&s.QueueSize==0){act=()=>{int b=s.Sites.FindIndex(a=>a.K==9&&a.Ready);if(b>=0)opened=b;};return "Клацніть на казарму й найміть мечників: вони не потребують досліджень";}
+        step++;if(!s.Known(12)){act=()=>Act(4);return "Дослідіть гірництво (5): копальні дають мідь і олово для бронзи";}
+        step++;if(!s.Sites.Any(a=>a.K==Settlement.Mine)){act=()=>{work();Act(8);};return "Поставте копальню (9) на поклад: мідь — помаранчеві точки на мапі, олово — світлі";}
+        step++;if(!s.Smelted){act=()=>{if(s.Known(13)){work();Act(9);}else Act(4);};return s.Known(13)?"Ливарня (0): 2 міді, 1 олово й 1 деревина дають першу бронзу й бронзову добу":"Дослідіть лиття бронзи (5), потім збудуйте ливарню (0)";}
+        step++;act=CouncilToggle;return "Захопіть місто: Дипломатія (P) → війна, потім ведіть військо до фортеці. Фрегати б’ють з води";
+    }
+    Rect GoalBox(float w){
+        if(goalHidden||menu||combat||s.Won)return new Rect();
+        float left=432,right=w-388,room=right-left;
+        if(room>=320){float width=Mathf.Min(620,room);return new Rect(left+(room-width)/2,52,width,32);}
+        return new Rect(5,s.QueueSize>0||s.Raiders.Count>0?(s.QueueSize>0&&s.Raiders.Count>0?126:90):52,422,32);
+    }
+    void DrawGoal(float w){
+        var box=GoalBox(w);if(box.width==0)return;
+        System.Action act;int step;string goal=Goal(out act,out step);if(goal==null)return;
+        bool hover=box.Contains(Event.current.mousePosition);
+        Frame(box,hover?Hex(0x20443e):new Color(.04f,.09f,.13f,.95f));
+        Label(new Rect(box.x+10,box.y+1,54,30),"МЕТА",13,brass,false,true);
+        Label(new Rect(box.x+62,box.y+1,box.width-140,30),goal,box.width<480?12:13,ivory);
+        Label(new Rect(box.xMax-76,box.y+1,46,30),step+" / "+Goals,12,muted,true);
+        var close=new Rect(box.xMax-28,box.y+4,24,24);
+        if(Button(close,"×")){goalHidden=true;return;}
+        if(act!=null&&GUI.Button(new Rect(box.x,box.y,box.width-30,box.height),GUIContent.none,GUIStyle.none))act();
     }
     // The start screen over the world it is about to start. A new size or seed generates the valley
     // behind it again at once; the saved game can be continued instead.
     bool menu=true;int worldSize=1,worldLand=Settlement.Rivers;string seedText="1";float reseed=-1;GUIStyle seedStyle;
     void StartScreen(Event e,float w,float h){
         if(e.type==EventType.KeyDown&&(e.keyCode==KeyCode.Return||e.keyCode==KeyCode.KeypadEnter)){e.Use();Begin();return;}
-        float pw=Mathf.Min(470,w-40),ph=Mathf.Min(h-40,800);
+        float pw=Mathf.Min(520,w-40),ph=Mathf.Min(h-40,800);
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"beta 3.9   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"alpha 1.0   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
-        float bw=(r.width-16)/3;
-        for(int i=0;i<3;i++){
+        int sizes=Settlement.Sizes.Length;float bw=(r.width-8*(sizes-1))/sizes;
+        for(int i=0;i<sizes;i++){
             var b=new Rect(r.x+i*(bw+8),top+26,bw,48);
             if(Button(b,Settlement.Sizes[i]+"\n"+Settlement.Widths[i]+" × "+Settlement.Heights[i],i==worldSize)&&i!=worldSize){worldSize=i;Regenerate();}
         }

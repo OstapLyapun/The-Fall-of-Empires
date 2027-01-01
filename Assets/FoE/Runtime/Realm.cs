@@ -602,7 +602,8 @@ namespace FoE {
                 }
             }
             if(t.Status!=Treaty.War)continue;
-            bool close=People.Any(u=>u.Soldier&&t.Dist(u)<=9);
+            // A frigate off the shore draws the garrison out as an army at the gates does.
+            bool close=People.Any(u=>u.Soldier&&t.Dist(u)<=9)||Fleet.Any(f=>t.Dist((int)Math.Round(f.X),(int)Math.Round(f.Y))<=FrigateReach);
             bool held=People.Any(u=>u.Soldier&&u.Path.Count==0&&t.Dist(u)<=7);
             if(close&&t.Reserve>0)Send(t,true,Math.Min(t.Reserve,6));
             if(!close&&Raiders.Any(e=>e.Origin==i+1&&e.Guard)){

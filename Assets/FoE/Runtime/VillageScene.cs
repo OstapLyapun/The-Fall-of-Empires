@@ -385,7 +385,7 @@ namespace FoE {
         if(e.type==EventType.KeyUp)keys.Remove(e.keyCode);
         if(e.type==EventType.KeyDown&&keys.Add(e.keyCode)){Key(e.keyCode);if(!isActiveAndEnabled)return;}
         if(combat){BattleGUI(e,m,w,h);return;}if(science){Point(Pointer.Arrow);Tree(w,h);return;}if(e.type==EventType.ScrollWheel){zoom=Mathf.Clamp(zoom*Mathf.Exp(.05f*e.delta.y),6,34);e.Use();}
-        bool field=!(s.QueueSize>0&&HireBar.Contains(m))&&!(opened>=0&&Inside(w,h).Contains(m))&&!(council&&CouncilBox(w).Contains(m))&&m.y>48&&m.y<h-BarH-31;
+        bool field=!(s.QueueSize>0&&HireBar.Contains(m))&&!GoalBox(w).Contains(m)&&!(opened>=0&&Inside(w,h).Contains(m))&&!(council&&CouncilBox(w).Contains(m))&&m.y>48&&m.y<h-BarH-31;
         if(formation!=FormationMode.Off&&!s.People.Any(u=>u.Selected&&u.Soldier))formation=FormationMode.Off;
         if(e.type==EventType.Repaint)Point(field&&!drag?Intent(m):Pointer.Arrow);
         if(field&&e.type==EventType.MouseDown&&rallySite>=0){
@@ -410,7 +410,10 @@ namespace FoE {
                 else{
                     var hit=display.LastOrDefault(a=>a.place!=null&&a.box.Contains(m));
                     var foe=s.Raiders.FirstOrDefault(u=>guards.ContainsKey(u)&&Vector2.Distance(m,GuardPoint(u,1))<22);
-                    if(foe!=null)s.Focus(foe);else s.Command(point.x,point.y,hit==null?-1:s.Sites.IndexOf(hit.place));
+                    // Selected frigates sail there; people go on with their own orders.
+                    bool ships=s.Fleet.Any(f=>f.Selected);
+                    if(ships)s.Sail(point.x,point.y);
+                    if(foe!=null)s.Focus(foe);else if(!ships||s.People.Any(u=>u.Selected))s.Command(point.x,point.y,hit==null?-1:s.Sites.IndexOf(hit.place));
                 }
             }else if(e.button==0){
                 if(build>=0){if(s.Build(build,point.x,point.y))build=-1;}
@@ -419,11 +422,13 @@ namespace FoE {
         }
         Rect box=Rect.MinMaxRect(Mathf.Min(m.x,anchor.x),Mathf.Min(m.y,anchor.y),Mathf.Max(m.x,anchor.x),Mathf.Max(m.y,anchor.y));
         if(drag&&e.type==EventType.MouseUp){
-            drag=false;if(!e.shift)foreach(var u in s.People)u.Selected=false;
+            drag=false;if(!e.shift){foreach(var u in s.People)u.Selected=false;foreach(var f in s.Fleet)f.Selected=false;}
             foreach(var a in display)if(a.person!=null&&(box.width+box.height<7?a.box.Contains(m):box.Contains(a.box.center)))a.person.Selected=true;
+            // A frigate is picked by its hull, a click from its middle or a box around it.
+            foreach(var f in s.Fleet){var c=ShipPoint(f,1.5f);if(box.width+box.height<7?Vector2.Distance(m,c)<42:box.Contains(c))f.Selected=true;}
             // A click on the hall, a town centre or a barracks with nobody under it opens the building.
             opened=-1;
-            if(box.width+box.height<7&&!s.People.Any(u=>u.Selected)){
+            if(box.width+box.height<7&&!s.People.Any(u=>u.Selected)&&!s.Fleet.Any(f=>f.Selected)){
                 var hit=display.LastOrDefault(a=>a.place!=null&&a.box.Contains(m)&&Enterable(a.place));
                 if(hit!=null)opened=s.Sites.IndexOf(hit.place);
             }
@@ -463,7 +468,7 @@ namespace FoE {
                 Fill(new Rect(tip.x-4,h-tip.y-2,8,5),Color.black);
                 Fill(new Rect(tip.x-3,h-tip.y-1,6,3),Ink(town));
             }
-        Borders();GuardBars();DrawRallies(m,field);
+        Borders();GuardBars();FleetBars();DrawRallies(m,field);
         if(field&&formation!=FormationMode.Off)DrawFormation(m);
         if(drag)Fill(box,new Color(.86f,.79f,.42f,.3f));
         if(build>=0&&field){
