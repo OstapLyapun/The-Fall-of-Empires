@@ -47,6 +47,7 @@ namespace FoE {
     }
     void ReleaseModels(){
         Destroy(craft);Destroy(fort);Destroy(centre);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);
+        if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
         foreach(var m in library.Values)Destroy(m);
     }
     void Scenery(){
@@ -139,7 +140,8 @@ namespace FoE {
             float swing=0;
             if(!u.Soldier&&u.Job>=0&&u.Job<s.Sites.Count&&!walking&&u.Path.Count==0&&u.Carry==0){
                 var site=s.Sites[u.Job];
-                tool=site.K==6||Settlement.Ore(site.K)?2:site.K>=3&&site.K<=5?1:0;
+                // The pickaxe quarries stone and ore and builds; the axe fells trees.
+                tool=!site.Ready||site.K==6||Settlement.Ore(site.K)?2:site.K>=3&&site.K<=5?1:0;
                 float phase=Mathf.Repeat((s.Tick+i*3+clock*10f)/(tool==2?15f:10f),1);
                 swing=Mathf.SmoothStep(0,1,phase<.68f?1-phase/.68f:(phase-.68f)/.32f);
                 pose.angle=Mathf.Atan2(site.X-dest.x,-site.Y-dest.z)*Mathf.Rad2Deg;

@@ -103,15 +103,28 @@ namespace FoE {
         return p<.16f?p*p/(.16f*.16f):p<.66f?Mathf.SmoothStep(0,1,1-(p-.16f)/.5f):0;
     }
     // Workers are the textured peasant with a procedural skeleton: they walk with swinging arms and
-    // bending knees and swing the tool overhead; the tool and the load are drawn beside them.
+    // bending knees and swing the tool overhead; the pickaxe is its own textured model in their
+    // hands, the axe and the load are drawn with the other residents.
     sealed class PeasantView {
-        public Transform root;public Transform[] bones;public float walk,work;
+        public Transform root,pick;public Transform[] bones;public float walk,work;
+    }
+    Mesh pickMesh;Material pickMat;
+    Transform Pickaxe(Transform parent){
+        if(pickMesh==null){
+            pickMesh=new Mesh{name="Pickaxe"};LoadTextured(pickMesh,"Pickaxe");pickMesh.RecalculateTangents();
+            pickMat=new Material(Resources.Load<Shader>("Forged"));
+            foreach(var map in new[]{"_MainTex:PickaxeAlbedo","_Surface:PickaxeSurface","_BumpMap:PickaxeNormal"}){
+                var tex=Resources.Load<Texture2D>(map.Split(':')[1]);tex.filterMode=FilterMode.Trilinear;tex.anisoLevel=4;
+                pickMat.SetTexture(map.Split(':')[0],tex);
+            }
+        }
+        var pick=Attach(parent,"Pickaxe",pickMesh,pickMat);pick.gameObject.SetActive(false);return pick.transform;
     }
     readonly Dictionary<Villager,PeasantView> peasants=new Dictionary<Villager,PeasantView>();
     PeasantRig peasantRig;
     void DropPeasants(){
         foreach(var u in peasants.Keys.Where(a=>a.Soldier||a.Musket||!s.People.Contains(a)).ToArray()){
-            var v=peasants[u];
+            var v=peasants[u];v.pick.gameObject.SetActive(false);
             if(s.People.Contains(u))Destroy(v.root.gameObject);else Drop(u,v.root,v.bones,PeasantRig.Limbs);
             peasants.Remove(u);
         }
@@ -122,7 +135,7 @@ namespace FoE {
         if(!peasants.TryGetValue(u,out v)){
             if(peasantRig==null)peasantRig=new PeasantRig();
             v=new PeasantView();v.root=new GameObject("Peasant").transform;v.root.SetParent(transform,false);
-            v.bones=peasantRig.Spawn(v.root);peasants.Add(u,v);
+            v.bones=peasantRig.Spawn(v.root);v.pick=Pickaxe(v.root);peasants.Add(u,v);
         }
         if(!s.Paused){
             v.walk=Mathf.MoveTowards(v.walk,walking?1:0,dt*s.Rate*5);
@@ -130,6 +143,13 @@ namespace FoE {
         }
         v.root.position=p;v.root.rotation=Quaternion.Euler(0,angle,0);
         peasantRig.Animate(v.bones,v.walk,cycle,v.work,swing);
+        // The model's haft runs along +Y with the grip 0.195 m above the butt, the pick point along +X.
+        v.pick.gameObject.SetActive(tool==2);
+        if(tool==2){
+            V grip,axis,edge;Craft.Hold(p,angle,swing,tool,out grip,out axis,out edge);
+            v.pick.rotation=Quaternion.LookRotation(V.Cross(edge,axis),axis);
+            v.pick.position=grip-axis*.195f;
+        }
     }
     // A fallen soldier buckles at the knees, topples around his feet with his arms falling open,
     // lies still and sinks into the ground.
