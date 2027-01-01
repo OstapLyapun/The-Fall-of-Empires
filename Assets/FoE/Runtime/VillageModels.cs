@@ -94,6 +94,12 @@ namespace FoE {
         if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
         foreach(var m in library.Values)Destroy(m);
     }
+    // On a slope a building stands at the lowest point of its plot and sinks into the rise, rather than float.
+    float Seat(Place a){
+        float low=Height(a.X,a.Y);int r=a.Radius;
+        for(int j=-r;j<=r;j+=Mathf.Max(1,r))for(int i=-r;i<=r;i+=Mathf.Max(1,r))low=Mathf.Min(low,Height(a.X+i,a.Y+j));
+        return low;
+    }
     void Scenery(){
         foreach(var g in houses.Values)Destroy(g);houses.Clear();
         var pixels=new Color32[768*608];
@@ -105,7 +111,7 @@ namespace FoE {
             bool ore=Settlement.Ore(k);
             if(ore&&s.CoveredDeposit(a))continue;
             float width=ore?2.3f:k==0||k==10||k==Settlement.Centre?8.6f:k==8?6:k<3?5.6f:k==6?2.3f:k==7?1.94f:3.2f+(a.X*13+a.Y)%11*.12f;
-            V p=new V(a.X,Height(a.X,a.Y),-a.Y);
+            V p=new V(a.X,Seat(a),-a.Y);
             float r=width*5;
             for(int j=-(int)r;j<=r;j++)for(int i=-(int)r;i<=r;i++){
                 int x=a.X*8+i,y=a.Y*8+j;if(x<0||x>=768||y<0||y>=608)continue;
