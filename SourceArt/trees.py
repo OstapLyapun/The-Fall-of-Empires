@@ -1,7 +1,7 @@
 # python3 SourceArt/trees.py [output folder]
 # Procedural oak and birch: tapered bark limbs and a crown of noisy leaf clumps, one 1024 px atlas per species
 # (bark on the left half, leaves on the right), written in the game's textured mesh format, 1 unit tall.
-import numpy as np,struct,sys
+import numpy as np,struct,sys,os
 from PIL import Image,ImageDraw,ImageFilter
 R=sys.argv[1] if len(sys.argv)>1 else 'Assets/FoE/Resources/'
 if not R.endswith('/'):R+='/'
@@ -44,9 +44,42 @@ def leaves(kind,rng):
     c=np.asarray(im.filter(ImageFilter.GaussianBlur(.7))).astype(np.float32)
     shade=np.linspace(1.12,.5,H)[:,None,None]  # image row 0 is v=1 (top, lit)
     return c*shade
+SPRITES={'oak':(6,424,436,415),'birch':(874,404,347,437)}
+def sprite(kind):
+    x,y,w,h=SPRITES[kind]
+    return np.asarray(Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','Assets','FoE','Resources','Village.png')).convert('RGBA').crop((x,y,x+w,y+h))).astype(np.float32)
+def leaves_from(kind,rng):
+    # Patches of the sprite's own foliage tiled over the leaf half; rows shade dark (v=0) to lit (v=1).
+    src=sprite(kind);H,W=1024,512;P=48
+    a=src[...,3];c=src[...,:3]
+    green=(a>(250 if kind=='oak' else 100))&(c[...,1]>c[...,2]*1.15)&(c[...,1]>=c[...,0]*.9)
+    need=.97 if kind=='oak' else .8
+    ok=[(y,x) for y in range(0,src.shape[0]-P,6) for x in range(0,src.shape[1]-P,6) if green[y:y+P,x:x+P].mean()>need]
+    # Gaps in a sparse crown (sky, twigs) take the patch's own mean leaf colour.
+    c=c.copy();mean=c[green].mean(0)*.8;c[~green]=mean
+    if kind=='birch':c=c*np.array([1.12,1.25,1.0])
+    out=np.zeros((H,W,3),np.float32);wsum=np.zeros((H,W,1),np.float32)
+    win=np.outer(np.hanning(P+2)[1:-1],np.hanning(P+2)[1:-1])[...,None]+1e-3
+    for yy in range(-P//2,H,P//3):
+        for xx in range(-P//2,W,P//3):
+            y,x=ok[rng.integers(len(ok))];patch=c[y:y+P,x:x+P]
+            y0,x0=max(yy,0),max(xx,0);y1,x1=min(yy+P,H),min(xx+P,W)
+            out[y0:y1,x0:x1]+=patch[y0-yy:y1-yy,x0-xx:x1-xx]*win[y0-yy:y1-yy,x0-xx:x1-xx]
+            wsum[y0:y1,x0:x1]+=win[y0-yy:y1-yy,x0-xx:x1-xx]
+    out/=wsum
+    return out*np.linspace(1.4,.72,H)[:,None,None]
+def bark_from(kind,rng):
+    if kind=='birch':
+        c=bark('birch',rng)
+        return c
+    src=sprite('oak')[300:395,170:240,:3].copy()
+    # The sprite's deep cracks read as holes on a model: lift them to dark bark.
+    lum=src.mean(-1,keepdims=True);src=np.where(lum<55,src*.35+np.array([62,48,34])*.65,src)
+    tile=np.asarray(Image.fromarray(src.astype(np.uint8)).resize((128,180),Image.BICUBIC)).astype(np.float32)
+    return np.tile(tile,(6,4,1))[:1024,:512]
 def atlas(kind,seed):
     rng=np.random.default_rng(seed)
-    a=np.concatenate([bark(kind,rng),leaves(kind,rng)],1)
+    a=np.concatenate([bark_from(kind,rng),leaves_from(kind,rng)],1)
     return Image.fromarray(a.clip(0,255).astype(np.uint8))
 def icosphere(n):
     t=(1+5**.5)/2
@@ -64,7 +97,7 @@ def icosphere(n):
             ab,bc,ca=m(a,b),m(b,c),m(c,a);F2+=[(a,ab,ca),(b,bc,ab),(c,ca,bc),(ab,bc,ca)]
         F=F2
     return np.array(V),np.array(F)
-ICO={1:icosphere(1),2:icosphere(2)}
+ICO={0:icosphere(0),1:icosphere(1),2:icosphere(2)}
 class Mesh:
     def __init__(s):s.P=[];s.N=[];s.U=[];s.I=[]
     def add(s,P,N,U,F):
@@ -98,33 +131,53 @@ class Mesh:
         h=P[:,1].max();P=P/h
         buf=struct.pack('<ii',len(P),I.size)+np.hstack([P,N,U]).astype('<f4').tobytes()+I.astype('<i4').tobytes()
         open(path,'wb').write(buf);return len(I)
+def rot(v,axis,ang):
+    axis=axis/np.linalg.norm(axis);return v*np.cos(ang)+np.cross(axis,v)*np.sin(ang)+axis*(axis@v)*(1-np.cos(ang))
 def tree(kind,seed):
-    rng=np.random.default_rng(seed);m=Mesh()
+    rng=np.random.default_rng(seed);m=Mesh();tips=[]
+    def grow(a,d,L,r,depth):
+        b=a+d*L;m.limb(a,b,r,r*.62,rng,7 if depth==0 else 5,3 if depth==0 else 2)
+        if depth==2 or (kind=='birch' and depth==1):
+            tips.append(b)
+            if kind=='birch':tips.append(a+d*L*.55)
+            return
+        n=3 if depth<=1 and kind=='oak' else 2 if depth==0 else 2
+        for i in range(n):
+            side=rot(np.cross(d,[0,1,0]) if abs(d[1])<.95 else np.array([1.,0,0]),d,2*np.pi*i/n+rng.random())
+            nd=rot(d,side,(.55 if kind=='oak' else .35)+.3*rng.random());nd[1]=max(nd[1],.15);nd/=np.linalg.norm(nd)
+            grow(b,nd,L*(.62+.12*rng.random()),r*.62,depth+1)
     if kind=='oak':
-        H=1.0;trunk_top=np.array([0,.36,0]);m.limb(np.array([0,-.04,0]),trunk_top,.085,.06,rng,10,4)
-        crown=np.array([0,.66,0]);R=.36;n=9
+        # Short flared trunk that splits low into thick spreading limbs.
+        m.limb(np.array([0,-.04,0]),np.array([0,.06,0]),.1,.068,rng,10,1)
+        top=np.array([0,.22,0]);m.limb(np.array([0,.06,0]),top,.068,.055,rng,10,2)
+        for i in range(5):
+            g=2*np.pi*i/5+rng.random()*.5;tilt=.75+.4*rng.random()
+            d=np.array([np.cos(g)*np.sin(tilt),np.cos(tilt),np.sin(g)*np.sin(tilt)])
+            grow(top,d,.3+.06*rng.random(),.045,1)
+        clumps=[(t,.085+.02*rng.random(),.85) for t in tips]
+        # Small leaf clusters spread evenly over a dome, down its sides, so the crown reads as one
+        # round mass of many tufts, as in the oak sprite.
+        n=26
+        for i in range(n):
+            z=1-1.6*(i+.5)/n;e=np.arccos(z);g=i*2.39996+rng.random()*.3;k=.88+.2*rng.random()
+            c=np.array([np.sin(e)*np.cos(g)*.4*k,.58+np.cos(e)*.34*k,np.sin(e)*np.sin(g)*.4*k])
+            clumps.append((c,.095+.025*rng.random(),.85))
     else:
-        H=1.0;trunk_top=np.array([0,.5,0]);m.limb(np.array([0,-.04,0]),trunk_top,.042,.03,rng,8,5)
-        m.limb(trunk_top,np.array([0,.86,0]),.03,.012,rng,7,3)
-        crown=np.array([0,.68,0]);R=.19;n=18
-    tips=[]
-    for i in range(n):
-        g=2*np.pi*(i/n)+rng.random()*.5
-        if kind=='oak':
-            up=.08+.3*rng.random();rad=R*(.45+.5*rng.random())
-            c=crown+np.array([np.cos(g)*rad,up*(1 if i%3 else -.5),np.sin(g)*rad])
-            r=.15+.07*rng.random()
-        else:
-            g=i*2.4+rng.random()*.4;yy=i/(n-1);rad=R*(.4+.6*rng.random())*(1-.55*abs(yy-.42)*1.6)
-            c=np.array([np.cos(g)*rad,.42+yy*.5,np.sin(g)*rad]);r=.075+.04*rng.random()
-        tips.append((c,r))
-    if kind=='oak':tips.append((crown+np.array([0,.2,0]),.2))
-    else:tips.append((np.array([0,.95,0]),.07))
-    for c,r in tips:
-        start=trunk_top if kind=='oak' else np.array([0,np.clip(c[1]-.12,.45,.85),0])
-        m.limb(start,start+(c-start)*.8,.034 if kind=='oak' else .012,.012 if kind=='oak' else .005,rng,6,2)
-    ys=[c[1] for c,r in tips];top=max(ys)+.2;bottom=min(ys)-.2;cen=np.mean([c for c,r in tips],0)
-    for c,r in tips:m.clump(c,r,.8 if kind=='oak' else 1.25,cen,top,bottom,rng,2 if kind=='oak' else 1)
+        # Slender white stem to the top, thin branches rising from it, foliage hanging in long tresses.
+        lean=np.array([(rng.random()-.5)*.08,1,(rng.random()-.5)*.08]);lean/=np.linalg.norm(lean)
+        m.limb(np.array([0,-.04,0]),lean*.55,.034,.022,rng,8,4);m.limb(lean*.55,lean*.98,.022,.008,rng,7,3)
+        for i in range(10):
+            h=.22+.66*i/9;a=lean*h;g=i*2.4+rng.random()*.5;tilt=.85+.35*rng.random()
+            d=np.array([np.cos(g)*np.sin(tilt),np.cos(tilt),np.sin(g)*np.sin(tilt)])
+            grow(a,d,(.32+.08*rng.random())*(1.15-.8*abs(h-.45)),.012,1)
+        tips.append(lean*.97)
+        clumps=[]
+        for t in tips:
+            # Weeping tresses: strings of small tufts hanging below each twig.
+            for k in range(4):
+                clumps.append((t+np.array([(rng.random()-.5)*.08,-.03-.055*k,(rng.random()-.5)*.08]),.052+.014*rng.random(),1.5))
+    P=np.array([c for c,r,q in clumps]);top=P[:,1].max()+.1;bottom=P[:,1].min()-.1;cen=P.mean(0)
+    for c,r,q in clumps:m.clump(c,r,q,cen,top,bottom,rng,1 if kind=='oak' else 0)
     return m
 for kind,name in (('oak','Oak'),('birch','Birch')):
     atlas(kind,{'oak':5,'birch':9}[kind]).save(R+name+'Skin.png',optimize=True)

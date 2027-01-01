@@ -11,7 +11,7 @@ namespace FoE {
     // Textured tree models by kind (oak, pine, birch) and variant, with their materials;
     // each tree site picks a variant by its position.
     static readonly string[] treeNames={"Oak","Pine","Birch"};
-    static readonly float[] treeHeights={1.05f,1.45f,1.35f};
+    static readonly float[] treeHeights={.95f,1.45f,1.3f};
     readonly Mesh[,] trees=new Mesh[3,2];readonly Material[,] treeSkins=new Material[3,2];
     Craft builder=new Craft();
     Texture2D shade;
