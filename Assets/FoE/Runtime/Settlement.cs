@@ -1027,6 +1027,15 @@ namespace FoE {
         u.Angle=Math.Atan2(target.X-u.X,u.Y-target.Y)*180/Math.PI;
         if(u.Reload==0){target.Damage+=hit;u.Reload=delay;}
     }
+    // One step of a raider along its path; false, without a step, when a building now stands on the next cell.
+    bool March(Villager e){
+        int p=e.Path.Peek();
+        if(Sites.Any(a=>a.Radius>0&&Exists(a)&&Distance(p%W,p/W,a)<=a.Radius))return false;
+        double dx=p%W-e.X,dy=p/W-e.Y,d=Math.Sqrt(dx*dx+dy*dy);
+        e.Angle=Math.Atan2(dx,-dy)*180/Math.PI;
+        if(d<=.2){e.X=p%W;e.Y=p/W;e.Path.Dequeue();}else{e.X+=dx*.2/d;e.Y+=dy*.2/d;}
+        return true;
+    }
     void Defense(){
         Train();
         foreach(var a in People)if(a.Reload>0)a.Reload--;
@@ -1044,9 +1053,21 @@ namespace FoE {
             if(e.Reload>0)e.Reload--;
             var near=army.OrderBy(u=>Range(e,u)).FirstOrDefault();
             // Bronze weapons: soldiers of a bronze-age town hit harder.
-            int era=e.Origin>0&&e.Origin<=Towns.Count?Towns[e.Origin-1].Era:0;
-            if(near!=null&&Range(e,near)<=64){Fire(e,near,28+8*era,36);continue;}
-            if(e.Guard)continue;
+            var home=e.Origin>0&&e.Origin<=Towns.Count?Towns[e.Origin-1]:null;
+            int era=home!=null?home.Era:0;
+            if(e.Musket&&near!=null&&Range(e,near)<=64){Fire(e,near,28+8*era,36);continue;}
+            // A spearman stabs at arm's length, with iron heads once his town has them, and charges
+            // a soldier who comes within eight cells.
+            if(!e.Musket&&near!=null&&Range(e,near)<=4){Fire(e,near,home!=null&&home.Village!=null&&home.Village.Known(5)?65:45,9);e.Path.Clear();continue;}
+            if(!e.Musket&&near!=null&&Range(e,near)<=64){
+                int at=Cell(near),job=e.Job;
+                if(e.Path.Count==0||e.Path.Last()!=at)Route(e,-at-2);
+                e.Job=job;
+                if(e.Path.Count>0&&!March(e))e.Path.Clear();
+                continue;
+            }
+            // The garrison walks to its post in front of the fortress and holds it.
+            if(e.Guard){if(e.Path.Count>0&&!March(e))e.Path.Clear();continue;}
             // A counterattack holds its stronghold; every other raider goes for the hall.
             int goal=e.Job>=0&&e.Job<Sites.Count?e.Job:0;
             if(goal>0){
@@ -1062,11 +1083,7 @@ namespace FoE {
             if(e.Path.Count==0&&!Route(e,goal))continue;
             if(goal>0)e.Job=goal;
             if(e.Path.Count==0)continue;
-            int p=e.Path.Peek();
-            if(Sites.Any(a=>a.Radius>0&&Exists(a)&&Distance(p%W,p/W,a)<=a.Radius)){Route(e,goal);if(goal>0)e.Job=goal;continue;}
-            double dx=p%W-e.X,dy=p/W-e.Y,d=Math.Sqrt(dx*dx+dy*dy);
-            e.Angle=Math.Atan2(dx,-dy)*180/Math.PI;
-            if(d<=.2){e.X=p%W;e.Y=p/W;e.Path.Dequeue();}else{e.X+=dx*.2/d;e.Y+=dy*.2/d;}
+            if(!March(e)){Route(e,goal);if(goal>0)e.Job=goal;}
         }
         foreach(var u in army.Concat(Raiders)){u.HP-=u.Damage;u.Damage=0;}
         People.RemoveAll(u=>u.Soldier&&u.HP<=0);

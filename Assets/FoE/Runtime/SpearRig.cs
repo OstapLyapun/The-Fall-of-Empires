@@ -18,7 +18,8 @@ namespace FoE {
     struct Pose {public V pos,scale;public Quaternion rot;}
     readonly Pose[][,] clips;
     readonly Mesh mesh=new Mesh();
-    readonly Material mat;
+    // The player's colours and the enemy's, as on the musketeers.
+    readonly Material[] mats=new Material[2];
     readonly int[] parent;
     readonly bool spear;
     Matrix4x4 handBind;V low,axis,hips,handGrip;Quaternion couched,handRest;
@@ -67,7 +68,10 @@ namespace FoE {
             if(r.BaseStream.Position!=r.BaseStream.Length)throw new InvalidDataException();
         }
         var tex=Resources.Load<Texture2D>("SpearmanSkin");tex.filterMode=FilterMode.Bilinear;
-        mat=new Material(Resources.Load<Shader>("Uniform"));mat.mainTexture=tex;mat.SetColor("_Faction",Color.white);
+        for(int i=0;i<2;i++){
+            mats[i]=new Material(Resources.Load<Shader>("Uniform"));mats[i].mainTexture=tex;
+            mats[i].SetColor("_Faction",i==0?Color.white:new Color(1.26f,.77f,.62f));
+        }
     }
     // The spear is the UV strips lying along the shaft in the right hand (x < -0.29) that reach
     // past the fist; the fingers around it are small separate pieces.
@@ -98,7 +102,7 @@ namespace FoE {
     public void Release(Transform[] bones){
         if(spear)bones[parent.Length].SetParent(bones[Hand],true);
     }
-    public Transform[] Spawn(Transform body){
+    public Transform[] Spawn(Transform body,int team){
         int n=parent.Length;
         var bones=new Transform[spear?n+1:n];
         for(int i=0;i<bones.Length;i++){
@@ -106,7 +110,7 @@ namespace FoE {
             bones[i].SetParent(i==n||parent[i]<0?body:bones[parent[i]],false);
         }
         var skin=body.gameObject.AddComponent<SkinnedMeshRenderer>();skin.sharedMesh=mesh;
-        skin.bones=bones;skin.rootBone=bones[0];skin.sharedMaterial=mat;
+        skin.bones=bones;skin.rootBone=bones[0];skin.sharedMaterial=mats[team];
         skin.localBounds=new Bounds(V.zero,V.one*4);return bones;
     }
     // time in seconds; clips loop. couch 0 carries the spear upright, 1 levels it forward at the enemy;
@@ -154,6 +158,6 @@ namespace FoE {
         Quaternion fullUpper=a.rotation,fullLower=b.rotation;
         a.rotation=Quaternion.Slerp(upper,fullUpper,weight);b.rotation=Quaternion.Slerp(lower,fullLower,weight);
     }
-    public void Free(){Object.Destroy(mesh);Object.Destroy(mat);}
+    public void Free(){Object.Destroy(mesh);foreach(var m in mats)Object.Destroy(m);}
  }
 }

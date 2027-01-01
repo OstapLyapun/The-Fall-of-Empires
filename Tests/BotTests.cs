@@ -9,6 +9,29 @@ class BotTests {
         string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
         try{s.Save(path);return Settlement.Load(path);}finally{File.Delete(path);}
     }
+    // A town attacks with the soldiers it trained, of the kind it knows, marching from its own ranks.
+    static void Army(Settlement s){
+        var t=s.Towns[1];var v=t.Village;
+        var spear=v.People.First(u=>u.Soldier);spear.Musket=false;
+        var trained=v.People.Where(u=>u.Soldier).ToList();int troops=v.Troops;
+        s.Negotiate(t,Treaty.War);t.Next=s.Tick+1;
+        Until(s,s.Tick+5);
+        var raid=s.Raiders.Where(e=>e.Origin==2).ToList();
+        Check(raid.Count>=2&&raid.All(e=>trained.Contains(e)&&!e.Guard&&!v.People.Contains(e)&&e.Path.Count>0),"the town's own soldiers march");
+        Check(v.Troops==troops-raid.Count&&t.Reserve==v.Troops,"the reserve is the soldiers left at home");
+        Check(raid.Contains(spear)&&!spear.Musket&&raid.Any(e=>e.Musket),"spearmen and musketeers as trained");
+        var foe=new Villager{X=spear.X+1,Y=spear.Y,Soldier=true,Musket=true};s.People.Add(foe);
+        Until(s,s.Tick+10);
+        Check(foe.HP<100||!s.People.Contains(foe),"the spearman stabs at arm's length");
+        s.Negotiate(t,Treaty.Truce);
+        Check(!s.Raiders.Any(e=>e.Origin==2)&&raid.Where(e=>e.HP>0).All(e=>v.People.Contains(e)&&e.Origin==0)&&t.Reserve==v.Troops,"a truce calls them home");
+        // Before gunpowder the barracks trains bronze spearmen.
+        var b=s.Towns[2].Village;
+        b.Science[7]=0;b.Research=-1;b.Bronze=5;b.Food=b.Wood=100;b.QueueSize=0;b.TrainingOrder="";
+        b.People.RemoveAll(u=>u.Soldier);s.Towns[2].Reserve=0;
+        Until(s,s.Tick+21);
+        Check(b.TrainingOrder.Contains("S")&&!b.TrainingOrder.Contains("M"),"spearmen before gunpowder");
+    }
     static void Main(){
         var dry=Settlement.Founding();
         var poor=dry.Towns[0].Village;
@@ -63,10 +86,13 @@ class BotTests {
         Check(s.Exchange(town,0)&&bot.Food==food-12&&bot.Wood==wood+15,"balanced trade");
         bot.Tin=0;s.Science[14]=Settlement.Duration[14];town.TradeAfter=0;s.Food=100;
         Check(!s.Exchange(town,3),"cannot sell absent tin");
+        Army(Reload(s));
+        var trained=bot.People.Where(u=>u.Soldier).ToList();
         s.Negotiate(town,Treaty.War);
         s.People.Add(new Villager{X=town.X-4,Y=town.Y,Soldier=true});
         s.Step();
         Check(bot.Troops==town.Reserve&&s.Raiders.Count>0,"reserve deployed");
+        Check(s.Raiders.All(e=>e.Guard&&trained.Contains(e)),"the garrison is the town's own soldiers");
         s.Raiders.Clear();
         s.People.Add(new Villager{X=town.X-4,Y=town.Y,Soldier=true});
         bot.QueueSize=0;bot.TrainingOrder="";town.DisabledUntil=s.Tick+300;

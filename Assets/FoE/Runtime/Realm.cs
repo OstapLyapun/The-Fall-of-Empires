@@ -41,7 +41,12 @@ namespace FoE {
     public IEnumerable<Villager> VisibleLocals(){
         foreach(var u in People)yield return u;
         foreach(var t in Towns)if(t.Village!=null)
-            foreach(var u in t.Village.People)if(!u.Soldier)yield return u;
+            foreach(var u in t.Village.People)yield return u;
+    }
+    // The soldiers the towns trained themselves, at home.
+    public IEnumerable<Villager> Garrisons(){
+        foreach(var t in Towns)if(t.Village!=null)
+            foreach(var u in t.Village.People)if(u.Soldier)yield return u;
     }
     public Settlement Employer(Villager u){
         foreach(var t in Towns)if(t.Village!=null&&t.Village.People.Contains(u))return t.Village;
@@ -175,7 +180,8 @@ namespace FoE {
         var workers=People.Where(u=>!u.Soldier).ToList();
         int centre=Sites.FindIndex(a=>a.K==Centre&&a.Ready);
         if(centre>=0&&workers.Count<9&&Food>=25&&Sites[centre].Queue==0)Train(centre);
-        if(HasBarracks&&Known(7)&&Troops+QueueSize<6&&Food>=22)Hire();
+        // Musketeers once the town knows gunpowder, bronze spearmen before that.
+        if(HasBarracks&&Troops+QueueSize<6&&Food>=22){if(Known(7))Hire();else if(Known(2)&&Bronze>=1)Recruit();}
         int build=Sites.FindIndex(a=>!a.Ready);
         if(build<0&&PlanKind==0){
             int k=NextProject();
@@ -451,8 +457,35 @@ namespace FoE {
     void Withdraw(Town t){
         int origin=Towns.IndexOf(t)+1;
         foreach(var e in Raiders.Where(u=>u.Origin==origin).ToArray()){
-            RemoveEnemy(Raiders.IndexOf(e));t.Reserve=Math.Min(6,t.Reserve+1);
+            RemoveEnemy(Raiders.IndexOf(e));Recall(t,e);
         }
+    }
+    // A town with an economy of its own fights with the soldiers it trained: they leave its ranks
+    // from where they stand, with their arms and wounds. Bronze and, for the garrison, the walls
+    // make them tougher while they are out.
+    Villager Levy(Town t,bool defend){
+        var v=t.Village;
+        var u=v.People.Where(a=>a.Soldier&&!a.Inside&&a.HP>0).OrderBy(a=>t.Dist(a)).FirstOrDefault();
+        if(u==null)return null;
+        v.People.Remove(u);Idle(u);
+        u.Origin=Towns.IndexOf(t)+1;u.Guard=defend;u.Selected=false;u.Carry=0;u.Reload=0;u.Pioneer=false;
+        int bonus=(defend?25*t.Walls:0)+30*t.Era;
+        u.HP=u.HP*(100+bonus)/Math.Max(1,u.MaxHP);u.MaxHP=100+bonus;
+        return u;
+    }
+    // Back to the ranks of its town, walking home; a town without an economy only counts it.
+    void Recall(Town t,Villager e){
+        if(t.Village==null){t.Reserve=Math.Min(6,t.Reserve+1);return;}
+        var v=t.Village;
+        e.HP=Math.Max(1,e.HP*100/Math.Max(1,e.MaxHP));e.MaxHP=100;
+        e.Origin=0;e.Guard=false;e.Damage=0;Idle(e);
+        var grid=Grid();foreach(var u in v.People)grid[u.Path.Count>0?u.Path.Last():Cell(u)]=true;
+        for(int r=3;r<=7;r++)for(int y=t.Y-r;y<=t.Y+r;y++)for(int x=t.X-r;x<=t.X+r;x++){
+            if(Math.Max(Math.Abs(x-t.X),Math.Abs(y-t.Y))!=r||x<0||x>=W||y<0||y>=H||grid[x+y*W])continue;
+            if(Route(e,-(x+y*W)-2)){r=8;y=H;break;}
+        }
+        if(e.Path.Count==0)Idle(e);
+        v.People.Add(e);t.Reserve=v.Troops;
     }
     void RemoveEnemy(int i){
         Raiders.RemoveAt(i);
@@ -468,13 +501,19 @@ namespace FoE {
         var grid=Grid();
         for(int i=0;i<15&&count>0;i++){
             int x=t.X-4-i/5,y=t.Y-2+i%5;
-            if(grid[x+y*W]||Raiders.Any(u=>Cell(u)==x+y*W))continue;
+            if(grid[x+y*W]||Raiders.Any(u=>Cell(u)==x+y*W||u.Path.Count>0&&u.Path.Last()==x+y*W))continue;
+            if(t.Village!=null){
+                // The garrison forms up in front of the fortress; an attack marches on the hall.
+                var u=Levy(t,defend);if(u==null)break;
+                if(defend?!Route(u,-(x+y*W)-2):!Route(u,0)){Recall(t,u);if(defend)continue;break;}
+                Raiders.Add(u);count--;t.Reserve=t.Village.Troops;continue;
+            }
             var e=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90,Origin=Towns.IndexOf(t)+1,Guard=defend,HP=(defend?100+25*t.Walls:100)+30*t.Era};
             e.MaxHP=e.HP;
             if(!defend&&!Route(e,0))continue;
             Raiders.Add(e);count--;t.Reserve--;
         }
-        if(!defend)Note(t.Name+" відправляє загін до вашої зали");
+        if(!defend&&Raiders.Any(e=>e.Origin==Towns.IndexOf(t)+1))Note(t.Name+" відправляє загін до вашої зали");
     }
     public const int JoinDelay=900;
     // An ally at peace joins the player's war: every 90 s it sends two musketeers from its reserve
@@ -486,14 +525,17 @@ namespace FoE {
         int origin=Towns.IndexOf(t)+1,sent=0;
         for(int r=4;r<=7&&sent<2;r++)for(int y=t.Y-r;y<=t.Y+r&&sent<2;y++){
             int x=t.X-r;if(x<0||x>=W||y<0||y>=H||grid[x+y*W])continue;
-            var u=new Villager{X=x,Y=y,Soldier=true,Musket=true,Angle=-90,Origin=origin};
+            // A town with an economy sends two of the soldiers it trained, from where they stand.
+            var u=t.Village!=null?Levy(t,false):new Villager{X=x,Y=y,Soldier=true,Musket=true,Angle=-90,Origin=origin};
+            if(u==null)break;
             int goal=Enumerable.Range(0,W*H).Where(i=>!grid[i]&&foe.Dist(i%W,i/W)>=5&&foe.Dist(i%W,i/W)<=6&&i%W<foe.X)
                 .OrderBy(i=>Math.Abs(i/W-foe.Y)).DefaultIfEmpty(-1).First();
-            if(goal<0||!Route(u,-goal-2))continue;
-            grid[x+y*W]=true;grid[goal]=true;People.Add(u);sent++;
+            if(goal<0||!Route(u,-goal-2)){if(t.Village!=null){Recall(t,u);break;}continue;}
+            if(t.Village==null)grid[x+y*W]=true;
+            grid[goal]=true;People.Add(u);sent++;
         }
         if(sent==0)return;
-        t.Reserve-=sent;t.JoinNext=Tick+JoinDelay;Note(t.Name+" посилає загін на "+foe.Name);
+        t.Reserve=t.Village!=null?t.Village.Troops:t.Reserve-sent;t.JoinNext=Tick+JoinDelay;Note(t.Name+" посилає загін на "+foe.Name);
     }
     public const int CounterDelay=300,Retake=100;
     // What the counterattack goes for: the captured storehouse, or the fortress of a town that had none.
@@ -563,7 +605,7 @@ namespace FoE {
             if(close&&t.Reserve>0)Send(t,true,Math.Min(t.Reserve,6));
             if(!close&&Raiders.Any(e=>e.Origin==i+1&&e.Guard)){
                 foreach(var e in Raiders.Where(e=>e.Origin==i+1&&e.Guard).ToArray()){
-                    RemoveEnemy(Raiders.IndexOf(e));t.Reserve++;
+                    RemoveEnemy(Raiders.IndexOf(e));if(t.Village!=null)Recall(t,e);else t.Reserve++;
                 }
             }
             if(!close&&Tick>=t.Next&&!Raiders.Any(e=>e.Origin==i+1)){
