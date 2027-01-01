@@ -52,7 +52,8 @@ namespace FoE {
     public const int Centre=18,PeasantTime=200,PeasantFood=10,PeasantQueue=5;
     public static bool Trains(Place a){return (a.K==0||a.K==Centre)&&a.Ready;}
     // Everyone who will need a place in the housing: residents and both queues.
-    public int Waiting {get{return People.Count+QueueSize+Sites.Sum(a=>a.Queue);}}
+    // Soldiers an ally sent (Origin > 0) are guests: they take no room in the houses.
+    public int Waiting {get{return People.Count(a=>a.Origin==0)+QueueSize+Sites.Sum(a=>a.Queue);}}
     public static bool Ore(int k){return k==14||k==15;}
     public static int StoneCost(int k){return k==9?10:k==2?5:k==Mine?10:k==Foundry?20:k==Centre?40:0;}
     // Work units of one builder: 10 per second.
@@ -66,6 +67,11 @@ namespace FoE {
     public string Clock {get{return string.Format("{0:00}:{1:00}   {2}",Tick/600,Tick/10%60,Paused?"II":Rate+"×");}}
     public void Note(string s){Notice=s;Log.Add(Clock.Substring(0,5)+"   "+s);if(Log.Count>30)Log.RemoveAt(0);}
     public static double Bank(double y){return 46+Math.Sin(y*.18)*1.6+Math.Sin(y*.35)*.6;}
+    // Four seasons of two minutes. In winter the river freezes and can be crossed anywhere.
+    public const int SeasonTicks=1200;
+    public static readonly string[] Seasons={"Весна","Літо","Осінь","Зима"};
+    public int Season {get{return Tick/SeasonTicks%4;}}
+    public bool Winter {get{return Season==3;}}
     public static bool Water(int x,int y){return x>=Bank(y)&&x<Bank(y)+6&&Math.Abs(y-35)>2&&Math.Abs(y-61)>1;}
     public bool Exists(Place p){return p.K<3||p.K>=8&&!Ore(p.K)||p.Left>0;}
     public static int Distance(int x,int y,Place a){return Math.Max(Math.Abs(a.X-x),Math.Abs(a.Y-y));}
@@ -191,7 +197,8 @@ namespace FoE {
     }
     bool[] Grid(){
         var grid=new bool[W*H];
-        for(int x=0;x<W;x++)for(int y=0;y<H;y++)grid[x+y*W]=Water(x,y);
+        bool ice=Winter;
+        for(int x=0;x<W;x++)for(int y=0;y<H;y++)grid[x+y*W]=Water(x,y)&&!ice;
         foreach(var a in Sites)if(Exists(a))for(int i=-a.Radius;i<=a.Radius;i++)for(int j=-a.Radius;j<=a.Radius;j++)grid[a.X+i+(a.Y+j)*W]=true;
         return grid;
     }
@@ -539,7 +546,9 @@ namespace FoE {
         foreach(var e in Raiders){
             if(e.Reload>0)e.Reload--;
             var near=army.OrderBy(u=>Range(e,u)).FirstOrDefault();
-            if(near!=null&&Range(e,near)<=64){Fire(e,near,28,36);continue;}
+            // Bronze weapons: soldiers of a bronze-age town hit harder.
+            int era=e.Origin>0&&e.Origin<=Towns.Count?Towns[e.Origin-1].Era:0;
+            if(near!=null&&Range(e,near)<=64){Fire(e,near,28+8*era,36);continue;}
             if(e.Guard)continue;
             // A counterattack holds its stronghold; every other raider goes for the hall.
             int goal=e.Job>=0&&e.Job<Sites.Count?e.Job:0;
@@ -574,6 +583,21 @@ namespace FoE {
             Note("Залу пограбовано. Втрачено до 20 їжі та 20 деревини");
         }else if(exercise&&!Raiders.Any(e=>e.Origin==0)){Waves++;Hall=500;Note("Оборона успішна! Відбито нападів — "+Waves);}
     }
+    void Seasonal(){
+        if(Winter){Note("Зима: річка замерзла. Її можна перейти будь-де, і ворог теж");return;}
+        if(Season!=0){Note(Seasons[Season]);return;}
+        Note("Весна: лід скресає. Переправа знову лише бродами");
+        // Whoever is on the ice steps onto the nearer bank, and every march is planned again without the ice.
+        foreach(var u in People.Concat(Raiders)){
+            if(u.Inside)continue;
+            int x=(int)Math.Round(u.X),y=(int)Math.Round(u.Y);
+            if(Water(x,y)){
+                int left=x,right=x;while(left>0&&Water(left,y))left--;while(right<W-1&&Water(right,y))right++;
+                u.X=x-left<=right-x?left:right;u.Path.Clear();
+            }
+            if(u.Destination!=-1&&(u.Path.Count>0||Water(x,y))){int job=u.Job;Route(u,u.Destination);if(Raiders.Contains(u))u.Job=job;}
+        }
+    }
     // The free cell closest to a building, where a newcomer appears.
     int Doorstep(Place a){
         var grid=Grid();
@@ -581,7 +605,7 @@ namespace FoE {
     }
     public void Step(){
         if(Paused)return;
-        Tick++;Politics();Defense();
+        Tick++;if(Tick%SeasonTicks==0)Seasonal();Politics();Defense();
         Advance();Smelt();Mining();
         if(!Known(4)||Tick%4!=0)Consumption+=People.Count;
         while(Consumption>=600){Consumption-=600;Food=Math.Max(0,Food-1);}
