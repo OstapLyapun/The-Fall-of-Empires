@@ -235,6 +235,54 @@ class DefenseTests {
   }
   Check(dealt[0]>0&&dealt[0]<dealt[1]&&dealt[0]<dealt[2],"the weakest blow: "+string.Join(",",dealt));
  }
+ // God mode: all is known and free, buildings stand at once, and soldiers of both sides can be put down and fight.
+ static void Sandbox(){
+  var s=Settlement.Generate(1,11,Settlement.Rivers);s.Godlike();
+  Check(s.Sandbox&&s.Learned&&Enumerable.Range(0,Settlement.Tech.Length).All(s.Known)&&s.Food==Settlement.Plenty,"sandbox knows all");
+  foreach(var u in s.People)u.Selected=false;
+  var hall=s.Sites[0];int bx=-1,by=-1;
+  for(int r=6;r<30&&bx<0;r++)for(int i=-r;i<=r&&bx<0;i++)if(s.CanPlace(9,hall.X+i,hall.Y+r)){bx=hall.X+i;by=hall.Y+r;}
+  Check(bx>=0&&s.Build(9,bx,by)&&s.Sites.Last().Ready,"building at once, without builders");
+  s.Step();Check(s.Wood==Settlement.Plenty&&s.Stone==Settlement.Plenty,"stores stay full");
+  int people=s.People.Count;
+  Check(s.Spawn(0,hall.X,hall.Y+5)&&s.People.Count==people+1&&!s.People.Last().Soldier,"spawn a villager");
+  Check(s.Spawn(3,hall.X,hall.Y+5)&&s.People.Last().Musket,"spawn a musketeer");
+  var gun=s.People.Last();
+  // A foe fifteen cells off, out of reach of the gun: he walks up and the fight begins.
+  int fx=-1,fy=-1;
+  for(int i=15;i<25&&fx<0;i++)foreach(int d in new[]{1,-1})if(s.Spawn(4,(int)gun.X+d*i,(int)gun.Y)){fx=(int)gun.X+d*i;fy=(int)gun.Y;break;}
+  Check(fx>=0&&s.Raiders.Count==1&&s.Raiders[0].Sword&&s.Raiders[0].Origin==Settlement.GodFoe,"spawn a foe");
+  var foe=s.Raiders[0];double far=(foe.X-gun.X)*(foe.X-gun.X)+(foe.Y-gun.Y)*(foe.Y-gun.Y);
+  Run(s,30);Check((foe.X-gun.X)*(foe.X-gun.X)+(foe.Y-gun.Y)*(foe.Y-gun.Y)<far,"the foe goes for the soldier");
+  Run(s,600);Check(s.Raiders.Count==0&&s.People.Contains(gun)&&s.Waves==0,"they fight: the gun wins, no raid counted");
+  int water=Enumerable.Range(0,Settlement.W*Settlement.H).First(c=>Settlement.Water(c%Settlement.W,c/Settlement.W)&&Settlement.Water(c%Settlement.W+1,c/Settlement.W));
+  Check(s.Spawn(Settlement.SpawnFrigate,water%Settlement.W,water/Settlement.W)&&s.Fleet.Count==1,"spawn a frigate");
+  Check(!s.Spawn(Settlement.SpawnFrigate,hall.X,hall.Y+5),"no frigate on land");
+  int sites=s.Sites.Count,tx=-1;
+  for(int i=5;i<20&&tx<0;i++)if(s.Spawn(8,hall.X-i,hall.Y-6))tx=hall.X-i;
+  Check(tx>=0&&s.Sites.Count==sites+1&&s.Sites.Last().K==3,"spawn a tree");
+  Check(s.Spawn(Settlement.SpawnRemove,tx,hall.Y-6)&&!s.Exists(s.Sites.Last()),"remove the tree");
+  Check(s.Spawn(Settlement.SpawnRemove,water%Settlement.W,water/Settlement.W)&&s.Fleet.Count==0,"remove the frigate");
+  Check(s.Spawn(Settlement.SpawnRemove,(int)Math.Round(gun.X),(int)Math.Round(gun.Y))&&!s.People.Contains(gun),"remove the soldier");
+  int barracks=s.Sites.FindIndex(a=>a.K==9);
+  Check(s.Spawn(Settlement.SpawnRemove,bx,by)&&s.Sites[barracks].K==Settlement.Razed,"remove the building: "+s.Notice);
+  var plain=Settlement.Generate(1,11,Settlement.Rivers);Check(!plain.Spawn(0,hall.X,hall.Y+5),"no spawning outside the sandbox");
+ }
+ // The idle villagers are called to the camp, and they are selected for the next order.
+ static void Gather(){
+  var s=Settlement.New();var hall=s.Sites[0];
+  foreach(var u in s.People)u.Selected=false;
+  var busy=s.People[0];busy.Selected=true;s.Command(hall.X,hall.Y,s.Sites.FindIndex(a=>a.K==4));
+  foreach(var u in s.People.Skip(1)){u.X=hall.X+12;u.Y=hall.Y+12;}
+  s.People.Add(new Villager{X=hall.X+12,Y=hall.Y+12,Soldier=true});
+  int idle=s.People.Count(u=>!u.Soldier&&s.WorkGroup(u)==Settlement.Duty.Idle);
+  Check(idle>=2&&s.Gather()==idle,"idle villagers called");
+  Check(s.People.All(u=>u.Selected==(!u.Soldier&&u!=busy)),"only they are selected");
+  Run(s,200);
+  Check(s.People.Where(u=>u.Selected).All(u=>Math.Abs(u.X-hall.X)<8&&Math.Abs(u.Y-hall.Y)<10),"they come to the camp");
+  foreach(var u in s.People)if(!u.Soldier){u.Selected=true;}s.Command(hall.X,hall.Y,s.Sites.FindIndex(a=>a.K==4));
+  Check(s.Gather()==0&&s.Notice.StartsWith("Вільних мирних немає"),"nobody idle");
+ }
  static int Main(){
  try{
  var s=Settlement.New();s.Hire();Check(s.QueueSize==0,"locked");
@@ -258,6 +306,8 @@ class DefenseTests {
  s.Muster();s.Dismiss();Check(s.Troops==0&&s.People.Count==folk,"dismissed");
  GateExit();
  Swordsmen();
+ Sandbox();
+ Gather();
  RallyAndHistory();
  RallyPoints();
  Formations();

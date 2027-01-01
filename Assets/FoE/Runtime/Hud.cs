@@ -12,6 +12,11 @@ namespace FoE {
     static readonly Rect HireBar=new Rect(5,51,422,36);
     readonly int[] workers=new int[6];
     static readonly string[] duties={"I Вільні","Ліс","Камінь","Їжа","Будова","У дорозі"};
+    void Gather(){
+        if(s.Gather()==0)return;
+        rallySite=-1;build=-1;god=-1;armed=null;formation=FormationMode.Off;
+        center=new Vector3(s.Sites[0].X,0,-s.Sites[0].Y);
+    }
     void FocusWorkers(Settlement.Duty duty){
         if(!s.SelectWorkers(duty)){s.Notice="У цій групі немає робітників";return;}
         rallySite=-1;build=-1;armed=null;formation=FormationMode.Off;
@@ -46,7 +51,7 @@ namespace FoE {
     // What a click on the map would do: build, fell, dig, reap, strike, plant a flag or just point.
     Pointer Intent(Vector2 m){
         if(rallySite>=0||formation!=FormationMode.Off)return Pointer.Flag;
-        if(build>=0)return Pointer.Build;
+        if(build>=0||god>=0)return god==Settlement.SpawnRemove?Pointer.Attack:Pointer.Build;
         if(s.People.Any(u=>u.Selected&&u.Soldier)&&s.Raiders.Any(u=>guards.ContainsKey(u)&&Vector2.Distance(m,GuardPoint(u,1))<22))return Pointer.Attack;
         if(!s.People.Any(u=>u.Selected&&!u.Soldier))return Pointer.Arrow;
         var hit=display.LastOrDefault(a=>a.place!=null&&a.box.Contains(m));
@@ -464,6 +469,7 @@ namespace FoE {
         }
         card.Add(Command("Робітники","F","Вибрати всіх робітників",PeasantPhoto,-1,()=>s.All()));
         card.Add(Command("Вільні","I","Знайти робітників без роботи",PeasantPhoto,105,()=>FocusWorkers(Settlement.Duty.Idle)));
+        card.Add(Command("Скликати","U","Скликати всіх вільних мирних до табору   •   вони одразу вибрані для нового наказу",PeasantPhoto,-1,Gather));
         card.Add(Command("Військо","G","Вибрати всіх воїнів",SpearPhoto,-1,()=>s.Muster()));
         card.Add(Order(4));
         card.Add(Order(3));card.Add(Order(6));card.Add(Order(7));
@@ -640,7 +646,7 @@ namespace FoE {
             float half=(noticeWidth-4)/2;
             if(Button(new Rect(6,y-30,half,28),"R  Наступна"))NextBarracks();
             if(Button(new Rect(8+half,y-30,half,28),"Зняти прапор")){s.ClearRally(rallySite);rallySite=-1;}
-        }else Label(new Rect(15,y-30,noticeWidth-16,29),formation!=FormationMode.Off?"ЛКМ  Шикувати    ПКМ  Скасувати":(build>=0?"ЛКМ   Розмістити     ПКМ   Скасувати":s.Notice),14,ivory);
+        }else Label(new Rect(15,y-30,noticeWidth-16,29),formation!=FormationMode.Off?"ЛКМ  Шикувати    ПКМ  Скасувати":(build>=0?"ЛКМ   Розмістити     ПКМ   Скасувати":god>=0&&Time.unscaledTime<godNotice?"ЛКМ   "+Settlement.Spawns[god]+"     ПКМ   Скасувати":s.Notice),14,ivory);
         if(needsAt.y>0){Wants(needsAt);needsAt=Vector2.zero;}
         if(resourceAt.y>0){var tip=new Rect(resourceAt.x,resourceAt.y,340,58);Frame(tip,iron);Label(Inset(tip,7),resourceTips[resourceTip],13,ivory);resourceAt=Vector2.zero;}
         if(treasuryAt.y>0){Treasury(treasuryAt);treasuryAt=Vector2.zero;}
@@ -664,6 +670,7 @@ namespace FoE {
             }
         }
         DrawGoal(w);
+        DrawGod(h);
         Inside(w,h,true);
         Council(w);
         if(journal){Frame(new Rect(12,91,505,165),iron);int row=0;foreach(var l in s.Log.Skip(Mathf.Max(0,s.Log.Count-6)))Label(new Rect(21,98+row++*25,480,25),l,13,ivory);}
@@ -691,7 +698,7 @@ namespace FoE {
         step++;act=CouncilToggle;return "Захопіть місто: Дипломатія (P) → війна, потім ведіть військо до фортеці. Фрегати б’ють з води";
     }
     Rect GoalBox(float w){
-        if(goalHidden||menu||combat||s.Won)return new Rect();
+        if(goalHidden||menu||combat||s.Won||s.Sandbox)return new Rect();
         float left=432,right=w-388,room=right-left;
         if(room>=320){float width=Mathf.Min(620,room);return new Rect(left+(room-width)/2,52,width,32);}
         return new Rect(5,s.QueueSize>0||s.Raiders.Count>0?(s.QueueSize>0&&s.Raiders.Count>0?126:90):52,422,32);
@@ -717,7 +724,7 @@ namespace FoE {
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"alpha 1.0   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"alpha 1.1   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         int sizes=Settlement.Sizes.Length;float bw=(r.width-8*(sizes-1))/sizes;
@@ -742,7 +749,7 @@ namespace FoE {
         top+=80;
         // The map of the world behind, with the camp and the three towns.
         bool saved=System.IO.File.Exists(Settlement.Slot);
-        float buttons=r.yMax-(saved?3:2)*52+6;
+        float buttons=r.yMax-(saved?4:3)*52+6;
         float room=buttons-top-46,mw=Mathf.Min(r.width,room*Settlement.W/Settlement.H),mh=mw*Settlement.H/Settlement.W;
         var map=new Rect(r.x+(r.width-mw)/2,top,mw,mh);Frame(map,iron);var inner=Inset(map,3);
         if(chart!=null)GUI.DrawTexture(inner,chart);
@@ -752,8 +759,42 @@ namespace FoE {
         string towns=string.Join(", ",s.Towns.Select(t=>t.Name).ToArray());
         Label(new Rect(r.x,map.yMax+6,r.width,36),Settlement.Landform<0?"Табір на західному березі   ·   "+towns+" за річкою":"Табір на заході   ·   "+towns+" на сході",13,muted,true);
         if(Button(new Rect(r.x,buttons,r.width,44),"Почати гру   ·   Enter",true))Begin();
-        if(saved&&Button(new Rect(r.x,buttons+52,r.width,44),"Продовжити збережену гру"))Resume();
-        if(Button(new Rect(r.x,buttons+(saved?104:52),r.width,44),"Вийти"))Application.Quit();
+        if(Button(new Rect(r.x,buttons+52,r.width,44),"Пісочниця   ·   режим бога"))Sandbox();
+        if(saved&&Button(new Rect(r.x,buttons+104,r.width,44),"Продовжити збережену гру"))Resume();
+        if(Button(new Rect(r.x,buttons+(saved?156:104),r.width,44),"Вийти"))Application.Quit();
+    }
+    // The same world in god mode: everything known and free, and a panel to put anything on the map.
+    void Sandbox(){s.Godlike();god=-1;Begin();}
+    // The sandbox panel, at the left above the notice line: what god's hand puts on the map
+    // (a click sets it, the left button places it again and again, the right one lets it go),
+    // and the buildings, which stand at once and cost nothing.
+    int god=-1;float godNotice;
+    static readonly int[] godBuildings={1,2,8,9,Settlement.Mine,Settlement.Foundry,Settlement.Centre,Settlement.Academy,Settlement.Lodge,Settlement.Fishery,Settlement.Sawmill,Settlement.Market,Settlement.Port};
+    static readonly string[] godNames={"Житло","Склад","Млин","Казарма","Копальня","Ливарня","Центр міста","Академія","Хижа","Рибальня","Лісопилка","Ринок","Порт"};
+    const float GodRow=30;
+    Rect GodBox(float h){
+        if(!s.Sandbox||menu||combat)return new Rect();
+        int rows=(Settlement.Spawns.Length+2)/3+(godBuildings.Length+2)/3;
+        float height=56+rows*GodRow;
+        return new Rect(5,Mathf.Max(52,h-BarH-37-height),396,height);
+    }
+    void DrawGod(float h){
+        var box=GodBox(h);if(box.width==0)return;
+        Frame(box,iron);
+        Label(new Rect(box.x+10,box.y+4,box.width-20,20),"ПІСОЧНИЦЯ   •   ЛКМ поставити   •   ПКМ зняти вибір",12,brass,false,true);
+        float cw=(box.width-16)/3,top=box.y+26;
+        for(int i=0;i<Settlement.Spawns.Length;i++){
+            var r=new Rect(box.x+8+i%3*cw,top+i/3*GodRow,cw-4,GodRow-3);
+            if(Button(r,Settlement.Spawns[i],god==i)){god=god==i?-1:i;build=-1;godNotice=Time.unscaledTime+4;}
+        }
+        top+=(Settlement.Spawns.Length+2)/3*GodRow+2;
+        Label(new Rect(box.x+10,top,box.width-20,20),"БУДІВЛІ   •   стають одразу й безкоштовно",12,brass,false,true);
+        top+=22;
+        for(int i=0;i<godBuildings.Length;i++){
+            int k=godBuildings[i];
+            var r=new Rect(box.x+8+i%3*cw,top+i/3*GodRow,cw-4,GodRow-3);
+            if(Button(r,godNames[i],build==k)){build=build==k?-1:k;god=-1;}
+        }
     }
     void Regenerate(){
         int seed;if(!int.TryParse(seedText,out seed)){seed=1;seedText="1";}

@@ -296,7 +296,7 @@ namespace FoE {
         }
     }
     void Act(int n){
-        rallySite=-1;
+        rallySite=-1;god=-1;
         formation=FormationMode.Off;
         council=false;
         build=-1;
@@ -360,7 +360,8 @@ namespace FoE {
         if(k==KeyCode.T&&s.Hardship)s.SetTaxes((s.TaxLevel+1)%3);
         if(k==KeyCode.P)CouncilToggle();
         if(k==KeyCode.V)s.Rate=s.Rate==4?1:s.Rate*2;
-        if(k==KeyCode.Escape){build=-1;science=false;journal=false;council=false;opened=-1;}
+        if(k==KeyCode.U)Gather();
+        if(k==KeyCode.Escape){build=-1;god=-1;science=false;journal=false;council=false;opened=-1;}
         if(k==KeyCode.Home)Home();
         if(k>=KeyCode.Alpha1&&k<=KeyCode.Alpha9)Act((int)k-(int)KeyCode.Alpha1);
         if(k==KeyCode.Alpha0)Act(9);
@@ -371,7 +372,7 @@ namespace FoE {
         if(k==KeyCode.Quote)Act(14);
         if(k==KeyCode.B)Act(15);
         try{
-            if(k==KeyCode.F5){s.Save(Settlement.Slot);s.Notice="Збережено";}
+            if(k==KeyCode.F5){if(s.Sandbox)s.Notice="Пісочниця не зберігається: вона не затре вашу гру";else{s.Save(Settlement.Slot);s.Notice="Збережено";}}
             if(k==KeyCode.F9){armed=null;
                 try{s=Settlement.Load(Settlement.Slot);}catch{s=Settlement.Load(Settlement.Slot+".bak");}
                 build=-1;clock=0;s.Notice="Поселення відновлено";
@@ -385,7 +386,7 @@ namespace FoE {
         if(e.type==EventType.KeyUp)keys.Remove(e.keyCode);
         if(e.type==EventType.KeyDown&&keys.Add(e.keyCode)){Key(e.keyCode);if(!isActiveAndEnabled)return;}
         if(combat){BattleGUI(e,m,w,h);return;}if(science){Point(Pointer.Arrow);Tree(w,h);return;}if(e.type==EventType.ScrollWheel){zoom=Mathf.Clamp(zoom*Mathf.Exp(.05f*e.delta.y),6,34);e.Use();}
-        bool field=!(s.QueueSize>0&&HireBar.Contains(m))&&!GoalBox(w).Contains(m)&&!(opened>=0&&Inside(w,h).Contains(m))&&!(council&&CouncilBox(w).Contains(m))&&m.y>48&&m.y<h-BarH-31;
+        bool field=!(s.QueueSize>0&&HireBar.Contains(m))&&!GoalBox(w).Contains(m)&&!GodBox(h).Contains(m)&&!(opened>=0&&Inside(w,h).Contains(m))&&!(council&&CouncilBox(w).Contains(m))&&m.y>48&&m.y<h-BarH-31;
         if(formation!=FormationMode.Off&&!s.People.Any(u=>u.Selected&&u.Soldier))formation=FormationMode.Off;
         if(e.type==EventType.Repaint)Point(field&&!drag?Intent(m):Pointer.Arrow);
         if(field&&e.type==EventType.MouseDown&&rallySite>=0){
@@ -407,6 +408,7 @@ namespace FoE {
             var point=Cell(m);
             if(e.button==1){
                 if(build>=0)build=-1;
+                else if(god>=0)god=-1;
                 else{
                     var hit=display.LastOrDefault(a=>a.place!=null&&a.box.Contains(m));
                     var foe=s.Raiders.FirstOrDefault(u=>guards.ContainsKey(u)&&Vector2.Distance(m,GuardPoint(u,1))<22);
@@ -416,7 +418,9 @@ namespace FoE {
                     if(foe!=null)s.Focus(foe);else if(!ships||s.People.Any(u=>u.Selected))s.Command(point.x,point.y,hit==null?-1:s.Sites.IndexOf(hit.place));
                 }
             }else if(e.button==0){
-                if(build>=0){if(s.Build(build,point.x,point.y))build=-1;}
+                // In the sandbox a building or a spawn stays chosen, to be placed again and again.
+                if(build>=0){if(s.Build(build,point.x,point.y)&&!s.Sandbox)build=-1;}
+                else if(god>=0)s.Spawn(god,point.x,point.y);
                 else{drag=true;anchor=m;}
             }
         }
