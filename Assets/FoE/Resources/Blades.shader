@@ -12,8 +12,8 @@ Shader "FoE/Blades" {
  sampler2D _MainTex,_Shade;
  float _Wind;
  // uv0: x = position along the blade, y = blade height. uv1: root in settlement cells.
- struct Inp {float4 vertex:POSITION;float4 color:COLOR;float2 t:TEXCOORD0;float2 root:TEXCOORD1;};
- struct Data {float4 pos:SV_POSITION;float3 col:TEXCOORD0;float t:TEXCOORD1;SHADOW_COORDS(2)};
+ struct Inp {float4 vertex:POSITION;float3 normal:NORMAL;float4 color:COLOR;float2 t:TEXCOORD0;float2 root:TEXCOORD1;};
+ struct Data {float4 pos:SV_POSITION;float3 col:TEXCOORD0;float t:TEXCOORD1;float3 n:TEXCOORD2;float3 world:TEXCOORD3;SHADOW_COORDS(4)};
  Data vert(Inp v){
   Data o;
   float2 p=v.root;
@@ -37,12 +37,17 @@ Shader "FoE/Blades" {
    tone=GammaToLinearSpace(tone);
   #endif
   o.col=meadow*tone*lerp(.82,1,occ);o.t=v.t.x;
+  o.n=UnityObjectToWorldNormal(v.normal);o.world=mul(unity_ObjectToWorld,v.vertex).xyz;
   TRANSFER_SHADOW(o)
   return o;
  }
  fixed4 frag(Data i):SV_Target{
-  float sun=.79+.21*SHADOW_ATTENUATION(i);
-  return float4(i.col*sun,1);
+  // Two-sided leaf: light the face turned to the camera, let the sun glow through from behind.
+  float3 n=normalize(i.n);n*=dot(n,_WorldSpaceCameraPos-i.world)<0?-1:1;
+  float3 l=normalize(float3(-.55,1,-.45));
+  float lit=SHADOW_ATTENUATION(i);
+  float shade=.6+.12*n.y+.42*saturate(dot(n,l))*lit+.2*saturate(-dot(n,l))*lit*i.t;
+  return float4(i.col*shade,1);
  }
  ENDCG
  }
