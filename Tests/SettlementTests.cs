@@ -235,6 +235,41 @@ class VillageTest {
   s.SetTaxes(2);s.Gold=77;s.Save(path);var g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
   Check(g.Gold==77&&g.TaxLevel==2,"treasury saved");
  }
+ static Settlement hunt;static Place herd;
+ static bool NearHerd(int x,int y){return hunt.Fit(x,y)&&Settlement.Distance(x,y,herd)<=Settlement.LodgeReach-2;}
+ static bool OnShore(int x,int y){return hunt.Fit(x,y)&&Settlement.Shore(x,y);}
+ // Deer are hunted from a lodge and breed back; a fishery on the bank never runs dry.
+ static void Hunting(){
+  var s=Settlement.Founding();hunt=s;
+  Check(s.Sites.Count(a=>a.K==Settlement.Deer)>=4&&Settlement.New().Sites.All(a=>a.K!=Settlement.Deer),"herds of deer roam a new game");
+  Check(Settlement.Generate(1,5).Sites.Count(a=>a.K==Settlement.Deer)>=4,"and a generated world");
+  int d=Pick(s,Settlement.Deer);herd=s.Sites[d];s.All();
+  s.Command(herd.X,herd.Y,d);Check(s.People.All(u=>u.Job!=d)&&s.Notice.Contains("хижа"),"no hunting without a lodge");
+  s.Wood=s.Stone=2000;
+  int p=Plot(s,NearHerd,herd.X,herd.Y);
+  Check(s.Build(Settlement.Lodge,p%96,p/96)&&s.Wood==2000-Settlement.Cost[Settlement.Lodge],"a lodge costs 30 timber");
+  int lodge=s.Sites.Count-1;Run(s,Settlement.BuildWork(Settlement.Lodge)/5+300);
+  Check(s.Sites[lodge].Ready&&s.Hunted(herd)&&s.Costs==Settlement.Upkeep(Settlement.Lodge),"the lodge stands and the herd is in reach");
+  int food=s.Food;s.All();s.Command(herd.X,herd.Y,d);
+  Check(s.People.Any(u=>u.Job==d),"hunters sent");
+  Run(s,900);
+  Check(herd.Left<Settlement.Herd&&s.Food>food,"venison brought home: herd "+herd.Left+", food "+food+" -> "+s.Food);
+  s.Stop();herd.Left=30;int wait=Settlement.Calving-s.Tick%Settlement.Calving;Run(s,wait);
+  Check(herd.Left==35,"the herd breeds back: "+herd.Left);
+  herd.Left=0;Check(!s.Exists(herd),"a herd hunted out is gone");
+  // The fishery: only on the bank.
+  int dry=Plot(s,s.Fit,20,20);
+  Check(Settlement.Shore(dry%96,dry/96)||!s.Build(Settlement.Fishery,dry%96,dry/96)&&s.Notice.Contains("берез"),"no fishery away from the river");
+  int q=Plot(s,OnShore,40,36);s.All();
+  Check(s.Build(Settlement.Fishery,q%96,q/96),"a fishery on the bank");int fish=s.Sites.Count-1;
+  Run(s,Settlement.BuildWork(Settlement.Fishery)/5+300);
+  Check(s.Sites[fish].Ready&&s.Sites[fish].Source,"the fishery is built and fished");
+  food=s.Food;s.All();s.Command(q%96,q/96,fish);Run(s,900);
+  Check(s.Food>food+20&&s.Sites[fish].Left>int.MaxValue/2,"fish never run out: food "+food+" -> "+s.Food);
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  s.Save(path);var g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
+  Check(g.Sites.Count(a=>a.K==Settlement.Deer)==s.Sites.Count(a=>a.K==Settlement.Deer)&&g.Sites[fish].K==Settlement.Fishery&&g.Sites[lodge].Ready,"herds, lodge and fishery saved");
+ }
  // Buildings can be pulled down: half back when finished, everything back when still going up.
  static void Demolition(){
   var s=Settlement.New();s.Wood=500;s.Stone=200;s.All();
@@ -287,7 +322,7 @@ class VillageTest {
  }
  static int Main(){
  try{
-  Worlds();Founding();Needs();Demolition();Hardship();Economy();
+  Worlds();Founding();Needs();Demolition();Hardship();Economy();Hunting();
   Settlement s=Settlement.New();s.Paused=true;Run(s,10);Check(s.Tick==0,"pause");s.Paused=false;
   Check(!s.Build(8,33,43)&&!s.Build(1,27,32)&&s.Wood==120,"locked field and occupied plot");
   foreach(int k in new[]{3,6,7}){

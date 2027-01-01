@@ -129,7 +129,7 @@ namespace FoE {
     }
     // The camera over the camp.
     void Home(){center=new Vector3(s.Sites[0].X+3,0,-(s.Sites[0].Y+2));zoom=12.5f;yaw=0;}
-    void OnDestroy(){ReleasePointers();Destroy(timber);Destroy(seal);Destroy(chart);if(rig!=null)rig.Free();if(spearRig!=null)spearRig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);Destroy(shadow);if(hillshade!=null)Destroy(hillshade);if(hillshadeSkin!=null)Destroy(hillshadeSkin);}
+    void OnDestroy(){ReleasePointers();ReleasePhotos();Destroy(timber);Destroy(seal);Destroy(chart);if(rig!=null)rig.Free();if(spearRig!=null)spearRig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);Destroy(shadow);if(hillshade!=null)Destroy(hillshade);if(hillshadeSkin!=null)Destroy(hillshadeSkin);}
     void OnDisable(){keys.Clear();drag=false;}
     void OnApplicationFocus(bool focus){if(!focus)keys.Clear();}
     int Held(KeyCode k){return keys.Contains(k)?1:0;}
@@ -146,7 +146,7 @@ namespace FoE {
         display.Clear();
         // A deposit under a mine is hidden by the mine itself.
         foreach(var a in s.Sites)if(s.Exists(a)&&!(Settlement.Ore(a.K)&&s.CoveredDeposit(a))){
-            float w=Settlement.Ore(a.K)?2.3f:a.K==10?8.8f:a.K==Settlement.Academy?8f:a.K>=9?6.5f:a.K==0?8.6f:a.K==1||a.K==2||a.K==8?5.7f:a.K==6||a.K==7?2.3f:3.3f+(a.X*13+a.Y)%11*.12f;
+            float w=Settlement.Ore(a.K)?2.3f:a.K==Settlement.Deer?2.6f:a.K==Settlement.Lodge||a.K==Settlement.Fishery?5.7f:a.K==10?8.8f:a.K==Settlement.Academy?8f:a.K>=9?6.5f:a.K==0?8.6f:a.K==1||a.K==2||a.K==8?5.7f:a.K==6||a.K==7?2.3f:3.3f+(a.X*13+a.Y)%11*.12f;
             Add(a.X,a.Y,w,a.K,a,null);
         }
         foreach(var u in s.People)if(!u.Inside)Add((float)u.X,(float)u.Y,u.Soldier?1.55f:1.28f,u.Soldier?11:u.Kind==7||u.Kind==8?9:10,null,u);
@@ -249,6 +249,8 @@ namespace FoE {
         else if(n==8){if(s.Known(12))build=Settlement.Mine;else{science=true;s.Notice="Наука → Гірництво";}}
         else if(n==9){if(s.Known(13))build=Settlement.Foundry;else{science=true;s.Notice="Наука → Гірництво → Лиття бронзи";}}
         else if(n==10)build=Settlement.Centre;
+        else if(n==11)build=Settlement.Lodge;
+        else if(n==12)build=Settlement.Fishery;
         else build=new[]{1,2,8}[n];
         // Without the academy every road to science leads to building it first.
         if(science&&!s.Learned)Academy();
@@ -295,6 +297,8 @@ namespace FoE {
         if(k>=KeyCode.Alpha1&&k<=KeyCode.Alpha9)Act((int)k-(int)KeyCode.Alpha1);
         if(k==KeyCode.Alpha0)Act(9);
         if(k==KeyCode.Minus||k==KeyCode.KeypadMinus)Act(10);
+        if(k==KeyCode.Equals||k==KeyCode.KeypadPlus)Act(11);
+        if(k==KeyCode.LeftBracket)Act(12);
         try{
             if(k==KeyCode.F5){s.Save(Settlement.Slot);s.Notice="Збережено";}
             if(k==KeyCode.F9){armed=null;
