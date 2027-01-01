@@ -2,7 +2,7 @@
 
 Usage: python3 Tools/patch_resources.py <player folder> <name> [<name> ...]
 Each name is a file in Assets/FoE/Resources: Name.bytes becomes a TextAsset and NameSkin.png
-(any .png) a Texture2D (DXT1 with mipmaps). A resource already in the player is replaced in place;
+(any .png) a Texture2D (DXT1 with a full mip chain). A resource already in the player is replaced in place;
 a new one is cloned from an existing one (the first Barracks, PeasantSkin: its data is replaced) and added to the ResourceManager,
 so Resources.Load finds it. Icons.bytes is always refreshed. Needs: pip install UnityPy pillow.
 """
@@ -32,7 +32,10 @@ for nm in names:
         if pid is None:pid=clone(find('Texture2D','PeasantSkin',True));ADD.append((nm.lower(),pid))
         t=objs[pid].read();t.m_Name=nm
         t.m_StreamData.offset=0;t.m_StreamData.size=0;t.m_StreamData.path=''
-        t.set_image(Image.open(R+nm+'.png').convert('RGB'),target_format=10,mipmap_count=12);t.m_MipCount=12;t.save()
+        # A full mip chain down to 1 × 1: 12 levels for 2048, 11 for 1024. A count beyond the data leaves
+        # the texture unloadable and the model black.
+        img=Image.open(R+nm+'.png').convert('RGB');mips=max(img.size).bit_length()
+        t.set_image(img,target_format=10,mipmap_count=mips);t.m_MipCount=mips;t.save()
     print(nm,'texture' if texture else 'text','new' if any(p==pid for _,p in ADD) else 'replaced')
 open(D+'resources.assets','wb').write(sf.save())
 if ADD:
