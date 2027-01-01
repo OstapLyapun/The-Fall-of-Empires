@@ -3,7 +3,7 @@
 Usage: python3 Tools/patch_resources.py <player folder> <name> [<name> ...]
 Each name is a file in Assets/FoE/Resources: Name.bytes becomes a TextAsset and NameSkin.png
 (any .png) a Texture2D (DXT1 with mipmaps). A resource already in the player is replaced in place;
-a new one is cloned from an existing one (Barracks, PeasantSkin) and added to the ResourceManager,
+a new one is cloned from an existing one (the first Barracks, PeasantSkin: its data is replaced) and added to the ResourceManager,
 so Resources.Load finds it. Icons.bytes is always refreshed. Needs: pip install UnityPy pillow.
 """
 import UnityPy,copy,struct,sys,os
@@ -16,8 +16,8 @@ sf=list(env.files.values())[0];objs=sf.objects
 for o in list(objs.values()):o.set_raw_data(o.get_raw_data())
 def st(b):
     p=struct.pack('<i',len(b))+b;return p+b'\0'*((-len(p))%4)
-def find(t,n):
-    h=[p for p,o in objs.items() if o.type.name==t and o.peek_name()==n];assert len(h)<=1,(t,n,h);return h[0] if h else None
+def find(t,n,first=False):
+    h=[p for p,o in objs.items() if o.type.name==t and o.peek_name()==n];assert first or len(h)<=1,(t,n,h);return h[0] if h else None
 def clone(src):
     nid=max(objs)+1;o=copy.copy(objs[src]);o.path_id=nid;o.set_raw_data(objs[src].get_raw_data());objs[nid]=o;return nid
 ADD=[]
@@ -25,11 +25,11 @@ for nm in names:
     texture=os.path.exists(R+nm+'.png') and not os.path.exists(R+nm+'.bytes')
     if not texture:
         pid=find('TextAsset',nm)
-        if pid is None:pid=clone(find('TextAsset','Barracks'));ADD.append((nm.lower(),pid))
+        if pid is None:pid=clone(find('TextAsset','Barracks',True));ADD.append((nm.lower(),pid))
         objs[pid].set_raw_data(st(nm.encode())+st(open(R+nm+'.bytes','rb').read()))
     else:
         pid=find('Texture2D',nm)
-        if pid is None:pid=clone(find('Texture2D','PeasantSkin'));ADD.append((nm.lower(),pid))
+        if pid is None:pid=clone(find('Texture2D','PeasantSkin',True));ADD.append((nm.lower(),pid))
         t=objs[pid].read();t.m_Name=nm
         t.m_StreamData.offset=0;t.m_StreamData.size=0;t.m_StreamData.path=''
         t.set_image(Image.open(R+nm+'.png').convert('RGB'),target_format=10,mipmap_count=12);t.m_MipCount=12;t.save()

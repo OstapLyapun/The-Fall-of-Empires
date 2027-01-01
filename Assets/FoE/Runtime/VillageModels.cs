@@ -26,6 +26,10 @@ namespace FoE {
     // The mill's sails turn on the rotor's axis, tilted back, about the hub (from SourceArt/windmill_bake.py).
     static readonly V MillHub=new V(0,5.906f,-2.606f),MillAxis=new V(0,-.14f,.99f);
     readonly List<Transform> mills=new List<Transform>();
+    // The wheat around a mill, one tile a cell (SourceArt/field.py): ripe, or stubble where it was reaped.
+    Material fieldSkin;Mesh wheat,stubble;
+    sealed class Crop {public Place site;public int cell;public MeshFilter tile;public bool cut;}
+    readonly List<Crop> crops=new List<Crop>();
     // Winter: the meadow texture swapped for a snowy copy and a sheet of ice laid over the river;
     // in a generated world the coast skin turns all the water to ice.
     Texture grass;Texture2D snow,iceSkin;Mesh iceSheet;Material iceMat;GameObject ice;bool wintry;
@@ -94,6 +98,8 @@ namespace FoE {
         }
         lodgeSkin=Skin("Lodge");fisherySkin=Skin("Fishery");deerSkin=Skin("Deer");sawmillSkin=Skin("Sawmill");marketSkin=Skin("Market");foundrySkin=Skin("Foundry");millSkin=Skin("Mill");
         if(millSkin!=null){mill=new Mesh();LoadTextured(mill,"Mill");millSails=new Mesh();LoadTextured(millSails,"MillSails");}
+        fieldSkin=Skin("Field");
+        if(fieldSkin!=null&&Resources.Load<TextAsset>("FieldStubble")!=null){wheat=new Mesh();LoadTextured(wheat,"Field");stubble=new Mesh();LoadTextured(stubble,"FieldStubble");}
         if(deerSkin!=null){deer=new Mesh();LoadTextured(deer,"Deer");}
         grass=ground.mainTexture;snow=Snowy(grass);
         iceSkin=IceTexture();iceMat=new Material(Resources.Load<Shader>("Uniform"));iceMat.mainTexture=iceSkin;iceMat.SetColor("_Faction",Color.white);
@@ -107,7 +113,7 @@ namespace FoE {
     }
     void ReleaseModels(){
         ReleaseHarbour();ReleaseBoats();
-        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}if(houseSkin!=null)Destroy(houseSkin);if(academySkin!=null)Destroy(academySkin);foreach(var m in new[]{lodgeSkin,fisherySkin,deerSkin,sawmillSkin,marketSkin,foundrySkin,millSkin})if(m!=null)Destroy(m);if(mill!=null){Destroy(mill);Destroy(millSails);}if(deer!=null)Destroy(deer);Destroy(snow);Destroy(iceSkin);Destroy(iceSheet);Destroy(iceMat);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();if(preview!=null){Destroy(previewSkin);Destroy(earthSkin);Destroy(earth);}
+        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}if(houseSkin!=null)Destroy(houseSkin);if(academySkin!=null)Destroy(academySkin);foreach(var m in new[]{lodgeSkin,fisherySkin,deerSkin,sawmillSkin,marketSkin,foundrySkin,millSkin,fieldSkin})if(m!=null)Destroy(m);if(mill!=null){Destroy(mill);Destroy(millSails);}if(wheat!=null){Destroy(wheat);Destroy(stubble);}if(deer!=null)Destroy(deer);Destroy(snow);Destroy(iceSkin);Destroy(iceSheet);Destroy(iceMat);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();if(preview!=null){Destroy(previewSkin);Destroy(earthSkin);Destroy(earth);}
         if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
         foreach(var m in library.Values)Destroy(m);
     }
@@ -133,7 +139,7 @@ namespace FoE {
         return (total-a.Work)*3/total;
     }
     void Scenery(){
-        foreach(var g in houses.Values)Destroy(g);houses.Clear();ports.Clear();mills.Clear();ClearBoats();
+        foreach(var g in houses.Values)Destroy(g);houses.Clear();ports.Clear();mills.Clear();crops.Clear();ClearBoats();
         var pixels=new Color32[768*608];
         for(int n=0;n<pixels.Length;n++)pixels[n]=new Color32(255,255,255,255);
         var pts=new List<V>();var tex=new List<Vector2>();var off=new List<Vector2>();var tris=new List<int>();var tint=new List<Color>();
@@ -143,7 +149,7 @@ namespace FoE {
             int k=a.ModelKind;
             bool ore=Settlement.Ore(k);
             if(ore&&s.CoveredDeposit(a))continue;
-            float width=ore?2.3f:k==0||k==10||k==Settlement.Centre?8.6f:k==Settlement.Academy?8f:k==8?6:k<3?5.6f:k==6?2.3f:k==7?1.94f:3.2f+(a.X*13+a.Y)%11*.12f;
+            float width=ore?2.3f:k==0||k==10||k==Settlement.Centre?8.6f:k==Settlement.Academy?8f:k==8?(mill==null?6:a.Foreign==0&&s.Fields?11:8):k<3?5.6f:k==6?2.3f:k==7?1.94f:3.2f+(a.X*13+a.Y)%11*.12f;
             V p=new V(a.X,Seat(a),-a.Y);
             // The shade map lies in the meadow's frame, 8 pixels to its cell.
             float r=width*5/(float)Settlement.Scale;
@@ -185,6 +191,7 @@ namespace FoE {
                 obj.transform.localPosition=p;houses.Add(a,obj);
                 var sails=Attach(obj.transform,"Крила",millSails,millSkin).transform;
                 sails.localPosition=MillHub;mills.Add(sails);
+                if(wheat!=null)Field(a,obj.transform,p);
             }else if(k==Settlement.Mine&&a.Ready&&mine!=null){
                 var obj=Attach(transform,Settlement.Names[k],mine,mineSkin).gameObject;
                 obj.transform.localPosition=p;houses.Add(a,obj);
@@ -355,7 +362,7 @@ namespace FoE {
         else preview.transform.localScale=V.one;
         previewSkin.color=previewOk?new Color(.82f,1,.82f,.62f):new Color(1,.5f,.45f,.58f);
         // Trodden earth: brown and soft-edged, with a thin rim at the edge of the plot.
-        float reach=k==8?4f:k==Settlement.Centre||k==Settlement.Academy?4.6f:k==Settlement.Mine?3.2f:3.1f;
+        float reach=k==8?(s.Fields?Settlement.FieldReach+.5f:4f):k==Settlement.Centre||k==Settlement.Academy?4.6f:k==Settlement.Mine?3.2f:3.1f;
         var rim=previewOk?new Color32(110,235,120,200):new Color32(240,90,70,210);
         var pts=new List<V>();var tint=new List<Color32>();var tris=new List<int>();
         const int Around=40;float[] rings={0,.35f,.7f,.92f,.97f,1.03f};
@@ -371,12 +378,29 @@ namespace FoE {
         }
         earth.Clear();earth.SetVertices(pts);earth.SetColors(tint);earth.SetTriangles(tris,0);earth.RecalculateBounds();
     }
+    // Tiles of wheat on every dry cell of the field, each at the height of its own ground. A neighbour's
+    // mill, which keeps to its plot, gets a single ring of wheat around it.
+    void Field(Place a,Transform mill,V p){
+        int reach=a.Foreign==0&&s.Fields?Settlement.FieldReach:a.Radius+1;
+        for(int j=a.Y-reach;j<=a.Y+reach;j++)for(int i=a.X-reach;i<=a.X+reach;i++){
+            if(Settlement.Distance(i,j,a)<=a.Radius||i<0||j<0||i>=Settlement.W||j>=Settlement.H||Settlement.Water(i,j))continue;
+            int cell=i+j*Settlement.W;bool cut=Settlement.Reaped(a,cell);
+            var tile=Attach(mill,"Поле",cut?stubble:wheat,fieldSkin);
+            tile.transform.localPosition=new V(i-a.X,Height(i,j)-p.y,a.Y-j);
+            tile.transform.localRotation=Quaternion.Euler(0,(i*7+j*3)%2*180,0);
+            crops.Add(new Crop{site=a,cell=cell,tile=tile.GetComponent<MeshFilter>(),cut=cut});
+        }
+    }
     void SyncModels(float dt){
         Winterize();SyncPreview();
         AnimateHarbour();
         // Ten turns a minute, as in the model's own animation.
         var turn=Quaternion.AngleAxis(-Time.time*60,MillAxis);
         foreach(var sails in mills)if(sails!=null)sails.localRotation=turn;
+        foreach(var c in crops){
+            bool cut=Settlement.Reaped(c.site,c.cell);
+            if(cut!=c.cut&&c.tile!=null){c.cut=cut;c.tile.sharedMesh=cut?stubble:wheat;}
+        }
         int era=s.Era;
         int key=s.Sites.Count*7+era;
         foreach(var t in s.Towns)key=unchecked(key*31+t.Level*5+(int)t.Status);
@@ -407,13 +431,15 @@ namespace FoE {
             var employer=s.Employer(u);
             if(!u.Soldier&&u.Job>=0&&u.Job<employer.Sites.Count&&!walking&&u.Path.Count==0&&u.Carry==0){
                 var site=employer.Sites[u.Job];
-                // The hammer builds, the pickaxe quarries stone and ore, the axe fells trees.
-                tool=!site.Ready?3:site.K==6||Settlement.Ore(site.K)?2:site.K>=3&&site.K<=5?1:0;
-                // One blow every 1.1 s with the axe, 1.5 s with the pick and 0.6 s with the hammer:
-                // a slow wind-up, then a quick strike; the blow lands as the phase wraps.
-                float period=tool==1?11:tool==2?15:6,phase=Mathf.Repeat((s.Tick+i*3+clock*10f)/period,1);
+                // The hammer builds, the pickaxe quarries stone and ore, the axe fells trees, the sickle reaps the field.
+                bool reaping=site.Ready&&Settlement.InField(site,Mathf.RoundToInt(dest.x),Mathf.RoundToInt(-dest.z));
+                tool=!site.Ready?3:site.K==6||Settlement.Ore(site.K)?2:site.K>=3&&site.K<=5?1:reaping?4:0;
+                // One blow every 1.1 s with the axe, 1.5 s with the pick, 0.9 s with the sickle and 0.6 s
+                // with the hammer: a slow wind-up, then a quick strike; the blow lands as the phase wraps.
+                float period=tool==1?11:tool==2?15:tool==4?9:6,phase=Mathf.Repeat((s.Tick+i*3+clock*10f)/period,1);
                 swing=Mathf.SmoothStep(0,1,phase<.68f?1-phase/.68f:(phase-.68f)/.32f);since=phase*period/10;
-                pose.angle=Mathf.Atan2(site.X-dest.x,-site.Y-dest.z)*Mathf.Rad2Deg;
+                // Reapers work along the rows, outward from the mill; everyone else faces the work.
+                pose.angle=reaping?(dest.x>=site.X?90:270):Mathf.Atan2(site.X-dest.x,-site.Y-dest.z)*Mathf.Rad2Deg;
             }
             V p=pose.pos;p.y=Height(p.x,-p.z);
             if(u.Soldier){

@@ -50,7 +50,8 @@ namespace FoE {
         if(s.People.Any(u=>u.Selected&&u.Soldier)&&s.Raiders.Any(u=>guards.ContainsKey(u)&&Vector2.Distance(m,GuardPoint(u,1))<22))return Pointer.Attack;
         if(!s.People.Any(u=>u.Selected&&!u.Soldier))return Pointer.Arrow;
         var hit=display.LastOrDefault(a=>a.place!=null&&a.box.Contains(m));
-        if(hit==null||hit.place.Foreign!=0)return Pointer.Arrow;
+        if(hit==null){var cell=Cell(m);return s.FieldAt(cell.x,cell.y)>=0?Pointer.Reap:Pointer.Arrow;}
+        if(hit.place.Foreign!=0)return Pointer.Arrow;
         var p=hit.place;
         if(!p.Ready||p.Harm>0&&Settlement.Breakable(p))return Pointer.Build;
         if(!p.Source&&p.K!=Settlement.Mine)return Pointer.Arrow;
@@ -205,7 +206,7 @@ namespace FoE {
         var first=new Rect(box.x+10,box.y+36,126,62);
         if(!a.Ready||!Settlement.Trains(a)&&a.K!=9&&a.K!=Settlement.Mine){
             string about=!a.Ready?"Будується: "+(100-100*a.Work/Settlement.BuildWork(a.K))+"%. Знесення поверне все витрачене":
-                a.K==1?"Житло на 5 людей":a.K==2?"Склад: сюди носять здобич":a.K==8?"Млин дає їжу з пшеничного поля навколо":a.K==Settlement.Foundry?"Ливарня виплавляє бронзу":a.K==Settlement.Academy?"Академія наук відкриває дерево технологій (5)":a.K==Settlement.Lodge?"Мисливці полюють на оленів у радіусі "+Settlement.LodgeReach+" клітинок: виберіть робітників і ПКМ по оленях":a.K==Settlement.Fishery?"Рибальня дає рибу без кінця: виберіть робітників і ПКМ по ній. Узимку улов менший":a.K==Settlement.Sawmill?"Лісопилка ріже "+Settlement.SawWood+" деревини на "+Settlement.SawPlanks+" дошки за 20 с. Останні "+Settlement.SawReserve+" деревини лишаються на будівництво":"";
+                a.K==1?"Житло на 5 людей":a.K==2?"Склад: сюди носять здобич":a.K==8?"Млин дає їжу з пшеничного поля навколо: виберіть селян і ПКМ по полю, вони розійдуться по ньому жати":a.K==Settlement.Foundry?"Ливарня виплавляє бронзу":a.K==Settlement.Academy?"Академія наук відкриває дерево технологій (5)":a.K==Settlement.Lodge?"Мисливці полюють на оленів у радіусі "+Settlement.LodgeReach+" клітинок: виберіть робітників і ПКМ по оленях":a.K==Settlement.Fishery?"Рибальня дає рибу без кінця: виберіть робітників і ПКМ по ній. Узимку улов менший":a.K==Settlement.Sawmill?"Лісопилка ріже "+Settlement.SawWood+" деревини на "+Settlement.SawPlanks+" дошки за 20 с. Останні "+Settlement.SawReserve+" деревини лишаються на будівництво":"";
             if(a.Ready&&a.Harm>0)about="Пошкоджено на "+(100*a.Harm/Settlement.BuildWork(a.K))+"%. Виберіть робітників і ПКМ по будівлі: ремонт коштує 1 деревину за 10 міцності";
             Label(new Rect(box.x+12,box.y+40,box.width-24,44),about,14,Color.white,false);
             Label(new Rect(box.x+12,box.y+88,box.width-24,44),"Знесена споруда повертає половину деревини й каменю, недобудована — усе",12,muted,false);
@@ -618,7 +619,7 @@ namespace FoE {
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"beta 3.3   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"beta 3.4   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         float bw=(r.width-16)/3;

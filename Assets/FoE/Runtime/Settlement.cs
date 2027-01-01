@@ -23,6 +23,8 @@ namespace FoE {
     [System.ComponentModel.DefaultValue(0)] public int Harm;
     // Ticks a felled tree has spent growing back.
     [System.ComponentModel.DefaultValue(0)] public int Grow;
+    // Cells of a mill's field already reaped, oldest first; null while the whole field stands ripe.
+    public List<int> Stubble;
     public bool Ready {get{return Work==0;}}
     public int Radius {get{return K==Settlement.Deer?0:K==Settlement.Port?4:K==0||K==10||K==Settlement.Academy?3:Settlement.Ore(K)?0:K>=11||K==1||K==2||K==9||K==8?2:0;}}
     public bool Source {get{return (K>=3&&K<=8||Settlement.Ore(K)||K==Settlement.Fishery||K==Settlement.Deer)&&Ready&&Left>0;}}
@@ -98,6 +100,35 @@ namespace FoE {
     // within LodgeReach; they breed back while any are left. A fishery stands on the riverbank and
     // never runs dry, though in winter only half a catch comes through the ice.
     public const int Lodge=21,Fishery=22,Deer=23,LodgeReach=14,Herd=60,Calving=300,ShoreReach=4;
+    // A mill stands in its wheat: the field reaches FieldReach cells from its centre around the 5 × 5 plot.
+    // Peasants sent to the mill or its field spread over it, each reaping a cell of their own, which is
+    // left as stubble. At most half the field lies reaped: then the oldest stubble grows back, and
+    // every spring the whole field stands ripe again. The neighbouring towns' own mills keep to their plot.
+    public const int FieldReach=5;
+    public static bool InField(Place a,int x,int y){int d=Distance(x,y,a);return a.K==8&&d>a.Radius&&d<=FieldReach;}
+    public static int FieldCells {get{return (2*FieldReach+1)*(2*FieldReach+1)-25;}}
+    public bool Fields {get{return World==null;}}
+    // How far a building keeps others away: a mill with its field, everything else its plot.
+    public int Span(Place a){return a.K==8&&a.Foreign==0&&Fields?FieldReach:a.Radius;}
+    // The own finished mill whose field or plot holds (x, y), or -1.
+    public int FieldAt(int x,int y){
+        if(!Fields)return -1;
+        return Sites.FindIndex(a=>a.K==8&&a.Ready&&a.Foreign==0&&Distance(x,y,a)<=FieldReach);
+    }
+    public static bool Reaped(Place a,int cell){return a.Stubble!=null&&a.Stubble.Contains(cell);}
+    void Reap(Place a,int cell){
+        if(!InField(a,cell%W,cell/W)||Reaped(a,cell))return;
+        if(a.Stubble==null)a.Stubble=new List<int>();
+        a.Stubble.Add(cell);
+        if(a.Stubble.Count>FieldCells/2)a.Stubble.RemoveAt(0);
+    }
+    // The field around a new mill: on own dry land, clear of buildings, deposits and herds.
+    // Trees, rocks and bushes on it are cleared when the mill is laid out.
+    bool FieldFree(int x,int y){
+        if(x-FieldReach<1||y-FieldReach<1||x+FieldReach>=W-1||y+FieldReach>=H-1)return false;
+        for(int j=y-FieldReach;j<=y+FieldReach;j++)for(int i=x-FieldReach;i<=x+FieldReach;i++)if(Riverside(i,j)||!CanOwn(i,j))return false;
+        return !Sites.Any(a=>Exists(a)&&!(a.K>=3&&a.K<=7)&&Distance(x,y,a)<=FieldReach+Span(a));
+    }
     public bool Hunted(Place a){return a.K==Deer&&Sites.Any(l=>l.K==Lodge&&l.Ready&&Distance(l.X,l.Y,a)<=LodgeReach);}
     // A fishery's plot must have the river within reach of its edge.
     public static bool Shore(int x,int y){
@@ -342,7 +373,7 @@ namespace FoE {
         for(int depth=-2;depth<=2;depth++)for(int side=-PortWing;side<=PortWing;side++){
             int i=x+dx*depth-dy*side,j=y+dy*depth+dx*side;
             if(Water(i,j))continue;
-            if(!CanOwn(i,j)||Sites.Any(a=>Exists(a)&&!(a.K>=3&&a.K<=7)&&Distance(i,j,a)<=a.Radius+1))return false;
+            if(!CanOwn(i,j)||Sites.Any(a=>Exists(a)&&!(a.K>=3&&a.K<=7)&&Distance(i,j,a)<=Span(a)+1))return false;
             if(People.Concat(Raiders).Any(a=>Math.Abs(a.X-i)<1&&Math.Abs(a.Y-j)<1))return false;
         }
         // Probe the existing navigation grid without changing any orders.
@@ -352,6 +383,7 @@ namespace FoE {
     }
     public bool CanPlace(int k,int x,int y){
         if(k==Port)return PortPlot(x,y);
+        if(k==8&&Fields)return Fit(x,y)&&FieldFree(x,y);
         if(k!=Mine)return Fit(x,y);
         int d=OreAt(x,y);return d>=0&&FitMine(Sites[d].X,Sites[d].Y);
     }
@@ -369,7 +401,7 @@ namespace FoE {
     static bool Wild(int k){return k>=3&&k<=7||Ore(k)||k==Deer;}
     bool FitMine(int x,int y){
         if(World==null&&Sites.Any(a=>a.Foreign!=0&&Distance(x,y,a)<=a.Radius+2))return false;
-        if(!CanOwn(x,y)||x<3||x>=W-3||y<3||y>=H-3||Sites.Any(a=>Exists(a)&&!Wild(a.K)&&Distance(x,y,a)<=a.Radius+2))return false;
+        if(!CanOwn(x,y)||x<3||x>=W-3||y<3||y>=H-3||Sites.Any(a=>Exists(a)&&!Wild(a.K)&&Distance(x,y,a)<=Span(a)+2))return false;
         if(People.Any(a=>!a.Inside&&Math.Abs(a.X-x)<2.6&&Math.Abs(a.Y-y)<2.6))return false;
         for(int i=x-2;i<=x+2;i++)for(int j=y-2;j<=y+2;j++)if(Riverside(i,j))return false;
         return true;
@@ -377,7 +409,7 @@ namespace FoE {
     // The water and a cell of bank on either side, where nothing is built.
     static bool Riverside(int x,int y){if(Landform>=0){for(int j=y-1;j<=y+1;j++)for(int i=x-1;i<=x+1;i++)if(WetAt(i,j))return true;return false;}double px=PX(x),b=Bank(PY(y));return px>=b-1/Scale&&px<b+6+1/Scale;}
     public bool Fit(int x,int y){
-        if(!CanOwn(x,y)||x<3||x>=W-3||y<3||y>=H-3||Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius+2))return false;
+        if(!CanOwn(x,y)||x<3||x>=W-3||y<3||y>=H-3||Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=Span(a)+2))return false;
         if(People.Any(a=>Math.Abs(a.X-x)<2.6&&Math.Abs(a.Y-y)<2.6))return false;
         for(int i=x-2;i<=x+2;i++)for(int j=y-2;j<=y+2;j++)if(Riverside(i,j))return false;
         return true;
@@ -449,6 +481,11 @@ namespace FoE {
             if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
             foreach(var a in Sites)if(a.K>=3&&a.K<=7&&Distance(x,y,a)<=PortWing)a.Left=0;
         }else if(!Fit(x,y)){Notice="Потрібна вільна ділянка 5 × 5";return false;}
+        else if(k==8&&Fields){
+            if(!FieldFree(x,y)){Notice="Млину потрібна вільна суха ділянка 11 × 11 для поля";return false;}
+            if(Wood<Cost[k]){Notice="Бракує будівельних матеріалів";return false;}
+            foreach(var a in Sites)if(a.K>=3&&a.K<=7&&Distance(x,y,a)<=FieldReach)a.Left=0;
+        }
         if(k==Fishery&&!Shore(x,y)){Notice="Рибальню ставлять на березі річки";return false;}
         if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
         Wood-=Cost[k];Stone-=StoneCost(k);Add(k,x,y);Sites.Last().Work=BuildWork(k);
@@ -471,7 +508,7 @@ namespace FoE {
         var a=Sites[i];
         if(a.K==Mine)Release(i);
         foreach(var u in People)if(u.Job==i&&u.Carry==0)Idle(u);else if(u.Job==i)u.Job=-1;
-        a.Boat=null;a.K=Razed;a.Work=0;a.Queue=0;a.Melt=0;a.Dig=0;a.Rally=-1;a.Harm=0;
+        a.Boat=null;a.Stubble=null;a.K=Razed;a.Work=0;a.Queue=0;a.Melt=0;a.Dig=0;a.Rally=-1;a.Harm=0;
         if(PreferredBarracks==i)PreferredBarracks=-1;
     }
     // A raider at the heart of the settlement also batters the nearest own building within reach.
@@ -531,7 +568,7 @@ namespace FoE {
         // Felled groves grow back in five minutes, except in winter and where something now stands.
         if(Tick%10==0&&!Winter)foreach(var a in Sites){
             if(a.K<3||a.K>5||a.Left>0||(a.Grow+=10)<RegrowTime)continue;
-            if(Sites.Any(b=>b!=a&&b.Radius>0&&Exists(b)&&Distance(a.X,a.Y,b)<=b.Radius)||People.Any(u=>Cell(u)==a.X+a.Y*W)){a.Grow=RegrowTime-100;continue;}
+            if(Sites.Any(b=>b!=a&&b.Radius>0&&Exists(b)&&Distance(a.X,a.Y,b)<=Span(b))||People.Any(u=>Cell(u)==a.X+a.Y*W)){a.Grow=RegrowTime-100;continue;}
             a.Left=TreeWood;a.Grow=0;
         }
         // Herds that are still there breed back, except in winter.
@@ -602,6 +639,9 @@ namespace FoE {
         var grid=Grid();var q=new Queue<int>();var prev=new int[grid.Length];
         int start=Cell(u);q.Enqueue(start);grid[start]=true;
         var site=probe??(dest>=0?Sites[dest]:null);
+        // Reapers spread over a finished mill's field, each to a ripe cell no one else has taken.
+        bool reap=probe==null&&site!=null&&site.K==8&&site.Ready&&site.Harm==0&&site.Foreign==0&&Fields;
+        int stubble=-1;
         var reserved=new HashSet<int>();
         if(site!=null&&probe==null)foreach(var b in People)
             if(b!=u&&b.Destination==dest)reserved.Add(b.Path.Count>0?b.Path.Last():Cell(b));
@@ -610,7 +650,13 @@ namespace FoE {
         while(q.Count>0){
             int p=q.Dequeue();
             if(reached!=null)reached[p]=true;
-            if(site==null?p==-dest-2:Distance(p%W,p/W,site)<=site.Radius+1){
+            if(reap){
+                if(InField(site,p%W,p/W)){
+                    if(reserved.Contains(p)){if(fallback<0)fallback=p;}
+                    else if(!Reaped(site,p))return Commit(u,start,p,prev);
+                    else if(stubble<0)stubble=p;
+                }
+            }else if(site==null?p==-dest-2:Distance(p%W,p/W,site)<=site.Radius+1){
                 if(probe!=null)return true;
                 if(reserved.Contains(p)){if(fallback<0)fallback=p;if(reserved.Count>=8*(site.Radius+1))return Commit(u,start,p,prev);}
                 else return Commit(u,start,p,prev);
@@ -621,6 +667,7 @@ namespace FoE {
                 grid[b]=true;prev[b]=p;q.Enqueue(b);
             }
         }
+        if(stubble>=0)return Commit(u,start,stubble,prev);
         if(fallback>=0)return Commit(u,start,fallback,prev);
         if(probe!=null)return false;
         Idle(u);Notice="Шлях перекрито";return false;
@@ -643,6 +690,7 @@ namespace FoE {
     public void Command(int x,int y,int site){
         if(x<0||x>=W||y<0||y>=H)return;
         if(Selected==0){Notice="Виберіть людей лівою кнопкою";return;}
+        if(site<0)site=FieldAt(x,y);
         // Ore under a mine is dug from inside it.
         if(site>=0&&Sites[site].Foreign!=0)site=-1;
         if(site>=0&&Ore(Sites[site].K)&&MineOver(Sites[site])>=0&&Sites[MineOver(Sites[site])].Ready)site=MineOver(Sites[site]);
@@ -990,6 +1038,7 @@ namespace FoE {
         if(Winter){Note(Landform<0?"Зима: річка замерзла. Її можна перейти будь-де, і ворог теж":"Зима: вода замерзла. Її можна перейти будь-де, і ворог теж");return;}
         if(Season!=0){Note(Seasons[Season]);return;}
         Note("Весна: лід скресає. Переправа знову лише бродами");
+        foreach(var a in Sites)a.Stubble=null;
         // Whoever is on the ice steps onto the nearer bank, and every march is planned again without the ice.
         foreach(var u in People.Concat(Raiders)){
             if(u.Inside)continue;
@@ -1127,7 +1176,9 @@ namespace FoE {
             }else if(Spent(a))Retarget(u,a.K);
             else if(!a.Source||Ore(a.K)&&!Minable(a)||a.K==Deer&&!Hunted(a))Idle(u);
             else if(++u.Action>=30){
-                u.Action=0;u.Kind=a.K;u.Carry=Math.Min(a.Left,a.K==Deer?12:a.K==Fishery?(Winter?5:10):a.K==8?(Known(3)?15:10):Ore(a.K)?(Known(1)?5:4):Known(8)?12:Known(1)?7:5);a.Left-=u.Carry;Return(u);
+                u.Action=0;u.Kind=a.K;u.Carry=Math.Min(a.Left,a.K==Deer?12:a.K==Fishery?(Winter?5:10):a.K==8?(Known(3)?15:10):Ore(a.K)?(Known(1)?5:4):Known(8)?12:Known(1)?7:5);a.Left-=u.Carry;
+                if(a.K==8&&Fields)Reap(a,Cell(u));
+                Return(u);
             }
         }
     }
@@ -1169,6 +1220,10 @@ namespace FoE {
             if(s.Copper<0||s.Tin<0||s.Bronze<0||s.Gold<0||s.Planks<0)throw new InvalidDataException();
             s.TaxLevel=Math.Max(0,Math.Min(2,s.TaxLevel));
             foreach(var a in s.Sites)if(a.Grow<0||a.Grow>RegrowTime)a.Grow=0;
+            foreach(var a in s.Sites)if(a.Stubble!=null){
+                a.Stubble=a.Stubble.Where(c=>c>=0&&c<W*H&&InField(a,c%W,c/W)).Distinct().Take(FieldCells/2).ToList();
+                if(a.Stubble.Count==0)a.Stubble=null;
+            }
             if(s.PreferredBarracks<0||s.PreferredBarracks>=s.Sites.Count||s.Sites[s.PreferredBarracks].Rally<0)s.PreferredBarracks=-1;
             foreach(var town in s.Towns){
                 if(town.DealOffer<-1||town.DealOffer>Offers-1)town.DealOffer=-1;

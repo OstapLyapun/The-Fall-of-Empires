@@ -276,23 +276,23 @@ namespace FoE {
     // Where the hands hold a tool during its swing: the grip point, the haft direction from the grip
     // to the head, and the direction the striking edge faces, which is the way the head travels.
     // Tool 1 is the axe, chopped level from over the right shoulder into the trunk; 2 the pickaxe,
-    // brought down overhead onto the rock; 3 the hammer, short strokes low in front of a crouch.
-    // swing 0 is wound up, 1 the blow.
+    // brought down overhead onto the rock; 3 the hammer, short strokes low in front of a crouch;
+    // 4 the sickle, swept low from right to left through the wheat. swing 0 is wound up, 1 the blow.
     // Per tool: grip wound up and at the blow, the plane of the swing (up and forward axes) and
     // the arc in radians from the up axis toward the forward one.
-    static readonly V[] grips={new V(.42f,1.45f,-.12f),new V(.02f,1f,.42f),new V(.18f,1.72f,.04f),new V(.05f,.8f,.46f),new V(.2f,.92f,.28f),new V(.15f,.6f,.48f)};
-    static readonly V[] planes={new V(.4f,.92f,0),new V(-.42f,0,.91f),new V(0,1,0),new V(0,0,1),new V(0,1,0),new V(0,0,1)};
-    static readonly float[] arcs={-.55f,1.62f,-.6f,2.25f,-.35f,2.1f};
-    public static readonly float[] Reach={0,.64f,.64f,.34f};
+    static readonly V[] grips={new V(.42f,1.45f,-.12f),new V(.02f,1f,.42f),new V(.18f,1.72f,.04f),new V(.05f,.8f,.46f),new V(.2f,.92f,.28f),new V(.15f,.6f,.48f),new V(.4f,.52f,.36f),new V(-.18f,.44f,.5f)};
+    static readonly V[] planes={new V(.4f,.92f,0),new V(-.42f,0,.91f),new V(0,1,0),new V(0,0,1),new V(0,1,0),new V(0,0,1),new V(1,-.25f,0),new V(0,-.25f,1)};
+    static readonly float[] arcs={-.55f,1.62f,-.6f,2.25f,-.35f,2.1f,.5f,2.4f};
+    public static readonly float[] Reach={0,.64f,.64f,.34f,.15f};
     public static void Hold(V p,float angle,float swing,int tool,out V grip,out V axis,out V edge){
-        var q=Quaternion.Euler(0,angle,0);int i=Mathf.Clamp(tool,1,3)-1;
+        var q=Quaternion.Euler(0,angle,0);int i=Mathf.Clamp(tool,1,4)-1;
         V u=planes[2*i].normalized,f=planes[2*i+1].normalized;
         float arc=Mathf.Lerp(arcs[2*i],arcs[2*i+1],swing);
         V g=V.Lerp(grips[2*i],grips[2*i+1],swing)+(f*.1f+u*.06f)*Mathf.Sin(swing*Mathf.PI);
         grip=p+q*g;axis=q*(u*Mathf.Cos(arc)+f*Mathf.Sin(arc));edge=q*(f*Mathf.Cos(arc)-u*Mathf.Sin(arc));
     }
-    // What a peasant model holds: the axe or the hammer (the pickaxe is its own textured model),
-    // chips flying from the blow for a moment after it lands, the load on the back and the ring.
+    // What a peasant model holds: the axe, the hammer or the sickle (the pickaxe is its own textured
+    // model), chips or straw flying from the blow for a moment after it lands, the load on the back and the ring.
     // since is the time in seconds since the last blow.
     public void Gear(V p,float angle,float swing,int tool,float since,bool loaded,bool selected){
         V z=Quaternion.Euler(0,angle,0)*fwd;
@@ -307,11 +307,22 @@ namespace FoE {
                 Beam(grip-axis*.08f,head,.024f,oak,5);
                 Beam(head-edge*.09f,head+edge*.09f,.055f,0x4d5154,6);
             }
+        }else if(tool==4){
+            // A short handle and a blade curving from it towards the stroke, its inner edge hooking the stalks.
+            V grip,axis,edge;Hold(p,angle,swing,tool,out grip,out axis,out edge);
+            V head=grip+axis*Reach[tool];
+            Beam(grip-axis*.05f,head,.034f,oak,5);
+            const float R=.12f;V last=head;
+            for(int j=1;j<=6;j++){
+                float t=j*Mathf.PI*.9f/6;
+                V next=head+axis*(R*Mathf.Sin(t))+edge*(R*(1-Mathf.Cos(t)));
+                Beam(last,next,.028f-.003f*j,0xb4bcc1,4);last=next;
+            }
         }
         if(tool!=0&&since<.45f){
             V grip,axis,edge;Hold(p,angle,1,tool,out grip,out axis,out edge);
             V hit=grip+axis*Reach[tool];hit.y=Mathf.Max(hit.y,p.y+.08f);
-            int col=tool==1?0xd9b27a:tool==2?0x8d8a84:0xb59a72;
+            int col=tool==1?0xd9b27a:tool==2?0x8d8a84:tool==4?0xe3c46a:0xb59a72;
             for(int j=0;j<6;j++){
                 float a=j*2.4f+p.x*3.1f+p.z*1.7f,speed=1.1f+.35f*(j%3);
                 V dir=Quaternion.AngleAxis(a*57.3f,up)*(z*.35f+V.Cross(up,z)*.9f)+up*(1.2f+.3f*(j%2));
