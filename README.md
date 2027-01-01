@@ -1,16 +1,16 @@
-# The Fall of Empires — Олов’яний брід beta 1.2 (Unity)
+# The Fall of Empires — Олов’яний брід beta 1.3 (Unity)
 
 ## Завантажити гру для Windows x64
 
-**[Завантажити The Fall of Empires beta 1.2 (.zip, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.2-Windows.zip)**
+**[Завантажити The Fall of Empires beta 1.3 (.zip, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.3-Windows.zip)**
 
-Розпакуйте архів. Відкрийте теку `TheFallOfEmpires-beta-1.2` і запустіть `TheFallOfEmpires.exe`. Не переміщуйте його окремо від інших файлів теки. Unity Hub не потрібен.
+Розпакуйте архів. Відкрийте теку `TheFallOfEmpires-beta-1.3` і запустіть `TheFallOfEmpires.exe`. Не переміщуйте його окремо від інших файлів теки. Unity Hub не потрібен.
 
-Та сама гра одним файлом: [beta 1.2 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.2-Windows.exe). Під час першого запуску EXE розпаковує гру в `%LOCALAPPDATA%\TheFallOfEmpires\Windows` і відкриває її. Для повторного запуску використовуйте той самий EXE.
+Та сама гра одним файлом: [beta 1.3 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.3-Windows.exe). Під час першого запуску EXE розпаковує гру в `%LOCALAPPDATA%\TheFallOfEmpires\Windows` і відкриває її. Для повторного запуску використовуйте той самий EXE.
 
 Деякі антивіруси, зокрема Захисник Windows, блокують цей EXE як вірус. Він не має цифрового підпису й сам розпаковує та запускає гру, а так поводяться й шкідливі завантажувачі. Якщо EXE блокується, завантажте ZIP.
 
-Це переносна версія зі скриптами та моделями beta 1.2 і програвачем Unity від 0.15. Нові версії тепер нумеруються як beta 1.0, beta 1.1 і далі. Файли не мають цифрового підпису. [Код програми запуску](Downloads/Launcher.cs). Попередні версії: [beta 1.1 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.1-Windows.exe), [beta 1.0 (.exe, 61 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.0-Windows.exe), [0.18 (.exe, 60 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.18-Windows.exe), [0.17 (.exe, 50 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.17-Windows.exe), [0.16 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.16-Windows.exe).
+Це переносна версія зі скриптами та моделями beta 1.3 і програвачем Unity від 0.15. Нові версії тепер нумеруються як beta 1.0, beta 1.1 і далі. Файли не мають цифрового підпису. [Код програми запуску](Downloads/Launcher.cs). Попередні версії: [beta 1.2 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.2-Windows.exe), [beta 1.1 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.1-Windows.exe), [beta 1.0 (.exe, 61 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.0-Windows.exe), [0.18 (.exe, 60 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.18-Windows.exe), [0.17 (.exe, 50 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.17-Windows.exe), [0.16 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.16-Windows.exe).
 
 ## План розробки
 
@@ -19,6 +19,18 @@
 Це початковий план від проєктування до релізу. Згадка про етап 0 і приблизні строки стосуються моменту написання документа.
 
 [П’ять етапів прототипу й критерії готовності](Docs/ROADMAP-UA.md) · [Документ ігрового дизайну (.docx)](Docs/The-Fall-of-Empires-GDD-UA.docx)
+
+## Нове в beta 1.3
+
+Ця версія завершує етап 4 плану прототипу, «Конфлікт». Критерій етапу: завершити дві партії, в одній укласти перемир’я, в іншій захопити склад і відбити контратаку.
+
+**Контратака.** Місто, захоплене облогою, не здається одразу. Через 30 секунд із-за нього, зі сходу, виходять уцілілі мушкетери. Їх стільки, скільки рівень міста плюс один. Вони йдуть на захоплений склад, а якщо складу не було, то на фортецю. Підведіть військо до укріплення й розбийте загін. Тоді з’явиться повідомлення «Контратаку відбито», і місто остаточно ваше.
+
+Якщо біля укріплення немає ваших воїнів, ворог за 10 секунд відбиває місто. Склад, житла й казарма повертаються до нього, його загін знову стає гарнізоном, і війна триває. Ваші воїни поруч зупиняють відлік, поки вони там стоять.
+
+У раді (P) біля захопленого міста видно відлік до контратаки. Під час бою там показано, на скільки відсотків ворог уже відбив місто.
+
+Перемогу тепер зараховують лише тоді, коли відбито контратаки в усіх захоплених містах.
 
 ## Нове в beta 1.2
 

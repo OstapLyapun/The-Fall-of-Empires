@@ -142,9 +142,9 @@ namespace FoE {
             Label(new Rect(x+10,y+2,139,24),t.Name,16,ivory,false,true);
             Label(new Rect(x+149,y+3,69,22),"Рівень "+t.Level,12,muted,true);
             Fill(new Rect(x+219,y+4,121,21),iron);
-            string status=t.State+(t.Status==Treaty.Truce?"  "+((t.Until-s.Tick+9)/10)+" с":"");
+            string status=t.State+(t.Status==Treaty.Truce?"  "+((t.Until-s.Tick+9)/10)+" с":t.Status==Treaty.Owned&&t.Counter>s.Tick?"  "+((t.Counter-s.Tick+9)/10)+" с":"");
             Label(new Rect(x+219,y+4,121,21),status,12,banner,true,true);
-            Label(new Rect(x+9,y+26,332,22),t.Status==Treaty.Owned?"Кожні 10 с    +5 їжі   +4 дерева   +1 каменю":"Запаси "+t.Stock+"    Резерв "+t.Reserve+"    Мури "+t.Walls+"    Облога "+t.Siege+"%",12,ivory);
+            Label(new Rect(x+9,y+26,332,22),t.Status==Treaty.Owned&&t.Counter<0?"Ворог біля укріплення. Відбиває місто: "+t.Siege+"%":t.Status==Treaty.Owned?"Кожні 10 с    +5 їжі   +4 дерева   +1 каменю":"Запаси "+t.Stock+"    Резерв "+t.Reserve+"    Мури "+t.Walls+"    Облога "+t.Siege+"%",12,ivory);
             if(t.Siege>0)Fill(new Rect(x+4,y+49,340*Mathf.Clamp01(t.Siege/100f),2),brass);
             if(market){MarketRow(t,x,y);continue;}
             if(Button(new Rect(x,y+56,94,32),"Оглянути")){center=new V(t.X+6,0,-t.Y);zoom=14;yaw=0;}

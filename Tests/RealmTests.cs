@@ -31,7 +31,13 @@ class RealmTests {
  s.Negotiate(b,Treaty.Ally);s.Negotiate(a,Treaty.War);s.March(a);
  Run(s,500);
  Console.WriteLine("Troops "+s.Troops+" enemies "+s.Raiders.Count+" siege "+a.Siege+" state "+a.State);
- Check(a.Status==Treaty.Owned&&s.Won,"allied victory");
+ Check(a.Status==Treaty.Owned&&!s.Won&&a.Counter>s.Tick,"captured, counterattack ahead");
+ Run(s,Settlement.CounterDelay);Check(a.Counter==-1&&s.Raiders.Count>0&&s.Raiders.All(e=>e.Origin==1&&e.Job==s.Stronghold(a)),"counterattack on the stronghold");
+ // The army goes round to meet the counterattack at the stronghold.
+ var g=s.Sites[s.Stronghold(a)];foreach(var u in s.People)u.Selected=u.Soldier;s.Command(g.X+g.Radius+3,g.Y,-1);
+ for(int i=0;i<2000&&a.Counter!=0;i++)s.Step();
+ Console.WriteLine("Troops "+s.Troops+" enemies "+s.Raiders.Count+" state "+a.State);
+ Check(a.Status==Treaty.Owned&&a.Counter==0&&s.Raiders.Count==0&&s.Won,"counterattack beaten, allied victory");
  Check(s.CanOwn(a.X-7,a.Y),"territory");
  s.Save(path);s=Settlement.Load(path);File.Delete(path);
  Check(s.Won&&s.Towns.Count==2,"victory save");
@@ -46,8 +52,21 @@ class RealmTests {
     s.Negotiate(t,Treaty.War);
     for(int i=0;i<7;i++)s.People.Add(new Villager{Musket=true,Soldier=true,X=t.X-6,Y=t.Y+i-3});
     Run(s,260);Check(t.Status==Treaty.Owned,"capture "+t.Name);
+    Run(s,Settlement.CounterDelay+1);var h=s.Sites[s.Stronghold(t)];foreach(var u in s.People)u.Selected=u.Soldier;s.Command(h.X+h.Radius+3,h.Y,-1);
+    for(int i=0;i<3000&&t.Counter!=0;i++)s.Step();Check(t.Status==Treaty.Owned&&t.Counter==0,"held "+t.Name);
  }
  Check(s.Won,"solo victory");
+ // Left unguarded, the captured town is retaken and the war goes on.
+ s=Settlement.New();a=s.Towns[0];b=s.Towns[1];
+ s.Negotiate(a,Treaty.War);
+ for(int i=0;i<7;i++)s.People.Add(new Villager{Musket=true,Soldier=true,X=a.X-6,Y=a.Y+i-3});
+ Run(s,260);Check(a.Status==Treaty.Owned,"capture for retake");
+ s.Save(path);s=Settlement.Load(path);File.Delete(path);a=s.Towns[0];
+ Check(a.Counter>s.Tick,"counterattack saved");
+ s.People.RemoveAll(u=>u.Soldier);
+ for(int i=0;i<2000&&a.Status==Treaty.Owned;i++)s.Step();
+ Check(a.Status==Treaty.War&&a.Reserve>0&&!s.Raiders.Any(e=>e.Origin==1)&&!s.CanOwn(a.X-7,a.Y),"unguarded town retaken");
+ Check(s.Sites.Where(x=>a.Dist(x.X,x.Y)<=9).All(x=>x.K!=1&&x.K!=2&&x.K!=9),"buildings back to the enemy");
  s=Settlement.New();a=s.Towns[0];b=s.Towns[1];
  Check(!s.Exchange(a,3)&&a.Stock==10,"invalid offer");
  s.Wood=14;Check(!s.Exchange(a,0)&&s.Wood==14&&a.Stock==10,"unaffordable");
