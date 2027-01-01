@@ -333,7 +333,7 @@ namespace FoE {
         "Рибальня   •   30 деревини   •   ставиться на березі, риба не вичерпується, узимку улов удвічі менший",
         "Лісопилка   •   40 деревини, 10 каменю   •   3 деревини → 2 дошки за 20 с, останні 30 деревини не чіпає",
         "Ринок   •   60 деревини, 20 каменю   •   продаж і купівля їжі, деревини, каменю й дощок за гроші",
-        "Порт   •   60 деревини, 20 каменю   •   на вільному березі біля води"};
+        "Порт   •   60 деревини, 20 каменю   •   на березі завширшки 9 клітинок, перед відкритою водою"};
     // The next step towards spearmen along the bronze road.
     string SpearRoad(){
         if(!s.Known(12))return "Наука → Гірництво → Лиття бронзи → Бронзові списи";
@@ -604,7 +604,7 @@ namespace FoE {
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"beta 3.1   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"beta 3.2   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         float bw=(r.width-16)/3;

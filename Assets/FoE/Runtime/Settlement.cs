@@ -23,7 +23,7 @@ namespace FoE {
     // Ticks a felled tree has spent growing back.
     [System.ComponentModel.DefaultValue(0)] public int Grow;
     public bool Ready {get{return Work==0;}}
-    public int Radius {get{return K==Settlement.Deer?0:K==0||K==10||K==Settlement.Academy?3:Settlement.Ore(K)?0:K>=11||K==1||K==2||K==9||K==8?2:0;}}
+    public int Radius {get{return K==Settlement.Deer?0:K==Settlement.Port?4:K==0||K==10||K==Settlement.Academy?3:Settlement.Ore(K)?0:K>=11||K==1||K==2||K==9||K==8?2:0;}}
     public bool Source {get{return (K>=3&&K<=8||Settlement.Ore(K)||K==Settlement.Fishery||K==Settlement.Deer)&&Ready&&Left>0;}}
     public string Resource {get{return K==6?"Камінь":K==7||K==8?"Їжа":K==Settlement.Fishery?"Риба":K==Settlement.Deer?"Дичина":K==14?"Мідь":K==15?"Олово":K==Settlement.Mine?"Руда":"Деревина";}}
  }
@@ -311,27 +311,39 @@ namespace FoE {
     // Ore can be dug once mining is known and a finished mine stands near the deposit.
     public bool Minable(Place a){return Ore(a.K)&&Known(12)&&Sites.Any(m=>m.K==Mine&&m.Ready&&Distance(m.X,m.Y,a)<=MineReach);}
     public bool NearOre(int x,int y){return Sites.Any(d=>Ore(d.K)&&d.Left>0&&Distance(x,y,d)<=MineReach);}
-    // Direction in quarter turns around Unity Y. The quay occupies dry land;
-    // the jetties project three cells beyond it. Ice still counts as water.
+    // Direction in quarter turns around Unity Y. The port is drawn to the size of the people: its quay,
+    // nine cells wide, stands two cells either side of the plot's row, and its jetties run out to
+    // PortReach over open water at least seven cells wide. Ice still counts as water.
+    public const int PortWing=4,PortReach=5;
     public static int PortFacing(int x,int y){
         int best=-1,score=0;
         for(int d=0;d<4;d++){
             int dx=d==1?1:d==3?-1:0,dy=d==0?-1:d==2?1:0;
             int wet=0;bool clear=true;
-            for(int depth=3;depth<=5;depth++)for(int side=-2;side<=2;side++){
+            for(int depth=-2;depth<=PortReach+2&&clear;depth++)for(int side=-PortWing;side<=PortWing;side++){
                 int i=x+dx*depth-dy*side,j=y+dy*depth+dx*side;
-                if(i>=0&&j>=0&&i<W&&j<H&&Water(i,j))wet++;
-                else if(Math.Abs(side)<=1||depth==4)clear=false;
+                bool inside=i>=0&&j>=0&&i<W&&j<H,water=inside&&Water(i,j);
+                // The back of the quay on dry land; its front may stand on piles over the shallows,
+                // and the shore may bend a cell either way before the open water.
+                if(depth<=0){if(!inside||water){clear=false;break;}}
+                else if(water)wet++;
+                else if(depth>=4&&depth<=PortReach&&Math.Abs(side)<PortWing){clear=false;break;}
             }
             if(clear&&wet>score){score=wet;best=d;}
         }
         return best;
     }
     bool PortPlot(int x,int y){
-        if(x<3||y<3||x>=W-3||y>=H-3||!CanOwn(x,y)||PortFacing(x,y)<0)return false;
-        for(int j=y-2;j<=y+2;j++)for(int i=x-2;i<=x+2;i++)if(Water(i,j))return false;
-        if(Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius+2))return false;
-        if(People.Concat(Raiders).Any(a=>Math.Abs(a.X-x)<2.6&&Math.Abs(a.Y-y)<2.6))return false;
+        if(x<3||y<3||x>=W-3||y>=H-3||!CanOwn(x,y))return false;
+        int d=PortFacing(x,y);if(d<0)return false;
+        int dx=d==1?1:d==3?-1:0,dy=d==0?-1:d==2?1:0;
+        // The quay keeps clear of other buildings and ore; trees, stones and bushes on it are cleared.
+        for(int depth=-2;depth<=2;depth++)for(int side=-PortWing;side<=PortWing;side++){
+            int i=x+dx*depth-dy*side,j=y+dy*depth+dx*side;
+            if(Water(i,j))continue;
+            if(!CanOwn(i,j)||Sites.Any(a=>Exists(a)&&!(a.K>=3&&a.K<=7)&&Distance(i,j,a)<=a.Radius+1))return false;
+            if(People.Concat(Raiders).Any(a=>Math.Abs(a.X-i)<1&&Math.Abs(a.Y-j)<1))return false;
+        }
         // Probe the existing navigation grid without changing any orders.
         var shore=new Place{K=Port,X=x,Y=y};
         foreach(var u in People)if(u.Selected&&!u.Soldier&&Route(new Villager{X=u.X,Y=u.Y},-1,null,shore))return true;
@@ -432,7 +444,9 @@ namespace FoE {
             if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
             foreach(var a in Sites)if(a.K>=3&&a.K<=7&&Distance(x,y,a)<=2)a.Left=0;
         }else if(k==Port){
-            if(!PortPlot(x,y)){Notice="Потрібен доступний берег 5 × 5 з виходом до води";return false;}
+            if(!PortPlot(x,y)){Notice="Потрібен вільний рівний берег завширшки 9 клітинок і відкрита вода перед ним";return false;}
+            if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
+            foreach(var a in Sites)if(a.K>=3&&a.K<=7&&Distance(x,y,a)<=PortWing)a.Left=0;
         }else if(!Fit(x,y)){Notice="Потрібна вільна ділянка 5 × 5";return false;}
         if(k==Fishery&&!Shore(x,y)){Notice="Рибальню ставлять на березі річки";return false;}
         if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
