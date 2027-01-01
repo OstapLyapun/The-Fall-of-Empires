@@ -1,9 +1,9 @@
-"""Bakes the stone windmill (Windmill.blend) and a wheat field around it into the game's model format.
+"""Bakes the stone windmill (Windmill.blend) on its yard into the game's model format.
 
 Run with Blender's Python module:  python windmill_bake.py   (pip install bpy==5.3.1)
 Windmill.blend holds the tower, cap, rotor and animated sails with PBR materials. This script adds
-the field procedurally: a trodden yard around the tower, a path to the door and four plots of wheat
-in furrowed rows. The game's shader reads one texture, so base colour and ambient occlusion are
+the plot under it: ploughed soil over the 5 x 5 cells and a trodden yard around the tower. The wheat
+around the plot is its own model of field tiles (field.py), laid out by the game. The game's shader reads one texture, so base colour and ambient occlusion are
 baked by Cycles into one atlas (Assets/FoE/Resources/MillSkin.png). The still parts go to Mill.bytes;
 the sails go to MillSails.bytes, around the hub, so the game turns them on the rotor's axis.
 The hub and the axis in game units are printed at the end for VillageScene.MillHub and MillAxis.
@@ -13,8 +13,8 @@ from PIL import Image
 HERE=os.path.dirname(os.path.abspath(__file__))
 R=os.path.join(HERE,'..','Assets','FoE','Resources')+os.sep
 SCALE=.55     # metres in the file to game units: the tower stands 5 units, under three people
-FIELD=7.0     # half the side of the field in metres: 3.9 units, about the old field picture
-YARD=5.0      # trodden earth around the tower
+FIELD=2.5/SCALE   # half the side of the plot: 2.5 units, the mill's 5 x 5 cells
+YARD=2.45/SCALE   # trodden earth around the tower, inside the plot
 bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE,'Windmill.blend'))
 sc=bpy.context.scene;sc.frame_set(1)
 sails=bpy.data.objects['Sails']
@@ -55,15 +55,6 @@ def noise(nt,scale,detail=6):
 def mix(nt,a,b,fac):
     m=nt.nodes.new('ShaderNodeMix');m.data_type='RGBA';m.blend_type='MULTIPLY'
     m.inputs['Factor'].default_value=fac;nt.links.new(a,m.inputs[6]);nt.links.new(b,m.inputs[7]);return m.outputs[2]
-def stalks(nt):
-    # Thin upright stripes: a wave across x and y, stretched tall.
-    w=nt.nodes.new('ShaderNodeTexWave');w.wave_type='BANDS';w.bands_direction='DIAGONAL'
-    w.inputs['Scale'].default_value=38;w.inputs['Distortion'].default_value=6;w.inputs['Detail'].default_value=3
-    c=nt.nodes.new('ShaderNodeTexCoord');m=nt.nodes.new('ShaderNodeMapping');m.inputs['Scale'].default_value=(1,1,.08)
-    nt.links.new(c.outputs['Object'],m.inputs['Vector']);nt.links.new(m.outputs['Vector'],w.inputs['Vector'])
-    return ramp(nt,w.outputs['Fac'],[(.25,(.62,.5,.32)),(.75,(1,1,1))])
-# Ripe wheat: gold in broad patches, with stalks drawn through it.
-wheat=material('M_Wheat',lambda nt:mix(nt,ramp(nt,noise(nt,5),[(.3,(.62,.45,.15)),(.7,(.9,.74,.34))]),stalks(nt),1))
 # Ploughed soil and the trodden yard.
 soil=material('M_Soil',lambda nt:ramp(nt,noise(nt,14),[(.3,(.2,.13,.07)),(.7,(.33,.23,.13))]))
 yard=material('M_Yard',lambda nt:ramp(nt,noise(nt,6),[(.3,(.36,.28,.18)),(.75,(.5,.41,.28))]))
@@ -78,36 +69,11 @@ def disc(r,z,mat,n=48):
     if mat not in mats:mats.append(mat)
     face=bm.faces.new([bm.verts.new((r*math.cos(a),r*math.sin(a),z)) for a in np.linspace(0,2*math.pi,n,endpoint=False)])
     face.material_index=mats.index(mat)
-random.seed(7)
 box(-FIELD,-FIELD,FIELD,FIELD,-.05,.03,soil)
 disc(YARD,.05,yard)
-PATH=1.1
-# Four plots of wheat: ridges in rows along x, cut back from the yard and the path to the door (-y).
-# Each ridge is one strip with a rounded, uneven top, so the rows read as standing wheat.
-def ridge(xs,y0,y1):
-    if wheat not in mats:mats.append(wheat)
-    mi=mats.index(wheat);cols=[]
-    for x in xs:
-        top=.66+.12*math.sin(x*2.3+y0*5)+random.uniform(-.05,.05)
-        cols.append([bm.verts.new(p) for p in((x,y0,.02),(x,y0+.07,top-.1),(x,(y0+y1)/2,top),(x,y1-.07,top-.1),(x,y1,.02))])
-    for a,b in zip(cols,cols[1:]):
-        for i in range(4):bm.faces.new((a[i],b[i],b[i+1],a[i+1])).material_index=mi
-    for c in(cols[0],cols[-1][::-1]):bm.faces.new(c).material_index=mi
-def keep(x,y):return math.hypot(x,y)>YARD+.3 and abs(x)>PATH and abs(y)>.15
-ROW,GAP=.66,.3
-y=-FIELD+.25
-while y+ROW<=FIELD-.25:
-    run=[]
-    for x in np.arange(-FIELD+.25,FIELD-.24,.18):
-        if keep(x,y+ROW/2):run.append(x)
-        elif run:
-            if len(run)>1:ridge(run,y,y+ROW)
-            run=[]
-    if len(run)>1:ridge(run,y,y+ROW)
-    y+=ROW+GAP
-fm=bpy.data.meshes.new('Field');bm.to_mesh(fm);bm.free()
+fm=bpy.data.meshes.new('Plot');bm.to_mesh(fm);bm.free()
 for m in mats:fm.materials.append(m)
-field=bpy.data.objects.new('Field',fm);sc.collection.objects.link(field)
+plot=bpy.data.objects.new('Plot',fm);sc.collection.objects.link(plot)
 fm.uv_layers.new(name=meshes[0].data.uv_layers[0].name)
 
 still=[o for o in bpy.data.objects if o.type=='MESH' and o.name!='Sails']

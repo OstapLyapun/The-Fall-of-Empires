@@ -411,7 +411,16 @@ class VillageTest {
   s.All();s.Study(0);Run(s,150);Check(s.Known(0),"agriculture");
   Check(s.Build(8,33,43),"field order");Run(s,160);Check(s.Sites.Last().Ready,"field complete");
   int food=s.Food;Run(s,300);Check(s.Food>food,"field produces");
-  Check(s.Build(1,38,34),"house");Run(s,180);Check(s.Capacity==20,"housing");
+  // Reapers spread over the field around the mill, each on a cell of their own, and leave stubble behind.
+  int mill=s.Sites.FindIndex(a=>a.K==8);var field=s.Sites[mill];int W=Settlement.W;
+  Check(field.Stubble!=null&&field.Stubble.Count>0&&field.Stubble.All(c=>Settlement.InField(field,c%W,c/W)),"reaped cells turn to stubble");
+  var spots=s.People.Where(u=>u.Job==mill&&u.Carry==0&&u.Path.Count==0).Select(u=>(int)Math.Round(u.X)+(int)Math.Round(u.Y)*W).ToList();
+  Check(spots.Count>1&&spots.Distinct().Count()==spots.Count&&spots.All(c=>Settlement.InField(field,c%W,c/W)),"reapers spread over the field");
+  Check(!s.Fit(field.X+6,field.Y)&&!s.CanPlace(8,field.X+9,field.Y),"nothing is built on the field");
+  foreach(var u in s.People)u.Selected=false;
+  var hand=s.People.First(u=>u.Job!=mill);hand.Selected=true;s.Command(field.X+4,field.Y-4,-1);
+  Check(hand.Job==mill,"a click on the field sends to its mill");s.All();
+  Check(s.Build(1,41,31),"house");Run(s,180);Check(s.Capacity==20,"housing");
   s.Study(2);Check(s.Research==-1,"prerequisite");
   s.Study(1);Run(s,200);s.Study(2);Check(s.Research==-1,"bronze spears need casting and the bronze age");
   foreach(int i in new[]{12,13})s.Science[i]=Settlement.Duration[i];s.Smelted=true;s.Bronze=1;

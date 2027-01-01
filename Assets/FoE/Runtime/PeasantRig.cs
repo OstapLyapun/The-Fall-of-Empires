@@ -54,7 +54,7 @@ namespace FoE {
         skin.localBounds=new Bounds(V.zero,V.one*4);return bones;
     }
     // walk and work blend from 0 to 1; phase is the stride in radians, one step per half turn.
-    // tool is the job as in Craft.Hold (1 axe, 2 pick, 3 hammer) and swing its beat: 0 wound up,
+    // tool is the job as in Craft.Hold (1 axe, 2 pick, 3 hammer, 4 sickle) and swing its beat: 0 wound up,
     // 1 the blow. The body takes the stance of the job; Grip then puts the hands on the haft.
     public void Animate(Transform[] bones,float walk,float phase,float work,float swing,int tool){
         float s=Mathf.Sin(phase),c=Mathf.Cos(phase),k=swing;
@@ -63,6 +63,7 @@ namespace FoE {
         if(tool==1){hipYaw=Mathf.Lerp(12,-8,k);spineYaw=Mathf.Lerp(32,-24,k);spinePitch=6+8*k;thigh=-8;knee=14;drop=.03f;}
         else if(tool==2){spinePitch=Mathf.Lerp(-8,34,k);headPitch=-spinePitch*.45f;thigh=-(6+16*k);knee=12+22*k;drop=.03f+.07f*k;}
         else if(tool==3){spinePitch=26+6*k;headPitch=-10;thigh=-45;knee=70;drop=.16f;back=.06f;}
+        else if(tool==4){hipYaw=Mathf.Lerp(14,-10,k);spineYaw=Mathf.Lerp(30,-30,k);spinePitch=40;headPitch=-18;thigh=-32;knee=50;drop=.13f;back=.04f;}
         bones[Hips].localPosition=head[Hips]+V.up*(walk*(Mathf.Abs(c)*.04f-.02f)-work*drop)-V.forward*work*back;
         bones[Hips].localRotation=Quaternion.Euler(0,walk*s*7+work*hipYaw,0);
         bones[Spine].localRotation=Quaternion.Euler(walk*5+work*spinePitch,-walk*s*9+work*(spineYaw-hipYaw),0);
@@ -76,14 +77,14 @@ namespace FoE {
             bones[arm+1].localRotation=Quaternion.Euler(-(12+10*walk),0,0);
         }
     }
-    // Puts the tool hand on the grip and the other hand lower on the haft, or on the work piece for
-    // the hammer; weight blends from the idle arms.
+    // Puts the tool hand on the grip and the other hand lower on the haft, on the work piece for
+    // the hammer, or on the stalks for the sickle; weight blends from the idle arms.
     public void Grip(Transform[] bones,Transform body,int tool,V grip,V axis,float weight){
         if(tool==0||weight<=0)return;
         int n=parent.Length;
         V pole=body.TransformDirection(new V(1,-.6f,-.8f));
         SpearRig.Limb(bones[ToolArm],bones[ToolFore],bones[n],SpearRig.Reach(bones[ToolArm],bones[ToolFore],bones[n],grip),pole,weight);
-        V other=tool==3?body.TransformPoint(new V(-.08f,.42f,.66f)):grip-axis*.2f;
+        V other=tool==3?body.TransformPoint(new V(-.08f,.42f,.66f)):tool==4?body.TransformPoint(new V(-.24f,.46f,.56f)):grip-axis*.2f;
         pole=body.TransformDirection(new V(-1,-.6f,-.8f));
         SpearRig.Limb(bones[FreeArm],bones[FreeFore],bones[n+1],SpearRig.Reach(bones[FreeArm],bones[FreeFore],bones[n+1],other),pole,weight);
     }
