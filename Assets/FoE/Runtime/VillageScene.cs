@@ -129,7 +129,7 @@ namespace FoE {
     }
     // The camera over the camp.
     void Home(){center=new Vector3(s.Sites[0].X+3,0,-(s.Sites[0].Y+2));zoom=12.5f;yaw=0;}
-    void OnDestroy(){Destroy(timber);Destroy(seal);Destroy(chart);if(rig!=null)rig.Free();if(spearRig!=null)spearRig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);Destroy(shadow);if(hillshade!=null)Destroy(hillshade);if(hillshadeSkin!=null)Destroy(hillshadeSkin);}
+    void OnDestroy(){ReleasePointers();Destroy(timber);Destroy(seal);Destroy(chart);if(rig!=null)rig.Free();if(spearRig!=null)spearRig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);Destroy(shadow);if(hillshade!=null)Destroy(hillshade);if(hillshadeSkin!=null)Destroy(hillshadeSkin);}
     void OnDisable(){keys.Clear();drag=false;}
     void OnApplicationFocus(bool focus){if(!focus)keys.Clear();}
     int Held(KeyCode k){return keys.Contains(k)?1:0;}
@@ -305,12 +305,13 @@ namespace FoE {
     void Fill(Rect box,Color c){GUI.color=c;GUI.DrawTexture(box,Texture2D.whiteTexture);GUI.color=Color.white;}
     void OnGUI(){
         var e=Event.current;var m=e.mousePosition;float w=Screen.width,h=Screen.height;
-        if(menu){StartScreen(e,w,h);return;}
+        if(menu){Point(Pointer.Arrow);StartScreen(e,w,h);return;}
         if(e.type==EventType.KeyUp)keys.Remove(e.keyCode);
         if(e.type==EventType.KeyDown&&keys.Add(e.keyCode)){Key(e.keyCode);if(!isActiveAndEnabled)return;}
-        if(combat){BattleGUI(e,m,w,h);return;}if(science){Tree(w,h);return;}if(e.type==EventType.ScrollWheel){zoom=Mathf.Clamp(zoom*Mathf.Exp(.05f*e.delta.y),6,34);e.Use();}
+        if(combat){BattleGUI(e,m,w,h);return;}if(science){Point(Pointer.Arrow);Tree(w,h);return;}if(e.type==EventType.ScrollWheel){zoom=Mathf.Clamp(zoom*Mathf.Exp(.05f*e.delta.y),6,34);e.Use();}
         bool field=!(s.QueueSize>0&&HireBar.Contains(m))&&!(opened>=0&&Inside(w,h).Contains(m))&&!(council&&CouncilBox(w).Contains(m))&&m.y>48&&m.y<h-BarH-31;
         if(formation!=FormationMode.Off&&!s.People.Any(u=>u.Selected&&u.Soldier))formation=FormationMode.Off;
+        if(e.type==EventType.Repaint)Point(field&&!drag?Intent(m):Pointer.Arrow);
         if(field&&e.type==EventType.MouseDown&&rallySite>=0){
             if(e.button==0){
                 var tile=Cell(m);

@@ -18,6 +18,44 @@ namespace FoE {
         var u=s.People.First(v=>v.Selected);
         center=new Vector3((float)u.X,0,-(float)u.Y);
     }
+    // The mouse pointer: one strip of 32 × 32 pictures in Resources/Cursors, cut once.
+    enum Pointer { Arrow, Build, Chop, Dig, Reap, Attack, Flag }
+    static readonly Vector2[] hotspots={new Vector2(2,2),new Vector2(4,4),new Vector2(2,10),new Vector2(2,9),new Vector2(4,6),new Vector2(2,2),new Vector2(5,30)};
+    Texture2D[] pointers;
+    Pointer pointer=(Pointer)(-1);
+    void Point(Pointer p){
+        if(p==pointer)return;
+        if(pointers==null){
+            var asset=Resources.Load<TextAsset>("Cursors");if(asset==null)return;
+            var strip=new Texture2D(2,2,TextureFormat.RGBA32,false);strip.LoadImage(asset.bytes);
+            pointers=new Texture2D[strip.width/32];
+            for(int i=0;i<pointers.Length;i++){
+                var t=new Texture2D(32,32,TextureFormat.RGBA32,false);
+                t.SetPixels(strip.GetPixels(i*32,0,32,32));t.Apply();pointers[i]=t;
+            }
+            Destroy(strip);
+        }
+        pointer=p;
+        Cursor.SetCursor(pointers[(int)p],hotspots[(int)p],CursorMode.Auto);
+    }
+    void ReleasePointers(){
+        Cursor.SetCursor(null,Vector2.zero,CursorMode.Auto);
+        if(pointers!=null)foreach(var t in pointers)Destroy(t);
+        pointers=null;pointer=(Pointer)(-1);
+    }
+    // What a click on the map would do: build, fell, dig, reap, strike, plant a flag or just point.
+    Pointer Intent(Vector2 m){
+        if(rallySite>=0||formation!=FormationMode.Off)return Pointer.Flag;
+        if(build>=0)return Pointer.Build;
+        if(s.People.Any(u=>u.Selected&&u.Soldier)&&s.Raiders.Any(u=>guards.ContainsKey(u)&&Vector2.Distance(m,GuardPoint(u,1))<22))return Pointer.Attack;
+        if(!s.People.Any(u=>u.Selected&&!u.Soldier))return Pointer.Arrow;
+        var hit=display.LastOrDefault(a=>a.place!=null&&a.box.Contains(m));
+        if(hit==null||hit.place.Foreign!=0)return Pointer.Arrow;
+        var p=hit.place;
+        if(!p.Ready)return Pointer.Build;
+        if(!p.Source&&p.K!=Settlement.Mine)return Pointer.Arrow;
+        return p.K>=3&&p.K<=5?Pointer.Chop:p.K==7||p.K==8?Pointer.Reap:Pointer.Dig;
+    }
     void InitHud(){
         timber=new Texture2D(256,128,TextureFormat.RGBA32,false);
         for(int x=0;x<256;x++)for(int y=0;y<128;y++){
@@ -379,7 +417,7 @@ namespace FoE {
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"beta 2.2   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"beta 2.3   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         float bw=(r.width-16)/3;

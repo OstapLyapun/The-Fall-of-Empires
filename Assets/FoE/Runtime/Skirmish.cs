@@ -107,6 +107,7 @@ namespace FoE {
     }
     Vector2 Mark(Fighter f){var pt=eye.WorldToScreenPoint(f.pos+V.up);return new Vector2(pt.x,Screen.height-pt.y);}
     void BattleGUI(Event e,Vector2 m,float w,float h){
+        if(e.type==EventType.Repaint)Point(!over&&line.Any(f=>f.team==0&&f.hp>0&&f.chosen)&&line.Any(f=>f.hp>0&&f.team==1&&Vector2.Distance(Mark(f),m)<29)?Pointer.Attack:Pointer.Arrow);
         if(e.type==EventType.ScrollWheel){battleZoom=Mathf.Clamp(battleZoom*Mathf.Exp(e.delta.y*.055f),2.4f,13);e.Use();}
         if(e.type==EventType.MouseDown&&m.y>58&&m.y<h-92&&!over){
             if(e.button==1)Deploy(m);
