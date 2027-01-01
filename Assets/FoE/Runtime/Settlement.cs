@@ -13,14 +13,18 @@ namespace FoE {
     public int Melt;
     // Peasants ordered at the hall or a town centre, and ticks into the first of them.
     public int Queue,Birth;
+    // Ticks of digging a mine has banked towards its next ore, one per miner inside.
+    public int Dig;
     public bool Ready {get{return Work==0;}}
     public int Radius {get{return K==0||K==10?3:Settlement.Ore(K)?0:K>=11||K==1||K==2||K==9||K==8?2:0;}}
     public bool Source {get{return (K>=3&&K<=8||Settlement.Ore(K))&&Ready&&Left>0;}}
-    public string Resource {get{return K==6?"Камінь":K==7||K==8?"Їжа":K==14?"Мідь":K==15?"Олово":"Деревина";}}
+    public string Resource {get{return K==6?"Камінь":K==7||K==8?"Їжа":K==14?"Мідь":K==15?"Олово":K==Settlement.Mine?"Руда":"Деревина";}}
  }
  public class Villager {
     public double X,Y;
     public int Job=-1,Destination=-1,Carry,Kind,Action;
+    // A miner at work inside a mine: hidden from the map and digging there.
+    public bool Inside;
     public int Origin;public bool Guard;public bool Selected,Soldier,Musket; public int HP=100,MaxHP=100,Reload,Target=-1; public double Angle; [XmlIgnore] public int Damage;
     [XmlIgnore] public Queue<int> Path=new Queue<int>();
  }
@@ -40,6 +44,9 @@ namespace FoE {
     public static readonly int[] Cost={200,25,35,0,0,0,0,0,20,50,0,0,0,0,0,0,30,40,80};
     public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Поле","Казарма","Фортеця","Дім","Комора","Гарнізон","Мідь","Олово","Копальня","Ливарня","Центр міста"};
     public const int Mine=16,Foundry=17,MineReach=5;
+    // A mine stands on a deposit and works every deposit under its 5 × 5 footprint. Each miner inside
+    // digs one ore every DigTime ticks (less with bronze tools), up to MineCrew miners.
+    public const int MineCrew=8,DigTime=24;
     // A built town centre houses five. The hall and every finished centre train peasants:
     // 10 food and 20 s each, up to five in a queue.
     public const int Centre=18,PeasantTime=200,PeasantFood=10,PeasantQueue=5;
@@ -89,7 +96,28 @@ namespace FoE {
     // Ore can be dug once mining is known and a finished mine stands near the deposit.
     public bool Minable(Place a){return Ore(a.K)&&Known(12)&&Sites.Any(m=>m.K==Mine&&m.Ready&&Distance(m.X,m.Y,a)<=MineReach);}
     public bool NearOre(int x,int y){return Sites.Any(d=>Ore(d.K)&&d.Left>0&&Distance(x,y,d)<=MineReach);}
-    public bool CanPlace(int k,int x,int y){return Fit(x,y)&&(k!=Mine||NearOre(x,y));}
+    public bool CanPlace(int k,int x,int y){
+        if(k!=Mine)return Fit(x,y);
+        int d=OreAt(x,y);return d>=0&&FitMine(Sites[d].X,Sites[d].Y);
+    }
+    // The deposit a mine placed at (x, y) snaps onto: the nearest unmined one within two cells.
+    public int OreAt(int x,int y){
+        return Enumerable.Range(0,Sites.Count).Where(i=>Ore(Sites[i].K)&&Sites[i].Left>0&&Distance(x,y,Sites[i])<=2&&MineOver(Sites[i])<0)
+            .OrderBy(i=>Distance(x,y,Sites[i])).DefaultIfEmpty(-1).First();
+    }
+    public static bool Covers(Place mine,Place d){return mine.K==Mine&&Ore(d.K)&&Distance(mine.X,mine.Y,d)<=2;}
+    // The mine standing over a deposit, or -1.
+    public int MineOver(Place d){return Sites.FindIndex(m=>Covers(m,d));}
+    public int Miners(int mine){return People.Count(u=>u.Inside&&u.Job==mine);}
+    public int OreLeft(Place mine){return Sites.Where(d=>Covers(mine,d)).Sum(d=>Math.Max(0,d.Left));}
+    // Like Fit, but deposits, trees, rocks and bushes under the footprint are allowed: building the mine clears them.
+    static bool Wild(int k){return k>=3&&k<=7||Ore(k);}
+    bool FitMine(int x,int y){
+        if(!CanOwn(x,y)||x<3||x>=W-3||y<3||y>=H-3||Sites.Any(a=>Exists(a)&&!Wild(a.K)&&Distance(x,y,a)<=a.Radius+2))return false;
+        if(People.Any(a=>!a.Inside&&Math.Abs(a.X-x)<2.6&&Math.Abs(a.Y-y)<2.6))return false;
+        for(int i=x-2;i<=x+2;i++)for(int j=y-2;j<=y+2;j++)if(i>=Bank(j)-1&&i<Bank(j)+7)return false;
+        return true;
+    }
     public bool Fit(int x,int y){
         if(!CanOwn(x,y)||x<3||x>=W-3||y<3||y>=H-3||Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius+2))return false;
         if(People.Any(a=>Math.Abs(a.X-x)<2.6&&Math.Abs(a.Y-y)<2.6))return false;
@@ -133,7 +161,7 @@ namespace FoE {
             if(!Sites[u.Job].Ready)return Duty.Build;
         }
         int kind=u.Carry>0?u.Kind:Sites[u.Job].K;
-        return kind==6||Ore(kind)?Duty.Stone:kind>=7?Duty.Food:Duty.Wood;
+        return kind==6||Ore(kind)||kind==Mine?Duty.Stone:kind>=7?Duty.Food:Duty.Wood;
     }
     public bool SelectWorkers(Duty duty){
         if(duty==Duty.Military||!People.Any(u=>WorkGroup(u)==duty))return false;
@@ -149,8 +177,14 @@ namespace FoE {
         if(k==Foundry&&!Known(13)){Notice="Для ливарні потрібне лиття бронзи";return false;}
         if(!People.Any(a=>a.Selected&&!a.Soldier)){Notice="Спочатку виберіть будівельників";return false;}
         if(!CanOwn(x,y)){Notice="Ця земля належить іншому місту";return false;}
-        if(!Fit(x,y)){Notice="Потрібна вільна ділянка 5 × 5";return false;}
-        if(k==Mine&&!NearOre(x,y)){Notice="Копальню ставлять до 5 клітин від покладу міді чи олова";return false;}
+        if(k==Mine){
+            int d=OreAt(x,y);
+            if(d<0){Notice="Копальню ставлять на поклад міді чи олова";return false;}
+            x=Sites[d].X;y=Sites[d].Y;
+            if(!FitMine(x,y)){Notice="Навколо покладу потрібна вільна ділянка 5 × 5";return false;}
+            if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
+            foreach(var a in Sites)if(a.K>=3&&a.K<=7&&Distance(x,y,a)<=2)a.Left=0;
+        }else if(!Fit(x,y)){Notice="Потрібна вільна ділянка 5 × 5";return false;}
         if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
         Wood-=Cost[k];Stone-=StoneCost(k);Add(k,x,y);Sites.Last().Work=BuildWork(k);
         Command(x,y,Sites.Count-1);return true;
@@ -201,13 +235,21 @@ namespace FoE {
     public void Command(int x,int y,int site){
         if(x<0||x>=W||y<0||y>=H)return;
         if(Selected==0){Notice="Виберіть людей лівою кнопкою";return;}
-        if(site>=0&&Sites[site].Ready&&!Sites[site].Source)site=-1;
+        // Ore under a mine is dug from inside it.
+        if(site>=0&&Ore(Sites[site].K)&&MineOver(Sites[site])>=0&&Sites[MineOver(Sites[site])].Ready)site=MineOver(Sites[site]);
+        bool mining=site>=0&&Sites[site].K==Mine&&Sites[site].Ready;
+        if(mining&&OreLeft(Sites[site])==0){Notice="Поклад під копальнею вичерпано";return;}
+        if(site>=0&&Sites[site].Ready&&!Sites[site].Source&&!mining)site=-1;
         if(site>=0&&Ore(Sites[site].K)&&!Minable(Sites[site])){
             Notice=Known(12)?"Біля покладу потрібна готова копальня (9)":"Для видобутку руди дослідіть гірництво";return;
         }
         var grid=Grid();int assigned=0;
+        int crew=mining?Miners(site)+People.Count(b=>!b.Inside&&b.Job==site&&!b.Selected):0;
         foreach(var u in People.Where(a=>a.Selected)){
             if(site>=0&&u.Soldier)continue;
+            if(u.Inside)Leave(u);
+            if(mining&&crew>=MineCrew){Notice="Копальня повна: до "+MineCrew+" гірників";continue;}
+            if(mining)crew++;
             Idle(u);u.Job=site;
             if(u.Carry>0){Return(u);assigned++;continue;}
             if(site>=0){if(Route(u,site))assigned++;continue;}
@@ -218,6 +260,33 @@ namespace FoE {
         }
         if(assigned>0)Note((site<0?"Рух":(Sites[site].Ready?"Збір — "+Sites[site].Resource:"Будівництво — "+Names[Sites[site].K]))+"   ("+assigned+")");
         else Notice="Немає доступних виконавців або шляху";
+    }
+    // A miner steps out of the mine onto a free cell beside it.
+    void Leave(Villager u){
+        if(!u.Inside)return;
+        u.Inside=false;
+        // A miner stands on the mine's centre cell, which finds the mine even after the order was dropped.
+        int mine=Sites.FindIndex(m=>m.K==Mine&&m.X==(int)Math.Round(u.X)&&m.Y==(int)Math.Round(u.Y));
+        int p=mine>=0?Doorstep(Sites[mine]):-1;
+        if(p>=0){u.X=p%W;u.Y=p/W;}
+        Idle(u);
+    }
+    public int Release(int mine){
+        int n=0;foreach(var u in People.Where(b=>b.Inside&&b.Job==mine).ToList()){Leave(u);n++;}
+        if(n>0)Note("З копальні вийшли гірники ("+n+")");return n;
+    }
+    void Mining(){
+        for(int i=0;i<Sites.Count;i++){
+            var m=Sites[i];if(m.K!=Mine||!m.Ready)continue;
+            int n=Miners(i);if(n==0)continue;
+            m.Dig+=n;int need=Known(1)?DigTime*5/6:DigTime;
+            while(m.Dig>=need){
+                m.Dig-=need;
+                var d=Sites.FirstOrDefault(o=>Covers(m,o)&&o.Left>0);
+                if(d==null){m.Dig=0;Release(i);Note("Поклад під копальнею вичерпано");break;}
+                d.Left--;if(d.K==14)Copper++;else Tin++;
+            }
+        }
     }
     public int QueueSize,Training,Hall=500,Waves;
     public List<Villager> Raiders=new List<Villager>();
@@ -504,7 +573,7 @@ namespace FoE {
     public void Step(){
         if(Paused)return;
         Tick++;Politics();Defense();
-        Advance();Smelt();
+        Advance();Smelt();Mining();
         if(!Known(4)||Tick%4!=0)Consumption+=People.Count;
         while(Consumption>=600){Consumption-=600;Food=Math.Max(0,Food-1);}
         if(Waiting<Capacity&&Food>=2*People.Count&&++Growth>=900){
@@ -518,6 +587,8 @@ namespace FoE {
             a.Queue--;a.Birth=0;People.Add(new Villager{X=p%W,Y=p/W});Note("Новий селянин — "+Names[a.K]);
         }
         foreach(var u in People){
+            // A miner whose order was dropped (Stop, a new command) walks out of the mine.
+            if(u.Inside){if(u.Job<0||Sites[u.Job].K!=Mine)Leave(u);continue;}
             if(u.Path.Count>0){
                 int p=u.Path.Peek();
                 if(Sites.Any(obj=>obj.Radius>0&&Distance(p%W,p/W,obj)<=obj.Radius)){Route(u,u.Destination);continue;}
@@ -532,6 +603,12 @@ namespace FoE {
             }
             if(u.Job<0){Idle(u);continue;}
             var a=Sites[u.Job];
+            if(a.K==Mine&&a.Ready){
+                // At the mine: go in while there is room and ore.
+                if(Miners(u.Job)<MineCrew&&OreLeft(a)>0){u.Inside=true;u.X=a.X;u.Y=a.Y;u.Path.Clear();u.Destination=u.Job;}
+                else Idle(u);
+                continue;
+            }
             if(!a.Ready){
                 if(--a.Work==0){Note("Збудовано — "+Names[a.K]);int finished=u.Job;foreach(var b in People)if(b.Job==finished&&b.Carry==0&&a.K!=8)Idle(b);}
             }else if(Spent(a))Retarget(u,a.K);
@@ -554,6 +631,7 @@ namespace FoE {
             if(s.QueueSize<0||s.QueueSize>W*H)throw new InvalidDataException();
             if(string.IsNullOrEmpty(s.TrainingOrder))s.TrainingOrder=new string('M',s.QueueSize);
             if(s.TrainingOrder.Length!=s.QueueSize||s.TrainingOrder.Any(c=>c!='M'&&c!='S'))throw new InvalidDataException();
+            foreach(var u in s.People)if(u.Inside&&(u.Job<0||u.Job>=s.Sites.Count||s.Sites[u.Job].K!=Mine||u.Soldier))u.Inside=false;
             foreach(var a in s.Sites){
                 if(a.K!=9||a.Rally<-1||a.Rally>=W*H)a.Rally=-1;
                 if(a.K!=Foundry||a.Melt<0||a.Melt>=MeltTime)a.Melt=0;

@@ -75,7 +75,7 @@ namespace FoE {
         GUIUtility.RotateAroundPivot(Mathf.Atan2(d.y,d.x)*Mathf.Rad2Deg,a);
         Fill(new Rect(a.x,a.y-thickness*.5f,d.magnitude,thickness),c);GUI.matrix=prev;
     }
-    bool Enterable(Place a){return a.Ready&&(Settlement.Trains(a)||a.K==9);}
+    bool Enterable(Place a){return a.Ready&&(Settlement.Trains(a)||a.K==9||a.K==Settlement.Mine);}
     // Panel of the open building: the units it trains, their cost, the queue and its progress.
     Rect Inside(float w,float h,bool draw=false){
         var box=new Rect(Mathf.Round(w/2-200),Mathf.Round(h-BarH-178),400,146);
@@ -88,6 +88,15 @@ namespace FoE {
         Label(new Rect(box.x+12,box.y+6,300,24),Settlement.Names[a.K],17,brass,false,true);
         if(Button(new Rect(box.xMax-34,box.y+6,28,26),"×"))opened=-1;
         var first=new Rect(box.x+10,box.y+36,126,62);
+        if(a.K==Settlement.Mine){
+            // Each miner inside digs one ore every DigTime ticks, so the yield grows with the crew.
+            int n=s.Miners(opened),left=s.OreLeft(a);float per=n*600f/(s.Known(1)?Settlement.DigTime*5/6:Settlement.DigTime);
+            Label(new Rect(box.x+12,box.y+34,box.width-24,24),"Гірників усередині  "+n+" / "+Settlement.MineCrew,15,Color.white,false);
+            Label(new Rect(box.x+12,box.y+58,box.width-24,24),n>0?"Видобуток  "+per.ToString("0")+" руди за хвилину":"Виберіть людей і клацніть правою кнопкою по копальні",13,muted,false);
+            Label(new Rect(box.x+12,box.y+82,box.width-24,24),"У покладі лишилося  "+left,13,muted,false);
+            if(n>0&&Button(new Rect(box.xMax-136,box.y+106,126,30),"Вивести всіх"))s.Release(opened);
+            return box;
+        }
         if(barracks){
             bool spear=s.Known(2),gun=s.Known(7);
             if(Unit(first,2,"Списник","10 їжі • 4 дер. • 1 бронза",!spear)){s.PreferredBarracks=opened;s.Recruit();}

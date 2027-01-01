@@ -144,6 +144,7 @@ namespace FoE {
             v.walk=Mathf.MoveTowards(v.walk,walking?1:0,dt*s.Rate*5);
             v.work=Mathf.MoveTowards(v.work,tool!=0?1:0,dt*s.Rate*4);
         }
+        if(!v.root.gameObject.activeSelf)v.root.gameObject.SetActive(true);
         v.root.position=p;v.root.rotation=Quaternion.Euler(0,angle,0);
         if(tool!=0)v.tool=tool;
         peasantRig.Animate(v.bones,v.walk,cycle,v.work,swing,v.tool);
