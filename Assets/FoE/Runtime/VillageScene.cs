@@ -27,9 +27,63 @@ namespace FoE {
     Vector2 anchor;
     class DrawItem {public int kind;public float depth;public Rect box;public Place place;public Villager person;}
     List<DrawItem> display=new List<DrawItem>();
+    // The height map: one height per cell from -18 to 114 across and -18 to 94 down, sampled bilinearly.
+    const int ReliefX=-18,ReliefY=-18,ReliefW=133,ReliefH=113;
+    float[] relief;
     float Height(float x,float y){
-        float f=Mathf.Clamp01((Mathf.Abs(x-(float)Settlement.Bank(y)-3)-4)/6);
-        return f*(.3f*Mathf.Sin(.27f*x)+.24f*Mathf.Cos(.31f*y));
+        if(relief==null)BuildRelief();
+        float fx=Mathf.Clamp(x-ReliefX,0,ReliefW-1.001f),fy=Mathf.Clamp(y-ReliefY,0,ReliefH-1.001f);
+        int i=(int)fx,j=(int)fy;float u=fx-i,v=fy-j;int k=i+j*ReliefW;
+        return Mathf.Lerp(Mathf.Lerp(relief[k],relief[k+1],u),Mathf.Lerp(relief[k+ReliefW],relief[k+ReliefW+1],u),v);
+    }
+    static float Lattice(int x,int y,int seed){
+        uint h=(uint)(x*374761393+y*668265263+seed*1442695041);h=(h^(h>>13))*1274126177u;h^=h>>16;
+        return (h&0xffff)/65535f;
+    }
+    static float Rolling(float x,float y,int seed){
+        int i=Mathf.FloorToInt(x),j=Mathf.FloorToInt(y);float u=x-i,v=y-j;
+        u=u*u*(3-2*u);v=v*v*(3-2*v);
+        return Mathf.Lerp(Mathf.Lerp(Lattice(i,j,seed),Lattice(i+1,j,seed),u),Mathf.Lerp(Lattice(i,j+1,seed),Lattice(i+1,j+1,seed),u),v);
+    }
+    // Rolling hills on both banks, low where people live: the river valley, the road, the fords,
+    // the settlers' camp and every town stay nearly flat; the land rises towards the edges of the map.
+    void BuildRelief(){
+        relief=new float[ReliefW*ReliefH];
+        var hearths=new List<Vector2>{new Vector2(29,36)};
+        foreach(var t in s.Towns)hearths.Add(new Vector2(t.X,t.Y));
+        for(int j=0;j<ReliefH;j++)for(int i=0;i<ReliefW;i++){
+            float x=i+ReliefX,y=j+ReliefY;
+            float valley=Mathf.Clamp01((Mathf.Abs(x-(float)Settlement.Bank(y)-3)-4)/6);
+            float n=.55f*Rolling(x/21f,y/21f,7)+.3f*Rolling(x/10f,y/10f,11)+.15f*Rolling(x/5f,y/5f,13);
+            float hills=5*Mathf.SmoothStep(0,1,Mathf.Clamp01((n-.3f)/.5f));
+            float near=1e9f;foreach(var c in hearths)near=Mathf.Min(near,Vector2.Distance(c,new Vector2(x,y)));
+            float open=Mathf.SmoothStep(0,1,Mathf.Clamp01((near-6)/13));
+            float road=Mathf.SmoothStep(0,1,Mathf.Clamp01((Mathf.Abs(y-35-1.4f*Mathf.Sin(.43f*x))-1.5f)/8))*Mathf.SmoothStep(0,1,Mathf.Clamp01((Mathf.Abs(y-61)-1.5f)/8));
+            float outside=Mathf.Max(Mathf.Max(-x,x-96),Mathf.Max(-y,y-76));
+            float rim=2.8f*Mathf.SmoothStep(0,1,Mathf.Clamp01(outside/12))*(.6f+.8f*n);
+            relief[i+j*ReliefW]=valley*(.3f*Mathf.Sin(.27f*x)+.24f*Mathf.Cos(.31f*y)+hills*open*road+rim);
+        }
+    }
+    // Sunlit and shaded slopes: the meadow shader has no lighting of its own, so a transparent
+    // skin over the ground darkens slopes turned from the sun and lightens those facing it.
+    Mesh hillshade;Material hillshadeSkin;
+    void BuildHillshade(List<Vector3> points,List<int> faces){
+        var sprite=Shader.Find("Sprites/Default");if(sprite==null)return;
+        var sunward=new Vector3(-.55f,1,-.45f).normalized;float flat=sunward.y;
+        var tint=new List<Color32>();var lifted=new List<Vector3>();
+        foreach(var p in points){
+            float x=p.x,y=-p.z;
+            var n=new Vector3(-(Height(x+.5f,y)-Height(x-.5f,y)),1,Height(x,y+.5f)-Height(x,y-.5f)).normalized;
+            float d=Vector3.Dot(n,sunward)-flat;
+            tint.Add(d<0?new Color32(18,24,30,(byte)(255*Mathf.Min(.5f,-d*1.5f))):new Color32(255,246,214,(byte)(255*Mathf.Min(.16f,d*.7f))));
+            lifted.Add(p+Vector3.up*.05f);
+        }
+        hillshade=new Mesh();hillshade.SetVertices(lifted);hillshade.SetColors(tint);hillshade.SetTriangles(faces,0);
+        hillshadeSkin=new Material(sprite);
+        var go=new GameObject("Hillshade");go.transform.SetParent(transform,false);
+        go.AddComponent<MeshFilter>().sharedMesh=hillshade;
+        var r=go.AddComponent<MeshRenderer>();r.sharedMaterial=hillshadeSkin;
+        r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;r.receiveShadows=false;
     }
     void Awake(){
         active=this;s=Settlement.Founding();InitHud();
@@ -46,11 +100,12 @@ namespace FoE {
             int k=points.Count;points.Add(new Vector3(i,Height(i,j),-j));
             if(i>-18&&j>-18)faces.AddRange(new[]{k-134,k-133,k,k-134,k,k-1});
         }
-        landscape=new Mesh();landscape.SetVertices(points);landscape.SetTriangles(faces,0);
+        landscape=new Mesh();landscape.SetVertices(points);landscape.SetTriangles(faces,0);landscape.RecalculateNormals();
+        BuildHillshade(points,faces);
         gameObject.AddComponent<MeshFilter>().sharedMesh=landscape;
         gameObject.AddComponent<MeshRenderer>().sharedMaterial=ground;CreateModels();
     }
-    void OnDestroy(){Destroy(timber);Destroy(seal);Destroy(chart);if(rig!=null)rig.Free();if(spearRig!=null)spearRig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);Destroy(shadow);}
+    void OnDestroy(){Destroy(timber);Destroy(seal);Destroy(chart);if(rig!=null)rig.Free();if(spearRig!=null)spearRig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);Destroy(shadow);if(hillshade!=null){Destroy(hillshade);Destroy(hillshadeSkin);}}
     void OnDisable(){keys.Clear();drag=false;}
     void OnApplicationFocus(bool focus){if(!focus)keys.Clear();}
     int Held(KeyCode k){return keys.Contains(k)?1:0;}
@@ -83,7 +138,7 @@ if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
     Vector2Int Cell(Vector2 m){
         var ray=eye.ScreenPointToRay(new Vector3(m.x,Screen.height-m.y,0));
         float d=0,h=0;Vector3 p=Vector3.zero;
-        for(int i=0;i<3;i++){new Plane(Vector3.up,h*Vector3.up).Raycast(ray,out d);p=ray.GetPoint(d);h=Height(p.x,-p.z);}
+        for(int i=0;i<8;i++){new Plane(Vector3.up,h*Vector3.up).Raycast(ray,out d);p=ray.GetPoint(d);h=Height(p.x,-p.z);}
         return new Vector2Int(Mathf.RoundToInt(p.x),Mathf.RoundToInt(-p.z));
     }
     int rallySite=-1;
@@ -287,8 +342,12 @@ if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
             // Over a deposit the mine snaps onto it, centred on the ore.
             int ore=build==Settlement.Mine?s.OreAt(p.x,p.y):-1;
             if(ore>=0){var d=s.Sites[ore];var q=eye.WorldToScreenPoint(new Vector3(d.X,Height(d.X,d.Y),-d.Y));at=new Vector2(q.x,h-q.y);}
-            Fill(new Rect(at.x-sz/2,at.y-sz*.32f,sz,sz*.64f),s.CanPlace(build,p.x,p.y)?new Color(0,1,0,.26f):new Color(1,0,0,.3f));
-        }
+            // The finished building follows the cursor, see-through, on a patch of trodden earth;
+            // the rim is green where it can stand and red where it cannot.
+            int px=p.x,py=p.y;if(ore>=0){px=s.Sites[ore].X;py=s.Sites[ore].Y;}
+            previewOn=true;previewKind=build;previewX=px;previewY=py;previewOk=s.CanPlace(build,p.x,p.y);
+            if(!PreviewReady)Fill(new Rect(at.x-sz/2,at.y-sz*.32f,sz,sz*.64f),previewOk?new Color(0,1,0,.26f):new Color(1,0,0,.3f));
+        }else previewOn=false;
         if(s.BlastUntil>s.Tick){
             var p=eye.WorldToScreenPoint(new Vector3(s.BlastX,1,-s.BlastY));
             float life=(s.BlastUntil-s.Tick)/18f,r=(1.3f-life)*h*11/zoom;
