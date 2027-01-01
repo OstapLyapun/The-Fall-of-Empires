@@ -40,6 +40,7 @@ namespace FoE {
         if(combat)actors.Clear();
         foreach(var g in guards.Values)g.root.gameObject.SetActive(!combat);
         foreach(var v in spears.Values)v.root.gameObject.SetActive(!combat);
+        foreach(var v in swords.Values)v.root.gameObject.SetActive(!combat);
         ClearFallen();
         if(combat)NewFight();
         else {foreach(var f in line)Destroy(f.body.gameObject);line.Clear();}

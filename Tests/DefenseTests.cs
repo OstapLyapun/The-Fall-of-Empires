@@ -210,6 +210,31 @@ class DefenseTests {
   Check(r.Hall==260&&a.Amount==b.Amount&&a.Wood==b.Wood&&a.Stone==b.Stone&&b.Amount==80,"repair after load");
   Check(r.RepairHall()&&r.Hall==340&&r.Wood==22&&r.Stone==0,"loaded repair pays");
  }
+ // The swordsman needs no research, costs little and is the weakest soldier.
+ static void Swordsmen(){
+  var s=Settlement.New();s.Sites.Add(new Place{K=9,X=38,Y=34});s.Food=s.Wood=100;
+  s.Hire();s.Recruit();Check(!s.Known(2)&&!s.Known(7)&&s.QueueSize==0,"spear and musket need research");
+  int food=s.Food,wood=s.Wood;s.Draft();
+  Check(s.QueueSize==1&&s.TrainingOrder=="W"&&s.Food==food-Settlement.SwordFood&&s.Wood==wood-Settlement.SwordWood,"swordsman without research");
+  Check(s.CancelHire()&&s.Food==food&&s.Wood==wood&&s.QueueSize==0,"swordsman refund");
+  s.Draft();
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  try{s.Save(path);s=Settlement.Load(path);}finally{File.Delete(path);}
+  Check(s.TrainingOrder=="W"&&s.UnitName(s.NextUnit)=="Мечник","saved swordsman queue");
+  Run(s,s.TrainTime+5);var u=s.People.Last(a=>a.Soldier);
+  Check(u.Sword&&!u.Musket&&u.HP==Settlement.SwordHP&&u.MaxHP<100,"the weakest in health");
+  try{s.Save(path);s=Settlement.Load(path);}finally{File.Delete(path);}
+  Check(s.People.Count(a=>a.Sword&&a.HP==Settlement.SwordHP)==1,"saved swordsman");
+  // Against the same tough raider the swordsman deals the least damage of all.
+  int[] dealt=new int[3];
+  for(int k=0;k<3;k++){
+   var d=Settlement.New();foreach(int tech in new[]{2,7})d.Science[tech]=Settlement.Duration[tech];
+   var hall=d.Sites[0];var me=new Villager{X=hall.X+8,Y=hall.Y+8,Soldier=true,Musket=k==2,Sword=k==0,HP=10000,MaxHP=10000};d.People.Add(me);
+   var foe=new Villager{X=me.X+1,Y=me.Y,Soldier=true,Musket=true,HP=10000,MaxHP=10000,Guard=true};d.Raiders.Add(foe);
+   Run(d,90);dealt[k]=10000-foe.HP;
+  }
+  Check(dealt[0]>0&&dealt[0]<dealt[1]&&dealt[0]<dealt[2],"the weakest blow: "+string.Join(",",dealt));
+ }
  static int Main(){
  try{
  var s=Settlement.New();s.Hire();Check(s.QueueSize==0,"locked");
@@ -232,6 +257,7 @@ class DefenseTests {
  s.Dismiss();Check(s.People.Count==all-1&&s.Troops==army-1&&s.Selected==folk,"mixed selection keeps workers");
  s.Muster();s.Dismiss();Check(s.Troops==0&&s.People.Count==folk,"dismissed");
  GateExit();
+ Swordsmen();
  RallyAndHistory();
  RallyPoints();
  Formations();

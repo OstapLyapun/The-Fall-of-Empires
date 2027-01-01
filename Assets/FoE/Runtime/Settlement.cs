@@ -38,6 +38,8 @@ namespace FoE {
     [System.ComponentModel.DefaultValue(false)] public bool Pioneer;
     // Ticks of illness left: a sick villager walks and works at half speed.
     [System.ComponentModel.DefaultValue(0)] public int Sick;
+    // A swordsman (a soldier who is neither spearman nor musketeer) needs no research and is the weakest unit.
+    [System.ComponentModel.DefaultValue(false)] public bool Sword;
     public int Origin;public bool Guard;public bool Selected,Soldier,Musket; public int HP=100,MaxHP=100,Reload,Target=-1; public double Angle; [XmlIgnore] public int Damage;
     [XmlIgnore] public Queue<int> Path=new Queue<int>();
  }
@@ -451,7 +453,10 @@ namespace FoE {
         if(!Available(i)){Notice="Спочатку потрібно — "+Missing(i);return;}
         Research=i;Note("Дослідження — "+Tech[i]);
     }
-    public void Recruit(){Enlist(false);}
+    public void Recruit(){Enlist('S');}
+    // The swordsman: trained in any barracks without research, cheap and the weakest in a fight.
+    public void Draft(){Enlist('W');}
+    public const int SwordFood=6,SwordWood=3,SwordHP=70,SwordHit=18,SwordDelay=18;
     public void All(){foreach(var a in People)a.Selected=!a.Soldier;}
     public const int Reach=20;
     static bool Spent(Place a){return (a.K>=3&&a.K<=7||Ore(a.K)||a.K==Deer)&&a.Ready&&a.Left<=0;}
@@ -862,17 +867,27 @@ namespace FoE {
     // Earlier saves have only QueueSize and contain musketeers exclusively.
     public string TrainingOrder="";
     public bool HasBarracks {get{return Sites.Any(a=>a.K==9&&a.Ready);}}
-    public bool SpearFirst {get{return QueueSize>0&&TrainingOrder.Length>0&&TrainingOrder[0]=='S';}}
-    public void Hire(){Enlist(true);}
-    void Enlist(bool gun){
-        if(!Known(gun?7:2)){Notice=gun?"Для найму дослідіть порох (5)":"Потрібні бронзові списи";return;}
+    public bool SpearFirst {get{return NextUnit=='S';}}
+    // The kind at the head of the queue: M musketeer, S spearman, W swordsman.
+    public char NextUnit {get{return QueueSize>0&&TrainingOrder.Length>0?TrainingOrder[0]:'M';}}
+    public string UnitName(char kind){return kind=='S'?"Списник":kind=='W'?"Мечник":Known(9)?"Стрілець":"Мушкетер";}
+    static int UnitFood(char kind){return kind=='M'?12:kind=='W'?SwordFood:10;}
+    static int UnitWood(char kind){return kind=='M'?5:kind=='W'?SwordWood:4;}
+    Villager Enlisted(char kind){
+        int hp=kind=='W'?SwordHP:100;
+        return new Villager{Soldier=true,Musket=kind=='M',Sword=kind=='W',HP=hp,MaxHP=hp};
+    }
+    public void Hire(){Enlist('M');}
+    void Enlist(char kind){
+        bool gun=kind=='M';
+        if(kind!='W'&&!Known(gun?7:2)){Notice=gun?"Для найму дослідіть порох (5)":"Потрібні бронзові списи";return;}
         if(!HasBarracks){Notice="Спочатку збудуйте казарму (6)";return;}
         if(Waiting>=Capacity){Notice="Потрібне додаткове житло";return;}
-        int food=gun?12:10,wood=gun?5:4,bronze=gun?0:1;
-        if(Food<food||Wood<wood||Bronze<bronze){Notice="Потрібно "+food+" їжі, "+wood+" деревини"+(gun?"":" та 1 бронза");return;}
+        int food=UnitFood(kind),wood=UnitWood(kind),bronze=kind=='S'?1:0;
+        if(Food<food||Wood<wood||Bronze<bronze){Notice="Потрібно "+food+" їжі, "+wood+" деревини"+(bronze>0?" та 1 бронза":"");return;}
         Food-=food;Wood-=wood;Bronze-=bronze;
-        TrainingOrder+=gun?"M":"S";QueueSize++;
-        Note(gun?"Мушкетер у черзі":"Списник у черзі");
+        TrainingOrder+=kind;QueueSize++;
+        Note(gun?"Мушкетер у черзі":kind=='W'?"Мечник у черзі":"Списник у черзі");
     }
     // Orders a peasant at the hall or a town centre.
     public bool Train(int site){
@@ -890,8 +905,8 @@ namespace FoE {
     }
     public bool CancelHire(){
         if(QueueSize<=0){Notice="Черга найму порожня";return false;}
-        bool spear=TrainingOrder[QueueSize-1]=='S';
-        int food=spear?10:12,wood=spear?4:5;
+        char kind=TrainingOrder[QueueSize-1];bool spear=kind=='S';
+        int food=UnitFood(kind),wood=UnitWood(kind);
         TrainingOrder=TrainingOrder.Substring(0,--QueueSize);
         Food+=food;Wood+=wood;if(spear)Bronze++;if(QueueSize==0)Training=0;
         Note("Найм скасовано. Повернуто "+food+" їжі та "+wood+" деревини"+(spear?" і 1 бронзу":""));return true;
@@ -942,7 +957,7 @@ namespace FoE {
         int gate=x+y*W;
         var rally=RallyPath(hall,gate,blocked);
         if(rally!=null){
-            var r=new Villager{Soldier=true,Musket=!SpearFirst,X=x,Y=hall.Y+side*1.65,Angle=side>0?180:0,Destination=-rally[rally.Count-1]-2};
+            var r=Enlisted(NextUnit);r.X=x;r.Y=hall.Y+side*1.65;r.Angle=side>0?180:0;r.Destination=-rally[rally.Count-1]-2;
             r.Path.Enqueue(gate);foreach(int c in rally)r.Path.Enqueue(c);People.Add(r);return true;
         }
         var queue=new Queue<int>();var prev=new Dictionary<int,int>();
@@ -952,7 +967,7 @@ namespace FoE {
             int p=queue.Count>0?queue.Dequeue():fallback;
             int reach=Math.Abs(p%W-x)+Math.Abs(p/W-y);
             if(reach>=4||p==fallback){
-                var u=new Villager{Soldier=true,Musket=!SpearFirst,X=x,Y=hall.Y+side*1.65,Angle=side>0?180:0,Destination=-p-2};
+                var u=Enlisted(NextUnit);u.X=x;u.Y=hall.Y+side*1.65;u.Angle=side>0?180:0;u.Destination=-p-2;
                 var path=new Stack<int>();
                 for(int c=p;c!=gate;c=prev[c])path.Push(c);
                 path.Push(gate);u.Path=new Queue<int>(path);People.Add(u);return true;
@@ -975,7 +990,7 @@ namespace FoE {
         }
         foreach(var a in Sites.Where(t=>t.K==9&&t.Ready).OrderByDescending(t=>PreferredBarracks>=0&&PreferredBarracks<Sites.Count&&t==Sites[PreferredBarracks])){
             if(!MarchOut(a,1,blocked)&&!MarchOut(a,-1,blocked))continue;
-            Note((SpearFirst?"Списник":"Мушкетер")+" вийшов із казарми. G — вибрати військо");
+            Note(UnitName(NextUnit)+" вийшов із казарми. G — вибрати військо");
             TrainingOrder=TrainingOrder.Substring(1);Training=0;QueueSize--;return;
         }
         Training=TrainTime-1;Notice="Звільніть вихід із казарми";
@@ -1047,7 +1062,7 @@ namespace FoE {
             double r=u.Musket?(Known(9)?169:100):4;
             var t=u.Target>=0&&u.Target<Raiders.Count?Raiders[u.Target]:null;
             if(t==null||Range(u,t)>r)t=Raiders.OrderBy(z=>Range(u,z)).First();
-            if(Range(u,t)<=r)Fire(u,t,u.Musket?(Known(9)?55:37):(Known(5)?65:45),u.Musket?GunDelay:9);
+            if(Range(u,t)<=r)Fire(u,t,u.Musket?(Known(9)?55:37):u.Sword?SwordHit:(Known(5)?65:45),u.Musket?GunDelay:u.Sword?SwordDelay:9);
         }
         foreach(var e in Raiders){
             if(e.Reload>0)e.Reload--;
@@ -1058,7 +1073,7 @@ namespace FoE {
             if(e.Musket&&near!=null&&Range(e,near)<=64){Fire(e,near,28+8*era,36);continue;}
             // A spearman stabs at arm's length, with iron heads once his town has them, and charges
             // a soldier who comes within eight cells.
-            if(!e.Musket&&near!=null&&Range(e,near)<=4){Fire(e,near,home!=null&&home.Village!=null&&home.Village.Known(5)?65:45,9);e.Path.Clear();continue;}
+            if(!e.Musket&&near!=null&&Range(e,near)<=4){Fire(e,near,e.Sword?SwordHit:home!=null&&home.Village!=null&&home.Village.Known(5)?65:45,e.Sword?SwordDelay:9);e.Path.Clear();continue;}
             if(!e.Musket&&near!=null&&Range(e,near)<=64){
                 int at=Cell(near),job=e.Job;
                 if(e.Path.Count==0||e.Path.Last()!=at)Route(e,-at-2);
@@ -1264,7 +1279,7 @@ namespace FoE {
             if(s.Sites.Count==0||s.Sites[0].K!=0||s.People.Count==0||s.Rate<1||s.Rate>4||s.Sites.Any(a=>a.X<a.Radius||a.X+a.Radius>=W||a.Y<a.Radius||a.Y+a.Radius>=H))throw new InvalidDataException();
             if(s.QueueSize<0||s.QueueSize>W*H)throw new InvalidDataException();
             if(string.IsNullOrEmpty(s.TrainingOrder))s.TrainingOrder=new string('M',s.QueueSize);
-            if(s.TrainingOrder.Length!=s.QueueSize||s.TrainingOrder.Any(c=>c!='M'&&c!='S'))throw new InvalidDataException();
+            if(s.TrainingOrder.Length!=s.QueueSize||s.TrainingOrder.Any(c=>c!='M'&&c!='S'&&c!='W'))throw new InvalidDataException();
             foreach(var u in s.People)if(u.Sick<0||u.Sick>SickTime)u.Sick=0;
             foreach(var u in s.People)if(u.Inside&&(u.Job<0||u.Job>=s.Sites.Count||s.Sites[u.Job].K!=Mine||u.Soldier))u.Inside=false;
             foreach(var a in s.Sites){

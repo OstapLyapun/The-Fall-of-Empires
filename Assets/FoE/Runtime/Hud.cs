@@ -222,12 +222,17 @@ namespace FoE {
             return box;
         }
         if(barracks){
+            // Three units in a row, so the housing count moves up beside the name.
             bool spear=s.Known(2),gun=s.Known(7);
-            if(Unit(first,2,"Списник","10 їжі • 4 дер. • 1 бронза",!spear)){s.PreferredBarracks=opened;s.Recruit();}
-            if(Unit(new Rect(first.xMax+6,first.y,126,62),-6,s.Known(9)?"Стрілець":"Мушкетер","12 їжі • 5 деревини",!gun)){s.PreferredBarracks=opened;s.Hire();}
+            var unit=new Rect(first.x,first.y,124,62);
+            if(Unit(unit,Portrait+SwordPhoto,"Мечник",Settlement.SwordFood+" їжі • "+Settlement.SwordWood+" дер.",false)){s.PreferredBarracks=opened;s.Draft();}
+            unit.x+=128;if(Unit(unit,2,"Списник","10 їжі • 4 дер. • 1 бронза",!spear)){s.PreferredBarracks=opened;s.Recruit();}
+            unit.x+=128;if(Unit(unit,-6,s.Known(9)?"Стрілець":"Мушкетер","12 їжі • 5 деревини",!gun)){s.PreferredBarracks=opened;s.Hire();}
             int seconds=Mathf.Max(0,(s.TrainTime+9-s.Training)/10);
-            Queue(box,s.QueueSize,s.QueueSize>0?s.Training/(float)s.TrainTime:0,s.QueueSize>0?(s.SpearFirst?"Списник":"Стрілець")+"  "+seconds+" с":"Черга порожня");
+            Queue(box,s.QueueSize,s.QueueSize>0?s.Training/(float)s.TrainTime:0,s.QueueSize>0?s.UnitName(s.NextUnit)+"  "+seconds+" с":"Черга порожня");
             if(s.QueueSize>0&&Button(new Rect(box.xMax-116,box.y+106,106,30),"Скасувати"))s.CancelHire();
+            Label(new Rect(box.x+104,box.y+9,90,20),"Житло  "+s.Waiting+" / "+s.Capacity,12,s.Waiting>=s.Capacity?Hex(0xffaa82):muted,false);
+            return box;
         }else{
             if(Unit(first,1,"Селянин",Settlement.PeasantFood+" їжі • 20 с",false))s.Train(opened);
             int seconds=Mathf.Max(0,(Settlement.PeasantTime+9-a.Birth)/10);
@@ -237,13 +242,16 @@ namespace FoE {
         Label(new Rect(first.x+2*132,first.y+4,box.xMax-first.x-2*132-8,54),"Житло  "+s.Waiting+" / "+s.Capacity,13,s.Waiting>=s.Capacity?Hex(0xffaa82):muted,true);
         return box;
     }
-    // A unit button: portrait (a negative id draws an insignia), name and cost.
+    // A unit button: portrait (a negative id draws an insignia, Portrait and up a photo), name and cost.
+    const int Portrait=100;
     bool Unit(Rect r,int portrait,string name,string cost,bool locked){
         bool hover=r.Contains(Event.current.mousePosition);
         Frame(r,locked?iron:hover?Hex(0x694a30):enamel);
         var icon=new Rect(r.x+4,r.y+6,50,50);
         if(locked)GUI.color=new Color(.64f,.6f,.55f);
-        if(portrait<0)Insignia(icon,-portrait);else Person(icon,portrait);
+        var strip=portrait>=Portrait?Photo():null;
+        if(strip!=null)GUI.DrawTextureWithTexCoords(icon,strip,new Rect((portrait-Portrait)/(float)Photos,0,1f/Photos,1));
+        else if(portrait<0)Insignia(icon,-portrait);else Person(icon,portrait>=Portrait?2:portrait);
         GUI.color=Color.white;
         Label(new Rect(r.x+56,r.y+8,r.width-60,22),name,14,locked?muted:ivory,false,true);
         Label(new Rect(r.x+56,r.y+30,r.width-60,28),locked?"потрібне дослідження":cost,11,muted);
@@ -363,7 +371,7 @@ namespace FoE {
     // are shown by photos of their own models, cut from one strip in Resources/Icons.
     sealed class Tile {public string name,key,tip;public int photo=-1,sign=-1;public System.Action act;public bool locked,current;}
     readonly System.Collections.Generic.List<Tile> card=new System.Collections.Generic.List<Tile>();
-    const int Photos=16,PeasantPhoto=10,SpearPhoto=11,MusketPhoto=12,AcademyPhoto=9;
+    const int Photos=17,PeasantPhoto=10,SpearPhoto=11,MusketPhoto=12,AcademyPhoto=9,SwordPhoto=16;
     static readonly int[] orderPhotos={0,1,2,SpearPhoto,AcademyPhoto,3,MusketPhoto,-1,4,5,6,7,8,13,14,15};
     Texture2D photos;bool photosTried;
     Texture2D Photo(){
@@ -596,7 +604,7 @@ namespace FoE {
         if(s.QueueSize>0||s.Raiders.Count>0){
             Frame(HireBar,iron);
             if(s.QueueSize>0){
-                string unit=s.SpearFirst?"Списник":s.Known(9)?"Стрілець":"Мушкетер";
+                string unit=s.UnitName(s.NextUnit);
                 int seconds=Mathf.Max(0,(s.TrainTime+9-s.Training)/10);
                 Label(new Rect(13,55,232,26),unit+"  "+seconds+" с   •   У черзі "+s.QueueSize,14,ivory);
                 if(Button(new Rect(245,54,178,30),"Скасувати останнього"))s.CancelHire();
@@ -621,7 +629,7 @@ namespace FoE {
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"beta 3.7   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"beta 3.8   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         float bw=(r.width-16)/3;
