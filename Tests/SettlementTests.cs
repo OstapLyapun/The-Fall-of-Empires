@@ -99,8 +99,70 @@ class VillageTest {
    Check(r.Wood>before&&r.Wood==s.Wood&&w.Job==u.Job,"restored worker keeps gathering");
   }finally{if(File.Exists(path))File.Delete(path);if(File.Exists(path+".bak"))File.Delete(path+".bak");}
  }
+ static int Plot(Settlement s,Func<int,int,bool> ok,int x,int y){
+  return Enumerable.Range(0,Settlement.W*Settlement.H).Where(p=>ok(p%96,p/96)).OrderBy(p=>Math.Abs(p%96-x)+Math.Abs(p/96-y)).First();
+ }
+ // Stage 3: the first settlers start from nothing, lay their hall and build the town up.
+ static void Founding(){
+  var s=Settlement.Founding();
+  Check(!s.Settled&&s.People.Count==5&&s.Food==0&&s.Wood==0&&s.Stone==0,"five settlers and nothing else");
+  Check(!s.Sites.Any(a=>a.K==1||a.K==2)&&!s.Exists(s.Sites[0])&&!s.Sites[0].Ready,"no buildings, hall not laid");
+  int tree=Pick(s,3);s.All();s.Command(0,0,tree);
+  Check(s.People.All(u=>u.Job<0)&&s.Notice.Contains("залу"),"nothing to do before the hall");
+  Check(!s.Build(1,20,20)&&s.Notice.Contains("залу"),"no houses before the hall");
+  int river=(int)Settlement.Bank(20)+2;
+  Check(!s.CanFound(river,20)&&!s.Found(river,20),"no hall on the river");
+  int spot=Plot(s,s.CanFound,20,30);
+  Check(s.CanPlace(0,spot%96,spot/96)&&s.Build(0,spot%96,spot/96),"hall laid "+s.Notice);
+  var hall=s.Sites[0];
+  Check(s.Settled&&hall.X==spot%96&&hall.Y==spot/96&&s.Exists(hall)&&s.Wood==0&&s.People.All(u=>u.Job==0),"settlers build the hall where it was laid");
+  Check(!s.Found(spot%96,spot/96),"one hall");
+  // One settler keeps building; the other four fell trees meanwhile.
+  s.People[0].Selected=false;
+  tree=Pick(s,3);s.Command(0,0,tree);
+  Run(s,250);
+  Check(s.Wood>0&&!hall.Ready,"haul piled at the unfinished hall: "+s.Wood+" wood");
+  s.All();s.Command(hall.X,hall.Y,0);Run(s,Settlement.BuildWork(0)/5+300);
+  Check(hall.Ready,"hall built");
+  s.Wood=25;int home=Plot(s,s.Fit,hall.X+6,hall.Y);
+  Check(s.Build(1,home%96,home/96)&&s.Wood==0,"houses open once the hall stands");
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  var f=Settlement.Founding();f.Save(path);var g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
+  Check(!g.Settled&&g.People.Count==5&&!g.Exists(g.Sites[0]),"founding start saved");
+  s.Save(path);g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
+  Check(g.Settled&&g.Sites[0].Ready&&g.Mood==s.Mood,"settled town saved");
+ }
+ // Hunger kills, contentment drives settlers away or draws them in.
+ static void Needs(){
+  var s=Settlement.New();s.Food=0;int n=s.People.Count;
+  Run(s,Settlement.StarveTime);
+  Check(s.People.Count==n-1&&s.Notice.Contains("голоду"),"a villager starves after a minute without food");
+  s=Settlement.New();s.Food=0;s.People.RemoveRange(1,s.People.Count-1);Run(s,Settlement.StarveTime*2);
+  Check(s.People.Count==1,"the last settler is spared");
+  s=Settlement.New();s.Food=0;s.Mood=30;Run(s,400);
+  Check(s.Mood<=25,"mood falls without food: "+s.Mood);
+  int before=s.People.Count;s.Food=0;Run(s,Settlement.MigrateTime);
+  Check(s.Log.Any(l=>l.Contains("покинув")),"unhappy villagers leave");
+  s=Settlement.New();s.Food=2000;s.Mood=70;before=s.People.Count;Run(s,Settlement.MigrateTime+400);
+  Check(s.Mood>=80&&s.Log.Any(l=>l.Contains("переселенець")),"a content town draws settlers: mood "+s.Mood);
+ }
+ // Buildings can be pulled down: half back when finished, everything back when still going up.
+ static void Demolition(){
+  var s=Settlement.New();s.Wood=500;s.Stone=200;s.All();
+  int cottage=s.Sites.FindIndex(a=>a.K==1);int cap=s.Capacity;int wood=s.Wood;
+  Check(!s.Demolish(0)&&s.Sites[0].K==0,"the hall stays");
+  Check(s.Demolish(cottage)&&s.Wood==wood+12&&s.Capacity==cap-5&&!s.Exists(s.Sites[cottage]),"finished house pulled down: half the timber back");
+  int p=Plot(s,s.Fit,40,30);wood=s.Wood;
+  Check(s.Build(9,p%96,p/96),"barracks ordered");int b=s.Sites.Count-1;
+  Check(s.Demolish(b)&&s.Wood==wood&&s.Stone==200&&s.People.All(u=>u.Job!=b),"unfinished barracks: everything back, builders released");
+  Check(s.Fit(p%96,p/96),"the plot is free again");
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  s.Save(path);var g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
+  Check(g.Sites[cottage].K==Settlement.Razed&&!g.Exists(g.Sites[cottage]),"ruins saved");
+ }
  static int Main(){
  try{
+  Founding();Needs();Demolition();
   Settlement s=Settlement.New();s.Paused=true;Run(s,10);Check(s.Tick==0,"pause");s.Paused=false;
   Check(!s.Build(8,33,43)&&!s.Build(1,27,32)&&s.Wood==120,"locked field and occupied plot");
   foreach(int k in new[]{3,6,7}){

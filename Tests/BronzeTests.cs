@@ -65,6 +65,8 @@ class BronzeTests {
   Run(s,1);Check(s.Bronze==2&&s.Smelted&&s.Era==1,"first own bronze opens the bronze age");
   Learn(s,1);Check(s.Available(2),"bronze spears after the first smelt");
   Learn(s,2);s.Sites.Add(new Place{K=9,X=38,Y=34});
+  // Settlers drawn by a content town may have filled the houses: one more house makes room for the recruit.
+  s.Sites.Add(new Place{K=1,X=30,Y=20});
   int bronze=s.Bronze;s.Recruit();Check(s.QueueSize==1&&s.Bronze==bronze-1,"spearman costs 1 bronze");
   Check(s.CancelHire()&&s.Bronze==bronze,"bronze refunded");
   string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");

@@ -75,7 +75,8 @@ namespace FoE {
         GUIUtility.RotateAroundPivot(Mathf.Atan2(d.y,d.x)*Mathf.Rad2Deg,a);
         Fill(new Rect(a.x,a.y-thickness*.5f,d.magnitude,thickness),c);GUI.matrix=prev;
     }
-    bool Enterable(Place a){return a.Ready&&(Settlement.Trains(a)||a.K==9||a.K==Settlement.Mine);}
+    bool Enterable(Place a){return s.Exists(a)&&(a.Ready&&(Settlement.Trains(a)||a.K==9||a.K==Settlement.Mine)||Settlement.Demolishable(a));}
+    int razing=-1;
     // Panel of the open building: the units it trains, their cost, the queue and its progress.
     Rect Inside(float w,float h,bool draw=false){
         var box=new Rect(Mathf.Round(w/2-200),Mathf.Round(h-BarH-178),400,146);
@@ -87,7 +88,23 @@ namespace FoE {
         Frame(box,iron,true);
         Label(new Rect(box.x+12,box.y+6,300,24),Settlement.Names[a.K],17,brass,false,true);
         if(Button(new Rect(box.xMax-34,box.y+6,28,26),"×"))opened=-1;
+        // Demolition asks twice: the first click only arms the button.
+        if(Settlement.Demolishable(a)){
+            int wood=s.Refund(a,false),stone=s.Refund(a,true);
+            bool armed=razing==opened;
+            if(Button(new Rect(box.xMax-204,box.y+6,166,26),armed?"Точно знести?":"Знести  +"+wood+" дер."+(stone>0?" +"+stone+" кам.":""),armed)){
+                if(armed){s.Demolish(opened);razing=-1;opened=-1;return box;}
+                razing=opened;
+            }
+        }else razing=-1;
         var first=new Rect(box.x+10,box.y+36,126,62);
+        if(!a.Ready||!Settlement.Trains(a)&&a.K!=9&&a.K!=Settlement.Mine){
+            string about=!a.Ready?"Будується: "+(100-100*a.Work/Settlement.BuildWork(a.K))+"%. Знесення поверне все витрачене":
+                a.K==1?"Житло на 5 людей":a.K==2?"Склад: сюди носять здобич":a.K==8?"Поле дає їжу":a.K==Settlement.Foundry?"Ливарня виплавляє бронзу":"";
+            Label(new Rect(box.x+12,box.y+40,box.width-24,44),about,14,Color.white,false);
+            Label(new Rect(box.x+12,box.y+88,box.width-24,44),"Знесена споруда повертає половину деревини й каменю, недобудована — усе",12,muted,false);
+            return box;
+        }
         if(a.K==Settlement.Mine){
             // Each miner inside digs one ore every DigTime ticks, so the yield grows with the crew.
             int n=s.Miners(opened),left=s.OreLeft(a);float per=n*600f/(s.Known(1)?Settlement.DigTime*5/6:Settlement.DigTime);
@@ -160,7 +177,7 @@ namespace FoE {
     void Map(Rect r){
         Frame(r,iron);r=Inset(r,5);GUI.DrawTexture(r,chart);
         float dx=r.width/96,dy=r.height/76;
-        foreach(var a in s.Sites)if(a.K<3||a.K==9||a.K>=Settlement.Mine)Fill(new Rect(r.x+a.X*dx-3,r.y+a.Y*dy-3,7,7),Hex(0x65caff));
+        foreach(var a in s.Sites)if(s.Exists(a)&&(a.K<3||a.K==9||a.K>=Settlement.Mine))Fill(new Rect(r.x+a.X*dx-3,r.y+a.Y*dy-3,7,7),Hex(0x65caff));
         foreach(var a in s.Sites)if(Settlement.Ore(a.K)&&a.Left>0)Fill(new Rect(r.x+a.X*dx-2,r.y+a.Y*dy-2,5,5),a.K==14?Hex(0xe08a3c):Hex(0xd6e2ee));
         foreach(var t in s.Towns){
             var p=new Rect(r.x+t.X*dx-5,r.y+t.Y*dy-5,11,11);Fill(p,iron);Fill(Inset(p,2),Ink(t));
@@ -216,7 +233,8 @@ namespace FoE {
             string value=i==0?s.Food.ToString():i==1?s.Wood.ToString():i==2?s.Stone.ToString():
                 i==3?s.Copper.ToString():i==4?s.Tin.ToString():i==5?s.Bronze.ToString():
                 i==6?s.People.Count+"/"+s.Capacity:s.Troops.ToString();
-            Label(new Rect(a+pad,5,step-pad-3,16),resourceNames[i],step-pad<65?11:12,brass,!showIcon);
+            // Next to the population: contentment, red when people are about to leave.
+            Label(new Rect(a+pad,5,step-pad-3,16),resourceNames[i]+(i==6?"  "+s.Mood+"%":""),step-pad<65?11:12,i==6&&s.Mood<=25?Hex(0xffaa82):brass,!showIcon);
             Label(new Rect(a+pad,20,step-pad-3,22),value,value.Length>5?13:16,
                 i==6&&s.Waiting>=s.Capacity?Hex(0xffaa82):ivory,!showIcon,true);
             Fill(new Rect(a+step-3,10,1,28),edge);
