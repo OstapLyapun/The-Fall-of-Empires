@@ -18,6 +18,11 @@ namespace FoE {
     // After a capture: the tick the town's survivors strike back at the storehouse, -1 while they attack,
     // 0 once the town is held (or was never taken).
     public int Counter;
+    // 0 stone age, 1 bronze age: a bronze town's soldiers are tougher and hit harder.
+    public int Era;
+    // The next tick an allied town may send a detachment against the player's enemy.
+    public int JoinNext;
+    public string Age {get{return Era>0?"Бронзова доба":"Кам’яна доба";}}
     public Treaty Status,Offer;
     // Optional standing exchange: kind 0-2 as in QuoteExchange, the stock the player keeps,
     // and the tick of the next attempt. Saves before 0.17 have none.
@@ -30,13 +35,16 @@ namespace FoE {
  public partial class Settlement {
     public List<Town> Towns=new List<Town>();
     public bool Won;
+    // Two stone-age towns east of the river and Halych, a bronze-age state on the eastern edge behind Vyshhorod.
+    // Saves made before Halych existed gain it on load.
     public void FoundTowns(){
-        if(Towns.Count!=0)return;
-        foreach(var t in new[]{new Town{Name="Вишгород",X=72,Y=29},new Town{Name="Яворів",X=81,Y=61}}){
-            var cells=Enumerable.Range(0,W*H).Where(i=>i%W>=64&&i%W<=86&&i/W>=10&&i/W<=66)
+        foreach(var t in new[]{new Town{Name="Вишгород",X=72,Y=29},new Town{Name="Яворів",X=81,Y=61},new Town{Name="Галич",X=88,Y=26,Era=1}}){
+            if(Towns.Any(o=>o.Name==t.Name))continue;
+            var cells=Enumerable.Range(0,W*H).Where(i=>i%W>=60&&i%W<=88&&i/W>=6&&i/W<=66)
                 .OrderBy(i=>t.Dist(i%W,i/W));
             foreach(var p in cells){
                 int x=p%W,y=p/W;
+                if(Towns.Any(o=>o.Dist(x,y)<16))continue;
                 if(Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius+5)||People.Any(u=>Math.Abs(x-u.X)<5&&Math.Abs(y-u.Y)<5))continue;
                 t.X=x;t.Y=y;Towns.Add(t);Add(10,x,y);Expand(t);break;
             }
@@ -119,7 +127,8 @@ namespace FoE {
         if(Won||Tick<t.Think)return;
         int power=Power(t),force=Troops;
         if(t.Status==Treaty.Peace){
-            if(t.Level==3&&Tick>=Calm&&power>=3*force+5){
+            // The bronze-age state is bolder: it strikes from level 2 with a smaller edge.
+            if((t.Level==3||t.Era>0&&t.Level>=2)&&Tick>=Calm&&power>=(t.Era>0?2:3)*force+5){
                 t.Status=Treaty.War;t.Next=Tick+200;t.Losses=0;t.Think=Tick+600;t.OfferUntil=0;
                 Note(t.Name+" оголошує вам війну");
             }else if(!Towns.Any(a=>a.Status==Treaty.Ally)&&(Towns.Any(a=>a!=t&&a.Status==Treaty.War)||force>power+2))
@@ -237,12 +246,31 @@ namespace FoE {
         for(int i=0;i<15&&count>0;i++){
             int x=t.X-4-i/5,y=t.Y-2+i%5;
             if(grid[x+y*W]||Raiders.Any(u=>Cell(u)==x+y*W))continue;
-            var e=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90,Origin=Towns.IndexOf(t)+1,Guard=defend,HP=defend?100+25*t.Walls:100};
+            var e=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90,Origin=Towns.IndexOf(t)+1,Guard=defend,HP=(defend?100+25*t.Walls:100)+30*t.Era};
             e.MaxHP=e.HP;
             if(!defend&&!Route(e,0))continue;
             Raiders.Add(e);count--;t.Reserve--;
         }
         if(!defend)Note(t.Name+" відправляє загін до вашої зали");
+    }
+    public const int JoinDelay=900;
+    // An ally at peace joins the player's war: every 90 s it sends two musketeers from its reserve
+    // that march on the enemy town by themselves. They fight and besiege like the player's own troops.
+    void Join(Town t){
+        var foe=Towns.FirstOrDefault(o=>o.Status==Treaty.War);
+        if(foe==null||Tick<t.JoinNext||t.Reserve<3)return;
+        var grid=Grid();foreach(var u in People.Concat(Raiders))grid[Cell(u)]=true;
+        int origin=Towns.IndexOf(t)+1,sent=0;
+        for(int r=4;r<=7&&sent<2;r++)for(int y=t.Y-r;y<=t.Y+r&&sent<2;y++){
+            int x=t.X-r;if(x<0||x>=W||y<0||y>=H||grid[x+y*W])continue;
+            var u=new Villager{X=x,Y=y,Soldier=true,Musket=true,Angle=-90,Origin=origin};
+            int goal=Enumerable.Range(0,W*H).Where(i=>!grid[i]&&foe.Dist(i%W,i/W)>=5&&foe.Dist(i%W,i/W)<=6&&i%W<foe.X)
+                .OrderBy(i=>Math.Abs(i/W-foe.Y)).DefaultIfEmpty(-1).First();
+            if(goal<0||!Route(u,-goal-2))continue;
+            grid[x+y*W]=true;grid[goal]=true;People.Add(u);sent++;
+        }
+        if(sent==0)return;
+        t.Reserve-=sent;t.JoinNext=Tick+JoinDelay;Note(t.Name+" посилає загін на "+foe.Name);
     }
     public const int CounterDelay=300,Retake=100;
     // What the counterattack goes for: the captured storehouse, or the fortress of a town that had none.
@@ -259,7 +287,7 @@ namespace FoE {
         for(int i=0;i<30&&count>0;i++){
             int x=Math.Min(W-4,t.X+6+i/6),y=t.Y-3+i%6;
             if(y<0||y>=H||grid[x+y*W]||Raiders.Any(u=>Cell(u)==x+y*W)||People.Any(u=>Cell(u)==x+y*W))continue;
-            var e=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90,Origin=origin};
+            var e=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90,Origin=origin,HP=100+30*t.Era};e.MaxHP=e.HP;
             if(!Route(e,goal))continue;
             e.Job=goal;Raiders.Add(e);count--;
         }
@@ -299,7 +327,7 @@ namespace FoE {
                 if(t.Status==Treaty.Owned){Food+=5;Wood+=4;Stone+=1;continue;}
                 if(Tick>=t.DisabledUntil){
                     Develop(t);Strategy(t);
-                    if(t.Status==Treaty.Ally){Food+=3;Wood+=2;}
+                    if(t.Status==Treaty.Ally){Food+=3;Wood+=2;Join(t);}
                 }
             }
             if(t.Status!=Treaty.War)continue;

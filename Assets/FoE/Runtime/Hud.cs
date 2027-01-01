@@ -184,7 +184,7 @@ namespace FoE {
     }
     static readonly string[] orders={"Житло","Склад","Поле","Списник","Наука","Казарма","Стрілець","Маневри","Копальня","Ливарня","Центр"};
     static readonly string[] tips={"Житло   •   25 деревини   •   +5 місць","Склад   •   35 деревини, 5 каменю","Поле   •   20 деревини   •   потрібне рільництво","Списник   •   10 їжі, 4 деревини, 1 бронза   •   потрібні бронзові списи й казарма","Відкрити дерево технологій","Казарма   •   50 деревини, 10 каменю   •   R  Точка збору","Найм   •   12 їжі, 5 деревини   •   потрібні порох і казарма","Тренувальний напад або перехід до бою",
-        "Копальня   •   30 деревини, 10 каменю   •   до 5 клітин від міді чи олова","Ливарня   •   40 деревини, 20 каменю   •   2 міді, 1 олово, 1 деревина → 2 бронзи за 30 с",
+        "Копальня   •   30 деревини, 10 каменю   •   ставиться на поклад міді чи олова","Ливарня   •   40 деревини, 20 каменю   •   2 міді, 1 олово, 1 деревина → 2 бронзи за 30 с",
         "Центр міста   •   80 деревини, 40 каменю   •   +5 місць   •   селянин кожні 30 с за 10 їжі"};
     // The next step towards spearmen along the bronze road.
     string SpearRoad(){
@@ -201,7 +201,7 @@ namespace FoE {
         float bh=BarH,y=h-bh,mw=bh*1.26f,gw=Mathf.Min(w*.41f,bh*3.4f),x=mw+10,sw=w-gw-x-6;
         Frame(new Rect(0,0,w,48),iron,true);
         bool compact=w<1160;
-        float buttons=compact?230:342,clockWidth=compact?80:105,quality=w>=1460?126:0;
+        float buttons=compact?230:342,clockWidth=compact?112:160,quality=w>=1460?126:0;
         float step=(w-buttons-clockWidth-quality-14)/8;
         for(int i=0;i<8;i++){
             float a=7+step*i;
@@ -221,7 +221,7 @@ namespace FoE {
                 i==6&&s.Waiting>=s.Capacity?Hex(0xffaa82):ivory,!showIcon,true);
             Fill(new Rect(a+step-3,10,1,28),edge);
         }
-        if(Button(new Rect(w-buttons-quality-clockWidth,7,clockWidth-3,34),s.Clock,s.Paused))s.Paused=!s.Paused;
+        if(Button(new Rect(w-buttons-quality-clockWidth,7,clockWidth-3,34),Settlement.Seasons[s.Season]+"  "+s.Clock,s.Paused||s.Winter))s.Paused=!s.Paused;
         if(quality>0&&Button(new Rect(w-buttons-quality,7,quality-3,34),economy?"F6  Економний":"F6  Деталі",economy))Key(KeyCode.F6);
         int pending=OfferCount();
         string diplomacy="P   Дипломатія";

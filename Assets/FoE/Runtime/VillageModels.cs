@@ -17,6 +17,8 @@ namespace FoE {
     Mesh copper;Material copperSkin;
     // The finished mine: a textured entrance dug into a rocky mound.
     Mesh mine;Material mineSkin;
+    // Winter: the meadow texture swapped for a snowy copy and a sheet of ice laid over the river.
+    Texture grass;Texture2D snow,iceSkin;Mesh iceSheet;Material iceMat;GameObject ice;bool wintry;
     Craft builder=new Craft();
     Texture2D shade;
     Settlement lastWorld;
@@ -70,6 +72,9 @@ namespace FoE {
             mineSkin=new Material(Resources.Load<Shader>("Uniform"));mineSkin.mainTexture=shaft;mineSkin.SetColor("_Faction",Color.white);
             mine=new Mesh();LoadTextured(mine,"Mine");
         }
+        grass=ground.mainTexture;snow=Snowy(grass);
+        iceSkin=IceTexture();iceMat=new Material(Resources.Load<Shader>("Uniform"));iceMat.mainTexture=iceSkin;iceMat.SetColor("_Faction",Color.white);
+        iceSheet=IceSheet();ice=Attach(transform,"Ice",iceSheet,iceMat).gameObject;ice.SetActive(false);wintry=false;
         leaves=new Material(Resources.Load<Shader>("Grove"));leaves.mainTexture=village;
         actors=new Mesh();actors.MarkDynamic();Attach(transform,"Residents",actors,craft);
         grove=new Mesh();Attach(transform,"Woodland",grove,leaves).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -78,7 +83,7 @@ namespace FoE {
         GraphicsMode(PlayerPrefs.GetInt("FoE.LowDetail",0)==1);
     }
     void ReleaseModels(){
-        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();
+        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}Destroy(snow);Destroy(iceSkin);Destroy(iceSheet);Destroy(iceMat);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();
         if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
         foreach(var m in library.Values)Destroy(m);
     }
@@ -159,7 +164,60 @@ namespace FoE {
         grove.bounds=new Bounds(new V(48,3,-38),new V(110,22,90));
         shade.SetPixels32(pixels);shade.Apply(false);
     }
+    void Winterize(){
+        if(s.Winter==wintry)return;
+        wintry=s.Winter;ground.mainTexture=wintry&&snow!=null?snow:grass;ice.SetActive(wintry);
+    }
+    // A snowy copy of the meadow: the texture is not readable, so it is copied through a render target.
+    static Texture2D Snowy(Texture src){
+        if(src==null)return null;
+        int w=src.width,h=src.height;
+        var rt=RenderTexture.GetTemporary(w,h,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+        Graphics.Blit(src,rt);var prev=RenderTexture.active;RenderTexture.active=rt;
+        var t=new Texture2D(w,h,TextureFormat.RGBA32,true);t.ReadPixels(new Rect(0,0,w,h),0,0);
+        RenderTexture.active=prev;RenderTexture.ReleaseTemporary(rt);
+        var px=t.GetPixels32();
+        for(int i=0;i<px.Length;i++){
+            var c=px[i];float lum=(c.r*.3f+c.g*.59f+c.b*.11f)/255f;
+            // Snow lies thick; the darkest tufts of grass still show through.
+            float cover=Mathf.Clamp(.35f+(lum-.25f)*4,.55f,.96f);
+            float v=.86f+.24f*lum;
+            px[i]=new Color32((byte)Mathf.Lerp(c.r,232*v,cover),(byte)Mathf.Lerp(c.g,238*v,cover),(byte)Mathf.Lerp(c.b,248*v,cover),255);
+        }
+        t.SetPixels32(px);t.wrapMode=src.wrapMode;t.filterMode=FilterMode.Trilinear;t.anisoLevel=4;t.Apply(true);return t;
+    }
+    // Pale blue ice with frost and a net of cracks.
+    static Texture2D IceTexture(){
+        const int n=256;var t=new Texture2D(n,n,TextureFormat.RGBA32,true);var px=new Color32[n*n];
+        var rng=new System.Random(7);var crack=new float[n*n];
+        for(int k=0;k<26;k++){
+            float x=rng.Next(n),y=rng.Next(n),a=(float)rng.NextDouble()*6.28f;
+            for(int step=0;step<200;step++){
+                a+=((float)rng.NextDouble()-.5f)*.35f;x=(x+Mathf.Cos(a)*.7f+n)%n;y=(y+Mathf.Sin(a)*.7f+n)%n;
+                crack[(int)x+(int)y*n]=1;
+            }
+        }
+        for(int y=0;y<n;y++)for(int x=0;x<n;x++){
+            float f=Mathf.PerlinNoise(x*.035f,y*.035f)*.6f+Mathf.PerlinNoise(x*.13f,y*.13f)*.4f;
+            float c=crack[x+y*n];
+            float r=Mathf.Lerp(150,222,f),g=Mathf.Lerp(190,236,f),b=Mathf.Lerp(212,246,f);
+            if(c>0){r*=.72f;g*=.8f;b*=.88f;}
+            px[x+y*n]=new Color32((byte)r,(byte)g,(byte)b,255);
+        }
+        t.SetPixels32(px);t.wrapMode=TextureWrapMode.Repeat;t.filterMode=FilterMode.Trilinear;t.Apply(true);return t;
+    }
+    // A strip over the river bed, just above the water, following the banks.
+    static Mesh IceSheet(){
+        var pts=new List<V>();var uv=new List<Vector2>();var tris=new List<int>();var nor=new List<V>();
+        for(int j=0;j<=160;j++){
+            float y=-4+j*.53f,b=(float)Settlement.Bank(y);
+            foreach(float x in new[]{b-.35f,b+6.35f}){pts.Add(new V(x,.035f,-y));uv.Add(new Vector2(x*.12f,y*.12f));nor.Add(V.up);}
+            if(j>0){int k=pts.Count-4;tris.AddRange(new[]{k,k+2,k+1,k+1,k+2,k+3});}
+        }
+        var m=new Mesh();m.SetVertices(pts);m.SetNormals(nor);m.SetUVs(0,uv);m.SetTriangles(tris,0);m.RecalculateBounds();return m;
+    }
     void SyncModels(float dt){
+        Winterize();
         int era=s.Era;
         int key=s.Sites.Count*7+era;
         foreach(var t in s.Towns)key=unchecked(key*31+t.Level*5+(int)t.Status);

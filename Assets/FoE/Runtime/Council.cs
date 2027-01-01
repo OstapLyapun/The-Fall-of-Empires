@@ -67,7 +67,8 @@ namespace FoE {
             s.Reject(t);if(OfferCount()==0)inbox=false;
         }
     }
-    Rect CouncilBox(float w){return new Rect(w-382,55,372,401);}
+    // One card of 145 px per town.
+    Rect CouncilBox(float w){return new Rect(w-382,55,372,111+145*s.Towns.Count);}
     void Borders(){
         foreach(var t in s.Towns){
             var ink=Ink(t);
@@ -131,7 +132,7 @@ namespace FoE {
         if(market&&ledger>=0&&ledger<s.Towns.Count){TradeLedger(s.Towns[ledger],x);return;}
         if(inbox){
             for(int i=0;i<s.Towns.Count&&inbox;i++)Letter(s.Towns[i],x,96+i*145);
-            Label(new Rect(x,390,344,51),"Пробіл — пауза для переговорів. Без відповіді пропозиція втратить чинність.",14,ivory,true);
+            Label(new Rect(x,99+145*s.Towns.Count-9,344,51),"Пробіл — пауза для переговорів. Без відповіді пропозиція втратить чинність.",14,ivory,true);
             return;
         }
         for(int i=0;i<s.Towns.Count;i++){
@@ -144,7 +145,7 @@ namespace FoE {
             Fill(new Rect(x+219,y+4,121,21),iron);
             string status=t.State+(t.Status==Treaty.Truce?"  "+((t.Until-s.Tick+9)/10)+" с":t.Status==Treaty.Owned&&t.Counter>s.Tick?"  "+((t.Counter-s.Tick+9)/10)+" с":"");
             Label(new Rect(x+219,y+4,121,21),status,12,banner,true,true);
-            Label(new Rect(x+9,y+26,332,22),t.Status==Treaty.Owned&&t.Counter<0?"Ворог біля укріплення. Відбиває місто: "+t.Siege+"%":t.Status==Treaty.Owned?"Кожні 10 с    +5 їжі   +4 дерева   +1 каменю":"Запаси "+t.Stock+"    Резерв "+t.Reserve+"    Мури "+t.Walls+"    Облога "+t.Siege+"%",12,ivory);
+            Label(new Rect(x+9,y+26,332,22),(t.Era>0&&t.Status!=Treaty.Owned?"Бронза   ":"")+(t.Status==Treaty.Owned&&t.Counter<0?"Ворог біля укріплення. Відбиває місто: "+t.Siege+"%":t.Status==Treaty.Owned?"Кожні 10 с    +5 їжі   +4 дерева   +1 каменю":"Запаси "+t.Stock+"    Резерв "+t.Reserve+"    Мури "+t.Walls+"    Облога "+t.Siege+"%"),12,ivory);
             if(t.Siege>0)Fill(new Rect(x+4,y+49,340*Mathf.Clamp01(t.Siege/100f),2),brass);
             if(market){MarketRow(t,x,y);continue;}
             if(Button(new Rect(x,y+56,94,32),"Оглянути")){center=new V(t.X+6,0,-t.Y);zoom=14;yaw=0;}
@@ -162,11 +163,13 @@ namespace FoE {
                 }else GUI.Label(new Rect(x,y+97,345,25),"Здолайте варту й тримайте позицію біля фортеці 10 с");
             }else if(Button(new Rect(x+217,y+56,127,32),t.Status==Treaty.Ally?"Вийти із союзу":"Укласти мир"))s.Negotiate(t,Treaty.Peace);
         }
+        float foot=99+145*s.Towns.Count;
         if(market){
-            for(int i=0;i<s.Towns.Count;i++)if(Button(new Rect(x+i*173,399,171,34),"Історія • "+s.Towns[i].Name))ledger=i;
+            float bw=(344f-3*(s.Towns.Count-1))/s.Towns.Count;
+            for(int i=0;i<s.Towns.Count;i++)if(Button(new Rect(x+i*(bw+3),foot+10,bw,34),(s.Towns.Count>2?"":"Історія • ")+s.Towns[i].Name))ledger=i;
             return;
         }
-        GUI.Label(new Rect(x,393,345,53),"Для перемоги захопіть обидві фортеці або одну, якщо друга належить вашому союзнику.");
+        GUI.Label(new Rect(x,foot+4,345,53),"Для перемоги захопіть усі фортеці, крім союзної. Союзник сам посилає загони на ваших ворогів.");
     }
  }
 }
