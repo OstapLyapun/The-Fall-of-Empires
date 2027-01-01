@@ -136,12 +136,12 @@ namespace FoE {
         shaft.SetLocalPositionAndRotation(grip-q*Along(Mathf.Lerp(.86f,.55f,couch)),q);
     }
     // The point nearest target that the hand can reach from the shoulder.
-    static V Reach(Transform a,Transform b,Transform c,V target){
+    public static V Reach(Transform a,Transform b,Transform c,V target){
         float far=(V.Distance(a.position,b.position)+V.Distance(b.position,c.position))*.97f;
         V d=target-a.position;return d.magnitude<=far?target:a.position+d.normalized*far;
     }
     // Two-bone IK: bends the elbow toward pole and puts the wrist on target, blended by weight.
-    static void Limb(Transform a,Transform b,Transform c,V target,V pole,float weight){
+    public static void Limb(Transform a,Transform b,Transform c,V target,V pole,float weight){
         Quaternion upper=a.rotation,lower=b.rotation;
         V s=a.position;float la=V.Distance(s,b.position),lb=V.Distance(b.position,c.position);
         V d=target-s;float dist=Mathf.Clamp(d.magnitude,1e-4f,la+lb-1e-3f);V dir=d.normalized;

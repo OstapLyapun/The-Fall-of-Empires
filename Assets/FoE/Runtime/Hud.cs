@@ -75,6 +75,52 @@ namespace FoE {
         GUIUtility.RotateAroundPivot(Mathf.Atan2(d.y,d.x)*Mathf.Rad2Deg,a);
         Fill(new Rect(a.x,a.y-thickness*.5f,d.magnitude,thickness),c);GUI.matrix=prev;
     }
+    bool Enterable(Place a){return a.Ready&&(Settlement.Trains(a)||a.K==9);}
+    // Panel of the open building: the units it trains, their cost, the queue and its progress.
+    Rect Inside(float w,float h,bool draw=false){
+        var box=new Rect(Mathf.Round(w/2-200),Mathf.Round(h-BarH-178),400,146);
+        if(!draw)return box;
+        if(opened>=s.Sites.Count||opened>=0&&!Enterable(s.Sites[opened]))opened=-1;
+        if(opened<0||science||council)return box;
+        var a=s.Sites[opened];bool barracks=a.K==9;
+        foreach(var d in display)if(d.place==a){var b=d.box;Fill(new Rect(b.x,b.y,b.width,2),mint);Fill(new Rect(b.x,b.yMax-2,b.width,2),mint);Fill(new Rect(b.x,b.y,2,b.height),mint);Fill(new Rect(b.xMax-2,b.y,2,b.height),mint);}
+        Frame(box,iron,true);
+        Label(new Rect(box.x+12,box.y+6,300,24),Settlement.Names[a.K],17,brass,false,true);
+        if(Button(new Rect(box.xMax-34,box.y+6,28,26),"×"))opened=-1;
+        var first=new Rect(box.x+10,box.y+36,126,62);
+        if(barracks){
+            bool spear=s.Known(2),gun=s.Known(7);
+            if(Unit(first,2,"Списник","10 їжі • 4 дер. • 1 бронза",!spear)){s.PreferredBarracks=opened;s.Recruit();}
+            if(Unit(new Rect(first.xMax+6,first.y,126,62),-6,s.Known(9)?"Стрілець":"Мушкетер","12 їжі • 5 деревини",!gun)){s.PreferredBarracks=opened;s.Hire();}
+            int seconds=Mathf.Max(0,(s.TrainTime+9-s.Training)/10);
+            Queue(box,s.QueueSize,s.QueueSize>0?s.Training/(float)s.TrainTime:0,s.QueueSize>0?(s.SpearFirst?"Списник":"Стрілець")+"  "+seconds+" с":"Черга порожня");
+            if(s.QueueSize>0&&Button(new Rect(box.xMax-116,box.y+106,106,30),"Скасувати"))s.CancelHire();
+        }else{
+            if(Unit(first,1,"Селянин",Settlement.PeasantFood+" їжі • 20 с",false))s.Train(opened);
+            int seconds=Mathf.Max(0,(Settlement.PeasantTime+9-a.Birth)/10);
+            Queue(box,a.Queue,a.Queue>0?a.Birth/(float)Settlement.PeasantTime:0,a.Queue>0?"Селянин  "+seconds+" с":"Черга порожня");
+            if(a.Queue>0&&Button(new Rect(box.xMax-116,box.y+106,106,30),"Скасувати"))s.CancelTrain(opened);
+        }
+        Label(new Rect(first.x+2*132,first.y+4,box.xMax-first.x-2*132-8,54),"Житло  "+s.Waiting+" / "+s.Capacity,13,s.Waiting>=s.Capacity?Hex(0xffaa82):muted,true);
+        return box;
+    }
+    // A unit button: portrait (a negative id draws an insignia), name and cost.
+    bool Unit(Rect r,int portrait,string name,string cost,bool locked){
+        bool hover=r.Contains(Event.current.mousePosition);
+        Frame(r,locked?iron:hover?Hex(0x694a30):enamel);
+        var icon=new Rect(r.x+4,r.y+6,50,50);
+        if(locked)GUI.color=new Color(.64f,.6f,.55f);
+        if(portrait<0)Insignia(icon,-portrait);else Person(icon,portrait);
+        GUI.color=Color.white;
+        Label(new Rect(r.x+56,r.y+8,r.width-60,22),name,14,locked?muted:ivory,false,true);
+        Label(new Rect(r.x+56,r.y+30,r.width-60,28),locked?"потрібне дослідження":cost,11,muted);
+        return GUI.Button(r,GUIContent.none,GUIStyle.none)&&!locked;
+    }
+    void Queue(Rect box,int count,float progress,string text){
+        var bar=new Rect(box.x+10,box.y+106,box.width-132,30);
+        Fill(bar,edge);Fill(Inset(bar,2),iron);Fill(new Rect(bar.x+2,bar.y+2,(bar.width-4)*Mathf.Clamp01(progress),bar.height-4),sea);
+        Label(Inset(bar,4),text+(count>0?"   •   у черзі "+count:""),13,ivory,true);
+    }
     static readonly Color copperTint=new Color(1,.66f,.42f),tinTint=new Color(.78f,.86f,.95f);
     void Insignia(Rect r,int id){
         if(id==0||id==1||id==2||id==5||id==10){SiteIcon(r,id==5||id==10?0:id==2?8:id+1);return;}
@@ -163,7 +209,7 @@ namespace FoE {
                 i==6?s.People.Count+"/"+s.Capacity:s.Troops.ToString();
             Label(new Rect(a+pad,5,step-pad-3,16),resourceNames[i],step-pad<65?11:12,brass,!showIcon);
             Label(new Rect(a+pad,20,step-pad-3,22),value,value.Length>5?13:16,
-                i==6&&s.People.Count+s.QueueSize>=s.Capacity?Hex(0xffaa82):ivory,!showIcon,true);
+                i==6&&s.Waiting>=s.Capacity?Hex(0xffaa82):ivory,!showIcon,true);
             Fill(new Rect(a+step-3,10,1,28),edge);
         }
         if(Button(new Rect(w-buttons-quality-clockWidth,7,clockWidth-3,34),s.Clock,s.Paused))s.Paused=!s.Paused;
@@ -284,6 +330,7 @@ namespace FoE {
                 Label(new Rect(14,row+4,400,26),"Вороги  "+s.Raiders.Count+"    Зала  "+s.Hall+" / 500",14,ivory);
             }
         }
+        Inside(w,h,true);
         Council(w);
         if(journal){Frame(new Rect(12,91,505,165),iron);int row=0;foreach(var l in s.Log.Skip(Mathf.Max(0,s.Log.Count-6)))Label(new Rect(21,98+row++*25,480,25),l,13,ivory);}
         if(science)Tree(w,h);

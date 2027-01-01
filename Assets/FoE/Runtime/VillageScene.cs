@@ -85,6 +85,8 @@ namespace FoE {
         return new Vector2Int(Mathf.RoundToInt(p.x),Mathf.RoundToInt(-p.z));
     }
     int rallySite=-1;
+    // The building whose panel is open: the hall, a town centre or a barracks; -1 for none.
+    int opened=-1;
     void NextBarracks(){
         for(int n=1;n<=s.Sites.Count;n++){
             int i=(rallySite+n)%s.Sites.Count;var a=s.Sites[i];
@@ -197,7 +199,7 @@ namespace FoE {
         if(k==KeyCode.J)journal=!journal;
         if(k==KeyCode.P)CouncilToggle();
         if(k==KeyCode.V)s.Rate=s.Rate==4?1:s.Rate*2;
-        if(k==KeyCode.Escape){build=-1;science=false;journal=false;council=false;}
+        if(k==KeyCode.Escape){build=-1;science=false;journal=false;council=false;opened=-1;}
         if(k==KeyCode.Home){center=new Vector3(30,0,-34);zoom=12.5f;yaw=0;}
         if(k>=KeyCode.Alpha1&&k<=KeyCode.Alpha9)Act((int)k-(int)KeyCode.Alpha1);
         if(k==KeyCode.Alpha0)Act(9);
@@ -216,7 +218,7 @@ namespace FoE {
         if(e.type==EventType.KeyUp)keys.Remove(e.keyCode);
         if(e.type==EventType.KeyDown&&keys.Add(e.keyCode)){Key(e.keyCode);if(!isActiveAndEnabled)return;}
         if(combat){BattleGUI(e,m,w,h);return;}if(science){Tree(w,h);return;}if(e.type==EventType.ScrollWheel){zoom=Mathf.Clamp(zoom*Mathf.Exp(.05f*e.delta.y),6,34);e.Use();}
-        bool field=!(s.QueueSize>0&&HireBar.Contains(m))&&!(council&&CouncilBox(w).Contains(m))&&m.y>48&&m.y<h-BarH-31;
+        bool field=!(s.QueueSize>0&&HireBar.Contains(m))&&!(opened>=0&&Inside(w,h).Contains(m))&&!(council&&CouncilBox(w).Contains(m))&&m.y>48&&m.y<h-BarH-31;
         if(formation!=FormationMode.Off&&!s.People.Any(u=>u.Selected&&u.Soldier))formation=FormationMode.Off;
         if(field&&e.type==EventType.MouseDown&&rallySite>=0){
             if(e.button==0){
@@ -251,6 +253,12 @@ namespace FoE {
         if(drag&&e.type==EventType.MouseUp){
             drag=false;if(!e.shift)foreach(var u in s.People)u.Selected=false;
             foreach(var a in display)if(a.person!=null&&(box.width+box.height<7?a.box.Contains(m):box.Contains(a.box.center)))a.person.Selected=true;
+            // A click on the hall, a town centre or a barracks with nobody under it opens the building.
+            opened=-1;
+            if(box.width+box.height<7&&!s.People.Any(u=>u.Selected)){
+                var hit=display.LastOrDefault(a=>a.place!=null&&a.box.Contains(m)&&Enterable(a.place));
+                if(hit!=null)opened=s.Sites.IndexOf(hit.place);
+            }
         }
 
         foreach(var a in display){

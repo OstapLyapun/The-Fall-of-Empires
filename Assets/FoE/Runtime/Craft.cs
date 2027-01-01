@@ -259,22 +259,51 @@ namespace FoE {
     }
     // What a peasant model holds: the swinging axe or pick, the load on the back and the selection ring.
     // Where the hands hold a tool during its swing: the grip point, the haft direction from the grip
-    // to the head, and the direction the striking edge faces.
+    // to the head, and the direction the striking edge faces, which is the way the head travels.
+    // Tool 1 is the axe, chopped level from over the right shoulder into the trunk; 2 the pickaxe,
+    // brought down overhead onto the rock; 3 the hammer, short strokes low in front of a crouch.
+    // swing 0 is wound up, 1 the blow.
+    // Per tool: grip wound up and at the blow, the plane of the swing (up and forward axes) and
+    // the arc in radians from the up axis toward the forward one.
+    static readonly V[] grips={new V(.42f,1.45f,-.12f),new V(.02f,1f,.42f),new V(.18f,1.72f,.04f),new V(.05f,.8f,.46f),new V(.2f,.92f,.28f),new V(.15f,.6f,.48f)};
+    static readonly V[] planes={new V(.4f,.92f,0),new V(-.42f,0,.91f),new V(0,1,0),new V(0,0,1),new V(0,1,0),new V(0,0,1)};
+    static readonly float[] arcs={-.55f,1.62f,-.6f,2.25f,-.35f,2.1f};
+    public static readonly float[] Reach={0,.64f,.64f,.34f};
     public static void Hold(V p,float angle,float swing,int tool,out V grip,out V axis,out V edge){
-        V z=Quaternion.Euler(0,angle,0)*fwd;
-        float arc=Mathf.Lerp(tool==2?-.42f:-.15f,tool==2?2.2f:1.72f,swing);
-        axis=up*Mathf.Cos(arc)+z*Mathf.Sin(arc);edge=z*Mathf.Cos(arc)-up*Mathf.Sin(arc);
-        grip=p+up*(1.36f-.42f*swing)+z*(.3f+.17f*swing);
+        var q=Quaternion.Euler(0,angle,0);int i=Mathf.Clamp(tool,1,3)-1;
+        V u=planes[2*i].normalized,f=planes[2*i+1].normalized;
+        float arc=Mathf.Lerp(arcs[2*i],arcs[2*i+1],swing);
+        V g=V.Lerp(grips[2*i],grips[2*i+1],swing)+(f*.1f+u*.06f)*Mathf.Sin(swing*Mathf.PI);
+        grip=p+q*g;axis=q*(u*Mathf.Cos(arc)+f*Mathf.Sin(arc));edge=q*(f*Mathf.Cos(arc)-u*Mathf.Sin(arc));
     }
-    // The pickaxe (tool 2) is the textured Pickaxe model placed by the peasant view; the axe is built here.
-    public void Gear(V p,float angle,float swing,int tool,bool loaded,bool selected){
+    // What a peasant model holds: the axe or the hammer (the pickaxe is its own textured model),
+    // chips flying from the blow for a moment after it lands, the load on the back and the ring.
+    // since is the time in seconds since the last blow.
+    public void Gear(V p,float angle,float swing,int tool,float since,bool loaded,bool selected){
         V z=Quaternion.Euler(0,angle,0)*fwd;
-        if(tool==1){
+        if(tool==1||tool==3){
             V grip,axis,edge;Hold(p,angle,swing,tool,out grip,out axis,out edge);
-            V head=grip+axis*.64f;
-            Beam(grip-axis*.26f,head+axis*.06f,.031f,oak,5);
-            Beam(head-edge*.075f,head+edge*.14f,.068f,0x55575a,6,.12f);
-            Beam(head+edge*.14f,head+edge*.18f,.12f,0xb4bcc1,6,.11f);
+            V head=grip+axis*Reach[tool];
+            if(tool==1){
+                Beam(grip-axis*.26f,head+axis*.06f,.031f,oak,5);
+                Beam(head-edge*.075f,head+edge*.14f,.068f,0x55575a,6,.12f);
+                Beam(head+edge*.14f,head+edge*.18f,.12f,0xb4bcc1,6,.11f);
+            }else{
+                Beam(grip-axis*.08f,head,.024f,oak,5);
+                Beam(head-edge*.09f,head+edge*.09f,.055f,0x4d5154,6);
+            }
+        }
+        if(tool!=0&&since<.45f){
+            V grip,axis,edge;Hold(p,angle,1,tool,out grip,out axis,out edge);
+            V hit=grip+axis*Reach[tool];hit.y=Mathf.Max(hit.y,p.y+.08f);
+            int col=tool==1?0xd9b27a:tool==2?0x8d8a84:0xb59a72;
+            for(int j=0;j<6;j++){
+                float a=j*2.4f+p.x*3.1f+p.z*1.7f,speed=1.1f+.35f*(j%3);
+                V dir=Quaternion.AngleAxis(a*57.3f,up)*(z*.35f+V.Cross(up,z)*.9f)+up*(1.2f+.3f*(j%2));
+                V at=hit+dir*speed*since*.8f-up*4.9f*since*since;
+                if(at.y<p.y)continue;
+                Beam(at,at+dir.normalized*.05f,.022f,col,4);
+            }
         }
         if(loaded){V back=p+up*.95f-z*.3f;Beam(back,back+up*.46f,.19f,oak,9,.24f);}
         if(selected)Ring(p,angle);

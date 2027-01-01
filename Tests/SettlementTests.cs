@@ -12,21 +12,31 @@ class VillageTest {
   for(int j=0;j<s.People.Count;j++)s.People[j].Selected=j<n;
   s.Command(0,0,i);return s;
  }
- // A built town centre adds housing and sends out a peasant beside it every 30 s for 10 food.
+ // A built town centre adds housing; the hall and the centre train peasants on order.
  static void Centre(){
   var s=Settlement.New();s.Wood=s.Stone=s.Food=500;s.All();
   int free=Enumerable.Range(0,Settlement.W*Settlement.H).Where(p=>s.Fit(p%96,p/96)).OrderBy(p=>Math.Abs(p%96-29)+Math.Abs(p/96-35)).First();
   int cap=s.Capacity;
   Check(s.Build(Settlement.Centre,free%96,free/96)&&s.Wood==420&&s.Stone==460,"town centre order "+s.Notice);
-  var c=s.Sites.Last();
+  int site=s.Sites.Count-1;var c=s.Sites[site];
+  Check(!s.Train(site),"no peasants from an unfinished centre");
   for(int i=0;i<3000&&!c.Ready;i++)s.Step();
   Check(c.Ready&&s.Capacity==cap+5,"town centre built");
   int pop=s.People.Count;
-  Run(s,Settlement.CentreTime);
+  Run(s,Settlement.PeasantTime*2);
+  Check(s.People.Count==pop,"no peasant without an order");
+  int food=s.Food;
+  Check(s.Train(site)&&s.Train(site)&&s.Food==food-2*Settlement.PeasantFood&&c.Queue==2,"two peasants ordered");
+  Check(s.CancelTrain(site)&&s.Food==food-Settlement.PeasantFood&&c.Queue==1,"order cancelled and refunded");
+  Run(s,Settlement.PeasantTime);
   var born=s.People.Skip(pop).ToList();
-  Check(born.Count==1&&Settlement.Distance((int)born[0].X,(int)born[0].Y,c)<=c.Radius+1&&s.Log.Last().Contains("центру"),"peasant from town centre");
-  s.Food=5;pop=s.People.Count;Run(s,Settlement.CentreTime+5);
-  Check(s.People.Count==pop,"no peasant without food");
+  Check(born.Count==1&&c.Queue==0&&Settlement.Distance((int)born[0].X,(int)born[0].Y,c)<=c.Radius+1,"peasant from town centre");
+  Check(s.Train(0),"peasant ordered at the hall");
+  for(int i=0;i<6;i++)s.Train(0);
+  Check(s.Sites[0].Queue==Settlement.PeasantQueue,"queue capped at five");
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  try{s.Save(path);var t=Settlement.Load(path);Check(t.Sites[0].Queue==Settlement.PeasantQueue&&t.Sites[0].Birth==s.Sites[0].Birth,"queue restored");}finally{if(File.Exists(path))File.Delete(path);}
+  s.Food=0;Check(!s.Train(site),"no peasant without food");
  }
  static void Workforce(){
   var s=new Settlement();
