@@ -17,6 +17,8 @@ namespace FoE {
     Mesh copper;Material copperSkin;
     // The finished mine: a textured entrance dug into a rocky mound.
     Mesh mine;Material mineSkin;
+    // Finished houses: the textured two-storey timber house.
+    Material houseSkin;
     // Winter: the meadow texture swapped for a snowy copy and a sheet of ice laid over the river.
     Texture grass;Texture2D snow,iceSkin;Mesh iceSheet;Material iceMat;GameObject ice;bool wintry;
     Craft builder=new Craft();
@@ -72,6 +74,11 @@ namespace FoE {
             mineSkin=new Material(Resources.Load<Shader>("Uniform"));mineSkin.mainTexture=shaft;mineSkin.SetColor("_Faction",Color.white);
             mine=new Mesh();LoadTextured(mine,"Mine");
         }
+        var home=Resources.Load<Texture2D>("HouseSkin");
+        if(home!=null&&Resources.Load<TextAsset>("House")!=null){
+            home.filterMode=FilterMode.Trilinear;home.anisoLevel=4;
+            houseSkin=new Material(Resources.Load<Shader>("Uniform"));houseSkin.mainTexture=home;houseSkin.SetColor("_Faction",Color.white);
+        }
         grass=ground.mainTexture;snow=Snowy(grass);
         iceSkin=IceTexture();iceMat=new Material(Resources.Load<Shader>("Uniform"));iceMat.mainTexture=iceSkin;iceMat.SetColor("_Faction",Color.white);
         iceSheet=IceSheet();ice=Attach(transform,"Ice",iceSheet,iceMat).gameObject;ice.SetActive(false);wintry=false;
@@ -83,7 +90,7 @@ namespace FoE {
         GraphicsMode(PlayerPrefs.GetInt("FoE.LowDetail",0)==1);
     }
     void ReleaseModels(){
-        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}Destroy(snow);Destroy(iceSkin);Destroy(iceSheet);Destroy(iceMat);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();
+        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}if(houseSkin!=null)Destroy(houseSkin);Destroy(snow);Destroy(iceSkin);Destroy(iceSheet);Destroy(iceMat);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();
         if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
         foreach(var m in library.Values)Destroy(m);
     }
@@ -116,7 +123,7 @@ namespace FoE {
                 if(!library.ContainsKey(key)){
                     var mesh=new Mesh();
                     if(k==0&&a.Ready)LoadBuilding(mesh,"Hall"+s.Era);
-                    else if(a.Ready&&(k==1||k==11))LoadBuilding(mesh,"Cottage");
+                    else if(a.Ready&&(k==1||k==11)){if(houseSkin!=null)LoadTextured(mesh,"House");else LoadBuilding(mesh,"Cottage");}
                     else if(a.Ready&&(k==2||k==12))LoadBuilding(mesh,"Storehouse");
                     else if((k==9||k==13)&&a.Ready)LoadTextured(mesh,"Barracks");
                     else if(k==Settlement.Centre&&a.Ready)LoadTextured(mesh,"TownCenter");
@@ -130,7 +137,7 @@ namespace FoE {
                     }
                     library.Add(key,mesh);
                 }
-                var obj=Attach(transform,Settlement.Names[k],library[key],(k==9||k==13)&&a.Ready&&town==null?fort:k==Settlement.Centre&&a.Ready?centre:craft).gameObject;
+                var obj=Attach(transform,Settlement.Names[k],library[key],(k==9||k==13)&&a.Ready&&town==null?fort:k==Settlement.Centre&&a.Ready?centre:(k==1||k==11)&&a.Ready&&houseSkin!=null?houseSkin:craft).gameObject;
                 obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,k==0?15:k==9||k==Settlement.Centre?0:-23,0);houses.Add(a,obj);
                 // Neighbouring garrisons stand in tighter towns, so their barracks is drawn smaller.
                 if(k==13)obj.transform.localScale=V.one*.8f;
