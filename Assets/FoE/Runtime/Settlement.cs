@@ -565,6 +565,80 @@ namespace FoE {
         foreach(var f in Fleet)if(f.Selected){f.Path.Clear();f.Goal=-1;}
         Note("Зупинено");
     }
+    // Every villager without work comes to the heart of the settlement and stays selected for the next order.
+    public int Gather(){
+        var idle=People.Where(u=>!u.Soldier&&!u.Inside&&WorkGroup(u)==Duty.Idle).ToList();
+        if(idle.Count==0){Notice="Вільних мирних немає: усі при ділі";return 0;}
+        foreach(var u in People)u.Selected=idle.Contains(u);
+        foreach(var f in Fleet)f.Selected=false;
+        var home=Sites[0];
+        Command(home.X,home.Y+(Exists(home)?home.Radius+2:2),-1);
+        Notice="Скликано вільних: "+idle.Count+". Вони вже вибрані: ПКМ — нова робота";
+        return idle.Count;
+    }
+    // The sandbox (god mode): all science is known, stores never run dry, buildings stand at once
+    // and anything can be put on the map: people, soldiers of both sides, frigates, trees, rocks, ore and deer.
+    [System.ComponentModel.DefaultValue(false)] public bool Sandbox;
+    public const int Plenty=99999,GodFoe=-1;
+    public static readonly string[] Spawns={"Селянин","Мечник","Списник","Мушкетер","Ворог-мечник","Ворог-списник","Ворог-стрілець","Фрегат","Дуб","Сосна","Камінь","Ягоди","Мідь","Олово","Олені","Прибрати"};
+    public const int SpawnFrigate=7,SpawnRemove=15;
+    public void Godlike(){
+        Sandbox=true;NeedsAcademy=false;Smelted=true;
+        for(int i=0;i<Tech.Length;i++)Science[i]=Duration[i];
+        Research=-1;Funded.Clear();Refill();
+        Notice="Пісочниця: виберіть ліворуч, що поставити, і клацайте ЛКМ на мапі";
+    }
+    void Refill(){Food=Wood=Stone=Copper=Tin=Bronze=Gold=Planks=Plenty;}
+    // The free dry cell nearest to a click, where no one stands; -1 when there is none close by.
+    int FreeCell(int x,int y,int reach){
+        var grid=Grid();
+        for(int r=0;r<=reach;r++)for(int a=x-r;a<=x+r;a++)for(int b=y-r;b<=y+r;b++){
+            if(Math.Max(Math.Abs(a-x),Math.Abs(b-y))!=r||a<1||b<1||a>=W-1||b>=H-1||grid[a+b*W])continue;
+            int c=a+b*W;if(!People.Concat(Raiders).Any(u=>Cell(u)==c))return c;
+        }
+        return -1;
+    }
+    public bool Spawn(int what,int x,int y){
+        if(!Sandbox||what<0||what>=Spawns.Length||x<0||y<0||x>=W||y>=H)return false;
+        if(what==SpawnRemove)return Remove(x,y);
+        if(what==SpawnFrigate){
+            if(!Water(x,y)||Fleet.Any(f=>Math.Abs(f.X-x)<2&&Math.Abs(f.Y-y)<2)){Notice="Фрегат ставлять на воду, не впритул до іншого";return false;}
+            Fleet.Add(new Frigate{X=x,Y=y});Note("З'явився фрегат");return true;
+        }
+        if(what>=8){
+            int k=new[]{3,4,6,7,14,15,Deer}[what-8];
+            if(Water(x,y)||FreeCell(x,y,0)!=x+y*W||Sites.Any(a=>a.X==x&&a.Y==y)){Notice="Тут зайнято: виберіть вільну клітинку суходолу";return false;}
+            Add(k,x,y);Note("З'явилося — "+Names[k]);return true;
+        }
+        int cell=FreeCell(x,y,4);
+        if(cell<0){Notice="Поруч немає вільного місця";return false;}
+        Villager u;
+        if(what==0)u=new Villager();
+        else if(what<4)u=Enlisted("WSM"[what-1]);
+        else{char kind="WSM"[what-4];int hp=kind=='W'?SwordHP:100;u=new Villager{Soldier=true,Musket=kind=='M',Sword=kind=='W',HP=hp,MaxHP=hp,Origin=GodFoe};}
+        u.X=cell%W;u.Y=cell/W;
+        if(u.Origin==GodFoe){u.Angle=-90;Raiders.Add(u);}else People.Add(u);
+        Notice="З'явився — "+Spawns[what]+(u.Origin==GodFoe?". Ворог іде на найближчого вашого воїна":"");return true;
+    }
+    // God's hand takes away a person, a soldier, a frigate, a tree, a heap or a building at the click.
+    bool Remove(int x,int y){
+        var ship=Fleet.FirstOrDefault(f=>(f.X-x)*(f.X-x)+(f.Y-y)*(f.Y-y)<=4);
+        if(ship!=null){Fleet.Remove(ship);Note("Фрегат прибрано");return true;}
+        int foe=Raiders.FindIndex(e=>(e.X-x)*(e.X-x)+(e.Y-y)*(e.Y-y)<=2.25);
+        if(foe>=0){RemoveEnemy(foe);Note("Ворога прибрано");return true;}
+        var own=People.Where(u=>!u.Inside&&(u.X-x)*(u.X-x)+(u.Y-y)*(u.Y-y)<=2.25).OrderBy(u=>(u.X-x)*(u.X-x)+(u.Y-y)*(u.Y-y)).FirstOrDefault();
+        if(own!=null){
+            if(People.Count==1){Notice="Останнього жителя не прибрати";return false;}
+            People.Remove(own);Note((own.Soldier?"Воїна":"Жителя")+" прибрано");return true;
+        }
+        int site=Sites.FindIndex(a=>Exists(a)&&a.Foreign==0&&a!=Sites[0]&&Distance(x,y,a)<=a.Radius);
+        if(site<0){Notice="Тут нічого прибрати";return false;}
+        var p=Sites[site];string name=Names[p.K];
+        if(Demolishable(p)){if(!Demolish(site))return false;}
+        else if(Wild(p.K))p.Left=0;
+        else{Notice="Цю споруду не прибрати";return false;}
+        Notice="Прибрано — "+name;return true;
+    }
     // What is missing for a price, as one line: "Бракує 10 деревини, 5 каменю"; null when all is there.
     public string Shortage(int food,int wood,int stone,int planks,int bronze,int gold){
         var lack=new List<string>();
@@ -583,7 +657,7 @@ namespace FoE {
         if(k==8&&!Known(0)){Notice="Для млина потрібне рільництво";return false;}
         if(k==Mine&&!Known(12)){Notice="Для копальні потрібне гірництво";return false;}
         if(k==Foundry&&!Known(13)){Notice="Для ливарні потрібне лиття бронзи";return false;}
-        if(!People.Any(a=>a.Selected&&!a.Soldier)){Notice="Спочатку виберіть будівельників";return false;}
+        if(!Sandbox&&!People.Any(a=>a.Selected&&!a.Soldier)){Notice="Спочатку виберіть будівельників";return false;}
         if(!CanOwn(x,y)){Notice="Ця земля належить іншому місту";return false;}
         if(k==Mine){
             int d=OreAt(x,y);
@@ -604,7 +678,8 @@ namespace FoE {
         }
         if(k==Fishery&&!Shore(x,y)){Notice="Рибальню ставлять на березі річки";return false;}
         if(Wood<Cost[k]||Stone<StoneCost(k)){Notice=BuildShortage(k);return false;}
-        Wood-=Cost[k];Stone-=StoneCost(k);Add(k,x,y);Sites.Last().Work=BuildWork(k);Pave(Sites.Last());
+        Wood-=Cost[k];Stone-=StoneCost(k);Add(k,x,y);Sites.Last().Work=Sandbox?0:BuildWork(k);Pave(Sites.Last());
+        if(Sandbox){Note("Збудовано — "+Names[k]);return true;}
         Command(x,y,Sites.Count-1);return true;
     }
     // Own buildings that can be pulled down. The hall stays: everything depends on it.
@@ -1168,6 +1243,14 @@ namespace FoE {
                 if(e.Path.Count>0&&!March(e))e.Path.Clear();
                 continue;
             }
+            // A foe from the sandbox hunts the nearest soldier wherever he is, and stands when there is none.
+            if(e.Origin==GodFoe){
+                if(near==null){e.Path.Clear();continue;}
+                int at=Cell(near);
+                if(e.Path.Count==0||Math.Abs(e.Path.Last()%W-at%W)+Math.Abs(e.Path.Last()/W-at/W)>2)Route(e,-at-2);
+                if(e.Path.Count>0&&!March(e))e.Path.Clear();
+                continue;
+            }
             // The garrison walks to its post in front of the fortress and holds it.
             if(e.Guard){if(e.Path.Count>0&&!March(e))e.Path.Clear();continue;}
             // A counterattack holds its stronghold; every other raider goes for the hall.
@@ -1396,6 +1479,7 @@ namespace FoE {
     }
     public void Step(){
         if(Paused)return;
+        if(Sandbox)Refill();
         Tick++;if(Tick%SeasonTicks==0)Seasonal();Politics();Navy();Defense();
         Advance();Smelt();Saw();Mining();Livelihood();Economy();Fishing();Shipyard();
         if(!Known(4)||Tick%4!=0)Consumption+=People.Count;
