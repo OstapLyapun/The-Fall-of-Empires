@@ -13,6 +13,8 @@ namespace FoE {
     static readonly string[] treeNames={"Oak","Pine","Birch"};
     static readonly float[] treeHeights={.95f,1.45f,1.3f};
     readonly Mesh[,] trees=new Mesh[3,2];readonly Material[,] treeSkins=new Material[3,2];
+    // The copper deposit: a cracked pit with veined rubble, about 1 unit across.
+    Mesh copper;Material copperSkin;
     Craft builder=new Craft();
     Texture2D shade;
     Settlement lastWorld;
@@ -53,6 +55,13 @@ namespace FoE {
             treeSkins[t,i]=new Material(Resources.Load<Shader>("Uniform"));treeSkins[t,i].mainTexture=bark;treeSkins[t,i].SetColor("_Faction",Color.white);
             trees[t,i]=new Mesh();LoadTextured(trees[t,i],model);
         }
+        // A player built without the copper model keeps the tinted stone sprite.
+        var ore=Resources.Load<Texture2D>("CopperSkin");
+        if(ore!=null&&Resources.Load<TextAsset>("Copper")!=null){
+            ore.filterMode=FilterMode.Trilinear;ore.anisoLevel=4;
+            copperSkin=new Material(Resources.Load<Shader>("Uniform"));copperSkin.mainTexture=ore;copperSkin.SetColor("_Faction",Color.white);
+            copper=new Mesh();LoadTextured(copper,"Copper");
+        }
         leaves=new Material(Resources.Load<Shader>("Grove"));leaves.mainTexture=village;
         actors=new Mesh();actors.MarkDynamic();Attach(transform,"Residents",actors,craft);
         grove=new Mesh();Attach(transform,"Woodland",grove,leaves).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -61,7 +70,7 @@ namespace FoE {
         GraphicsMode(PlayerPrefs.GetInt("FoE.LowDetail",0)==1);
     }
     void ReleaseModels(){
-        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();
+        Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();
         if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
         foreach(var m in library.Values)Destroy(m);
     }
@@ -108,6 +117,10 @@ namespace FoE {
                 obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,k==0?15:k==9||k==Settlement.Centre?0:-23,0);houses.Add(a,obj);
                 // Neighbouring garrisons stand in tighter towns, so their barracks is drawn smaller.
                 if(k==13)obj.transform.localScale=V.one*.8f;
+            }else if(k==14&&copper!=null){
+                var obj=Attach(transform,Settlement.Names[k],copper,copperSkin).gameObject;
+                obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,(a.X*71+a.Y*29)%360,0);
+                obj.transform.localScale=V.one*width;houses.Add(a,obj);
             }else if(k>=3&&k<=5&&trees[k-3,1]!=null){
                 // Trees are textured models, 1 unit tall in the file, turned and sized by position.
                 int pick=(a.X*7+a.Y*3)%2;
