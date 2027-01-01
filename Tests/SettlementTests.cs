@@ -102,35 +102,28 @@ class VillageTest {
  static int Plot(Settlement s,Func<int,int,bool> ok,int x,int y){
   return Enumerable.Range(0,Settlement.W*Settlement.H).Where(p=>ok(p%96,p/96)).OrderBy(p=>Math.Abs(p%96-x)+Math.Abs(p/96-y)).First();
  }
- // Stage 3: the first settlers start from nothing, lay their hall and build the town up.
+ // A new game: five settlers with starting supplies, no hall and no buildings.
  static void Founding(){
   var s=Settlement.Founding();
-  Check(!s.Settled&&s.People.Count==5&&s.Food==0&&s.Wood==0&&s.Stone==0,"five settlers and nothing else");
-  Check(!s.Sites.Any(a=>a.K==1||a.K==2)&&!s.Exists(s.Sites[0])&&!s.Sites[0].Ready,"no buildings, hall not laid");
-  int tree=Pick(s,3);s.All();s.Command(0,0,tree);
-  Check(s.People.All(u=>u.Job<0)&&s.Notice.Contains("залу"),"nothing to do before the hall");
-  Check(!s.Build(1,20,20)&&s.Notice.Contains("залу"),"no houses before the hall");
-  int river=(int)Settlement.Bank(20)+2;
-  Check(!s.CanFound(river,20)&&!s.Found(river,20),"no hall on the river");
-  int spot=Plot(s,s.CanFound,20,30);
-  Check(s.CanPlace(0,spot%96,spot/96)&&s.Build(0,spot%96,spot/96),"hall laid "+s.Notice);
-  var hall=s.Sites[0];
-  Check(s.Settled&&hall.X==spot%96&&hall.Y==spot/96&&s.Exists(hall)&&s.Wood==0&&s.People.All(u=>u.Job==0),"settlers build the hall where it was laid");
-  Check(!s.Found(spot%96,spot/96),"one hall");
-  // One settler keeps building; the other four fell trees meanwhile.
-  s.People[0].Selected=false;
-  tree=Pick(s,3);s.Command(0,0,tree);
-  Run(s,250);
-  Check(s.Wood>0&&!hall.Ready,"haul piled at the unfinished hall: "+s.Wood+" wood");
-  s.All();s.Command(hall.X,hall.Y,0);Run(s,Settlement.BuildWork(0)/5+300);
-  Check(hall.Ready,"hall built");
-  s.Wood=25;int home=Plot(s,s.Fit,hall.X+6,hall.Y);
-  Check(s.Build(1,home%96,home/96)&&s.Wood==0,"houses open once the hall stands");
+  Check(!s.HasHall&&s.People.Count==5&&s.Food==Settlement.StartFood&&s.Wood==Settlement.StartWood&&s.Stone==Settlement.StartStone,"five settlers with starting supplies");
+  Check(!s.Sites.Any(a=>a.K==1||a.K==2)&&!s.Exists(s.Sites[0]),"no hall, no buildings");
+  Check(s.Fit(s.Sites[0].X,s.Sites[0].Y),"the old hall plot is free ground");
+  // With no storehouse the haul is carried to the camp.
+  s.All();int berries=Pick(s,7);int food=s.Food;s.Command(0,0,berries);Run(s,300);
+  Check(s.Food>food,"gathering works without a storehouse, hauled to the camp: "+food+" -> "+s.Food);
+  s.All();int p=Plot(s,s.Fit,30,36);
+  Check(s.Build(2,p%96,p/96)&&s.Wood==Settlement.StartWood-35&&s.Stone==Settlement.StartStone-5,"storehouse ordered from the starting supplies "+s.Notice);
+  int store=s.Sites.Count-1;Run(s,Settlement.BuildWork(2)/5+300);
+  Check(s.Sites[store].Ready,"storehouse built");
+  s.All();int tree=Pick(s,3);s.Command(0,0,tree);Run(s,200);
+  Check(s.People.Any(u=>u.Carry>0&&u.Destination==store)||s.Wood>Settlement.StartWood-35,"haul goes to the storehouse once it stands");
+  s.Wood=25;int home=Plot(s,s.Fit,p%96+6,p/96);
+  Check(s.Build(1,home%96,home/96)&&s.Wood==0,"houses can be built at once");
   string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
   var f=Settlement.Founding();f.Save(path);var g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
-  Check(!g.Settled&&g.People.Count==5&&!g.Exists(g.Sites[0]),"founding start saved");
-  s.Save(path);g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
-  Check(g.Settled&&g.Sites[0].Ready&&g.Mood==s.Mood,"settled town saved");
+  Check(!g.HasHall&&g.People.Count==5&&!g.Exists(g.Sites[0])&&g.Wood==Settlement.StartWood,"hall-less start saved");
+  var o=Settlement.New();o.Save(path);g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
+  Check(g.HasHall&&g.Exists(g.Sites[0]),"a town with a hall keeps it");
  }
  // Hunger kills, contentment drives settlers away or draws them in.
  static void Needs(){
