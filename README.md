@@ -1,16 +1,16 @@
-# The Fall of Empires — Олов’яний брід beta 1.4 (Unity)
+# The Fall of Empires — Олов’яний брід beta 1.5 (Unity)
 
 ## Завантажити гру для Windows x64
 
-**[Завантажити The Fall of Empires beta 1.4 (.zip, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.4-Windows.zip)**
+**[Завантажити The Fall of Empires beta 1.5 (.zip, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.5-Windows.zip)**
 
-Розпакуйте архів. Відкрийте теку `TheFallOfEmpires-beta-1.4` і запустіть `TheFallOfEmpires.exe`. Не переміщуйте його окремо від інших файлів теки. Unity Hub не потрібен.
+Розпакуйте архів. Відкрийте теку `TheFallOfEmpires-beta-1.5` і запустіть `TheFallOfEmpires.exe`. Не переміщуйте його окремо від інших файлів теки. Unity Hub не потрібен.
 
-Та сама гра одним файлом: [beta 1.4 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.4-Windows.exe). Під час першого запуску EXE розпаковує гру в `%LOCALAPPDATA%\TheFallOfEmpires\Windows` і відкриває її. Для повторного запуску використовуйте той самий EXE.
+Та сама гра одним файлом: [beta 1.5 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.5-Windows.exe). Під час першого запуску EXE розпаковує гру в `%LOCALAPPDATA%\TheFallOfEmpires\Windows` і відкриває її. Для повторного запуску використовуйте той самий EXE.
 
 Деякі антивіруси, зокрема Захисник Windows, блокують цей EXE як вірус. Він не має цифрового підпису й сам розпаковує та запускає гру, а так поводяться й шкідливі завантажувачі. Якщо EXE блокується, завантажте ZIP.
 
-Це переносна версія зі скриптами та моделями beta 1.4 і програвачем Unity від 0.15. Нові версії тепер нумеруються як beta 1.0, beta 1.1 і далі. Файли не мають цифрового підпису. [Код програми запуску](Downloads/Launcher.cs). Попередні версії: [beta 1.3 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.3-Windows.exe), [beta 1.2 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.2-Windows.exe), [beta 1.1 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.1-Windows.exe), [beta 1.0 (.exe, 61 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.0-Windows.exe), [0.18 (.exe, 60 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.18-Windows.exe), [0.17 (.exe, 50 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.17-Windows.exe), [0.16 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.16-Windows.exe).
+Це переносна версія зі скриптами та моделями beta 1.5 і програвачем Unity від 0.15. Нові версії тепер нумеруються як beta 1.0, beta 1.1 і далі. Файли не мають цифрового підпису. [Код програми запуску](Downloads/Launcher.cs). Попередні версії: [beta 1.4 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.4-Windows.exe), [beta 1.3 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.3-Windows.exe), [beta 1.2 (.exe, 63 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.2-Windows.exe), [beta 1.1 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.1-Windows.exe), [beta 1.0 (.exe, 61 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-beta-1.0-Windows.exe), [0.18 (.exe, 60 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.18-Windows.exe), [0.17 (.exe, 50 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.17-Windows.exe), [0.16 (.exe, 62 МіБ)](https://github.com/OstapLyapun/The-Fall-of-Empires/raw/refs/heads/main/Downloads/TheFallOfEmpires-0.16-Windows.exe).
 
 ## План розробки
 
@@ -19,6 +19,18 @@
 Це початковий план від проєктування до релізу. Згадка про етап 0 і приблизні строки стосуються моменту написання документа.
 
 [П’ять етапів прототипу й критерії готовності](Docs/ROADMAP-UA.md) · [Документ ігрового дизайну (.docx)](Docs/The-Fall-of-Empires-GDD-UA.docx)
+
+## Нове в beta 1.5
+
+Ця версія починає етап 3 генерального плану, «Населення та будівництво». З нього зроблено перших поселенців, знесення будівель, голод, задоволеність і міграцію. Хвороб поки немає.
+
+**Гра з нуля.** Нова гра починається без нічого: п’ятеро поселенців, жодної будівлі й порожні запаси. Спершу виберіть місце для зали й клацніть лівою кнопкою. Рамка зелена там, де вільна ділянка 7 × 7 не на березі й не на чужій землі. Зала безкоштовна, але її треба збудувати: 600 одиниць роботи: п’ятеро будують її 12 секунд, один — хвилину. Поки зала не готова, будувати інше не можна. Поселенців уже можна послати рубати дерева чи збирати ягоди, і здобич складають біля фундаменту. Коли зала стоїть, відкриваються житла, склади, поля й усе інше.
+
+**Голод.** Якщо їжа закінчилася, а зала вже збудована, то щохвилини без їжі помирає один житель. Останнього поселенця голод не забирає.
+
+**Задоволеність.** Біля лічильника «Жителі» вгорі видно відсоток задоволеності. Вона росте, коли є їжа й вільні місця в житлах, і падає від голоду, тісноти й війни. Якщо задоволеність 80% або більше, а в житлах є місце, раз на 90 секунд приходить переселенець. Це додається до звичайного народження, яке тепер потребує щонайменше 40%. Якщо задоволеність 25% або менше, раз на хвилину хтось покидає поселення, і тоді лічильник червоніє.
+
+**Знесення.** Клацніть по своїй будівлі, коли нікого не вибрано: житлу, складу, полю, казармі, копальні, ливарні чи центру міста. У панелі є кнопка «Знести» з сумою, яку ви отримаєте назад. Після другого натискання споруду знесено. Збудована повертає половину деревини й каменю, недобудована повертає все. Залу знести не можна.
 
 ## Нове в beta 1.4
 

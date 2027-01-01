@@ -32,7 +32,7 @@ namespace FoE {
         return f*(.3f*Mathf.Sin(.27f*x)+.24f*Mathf.Cos(.31f*y));
     }
     void Awake(){
-        active=this;s=Settlement.New();InitHud();
+        active=this;s=Settlement.Founding();InitHud();
         foreach(Camera c in Camera.allCameras)c.enabled=false;
         eye=new GameObject("Valley camera").AddComponent<Camera>();eye.transform.SetParent(transform);
         eye.orthographic=true;eye.clearFlags=CameraClearFlags.SolidColor;eye.backgroundColor=new Color32(39,63,49,255);
@@ -56,7 +56,9 @@ namespace FoE {
     int Held(KeyCode k){return keys.Contains(k)?1:0;}
     void Update(){
         float dt=Mathf.Min(.2f,Time.unscaledDeltaTime);
-        if(combat){BattleStep(dt);return;}if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
+        if(combat){BattleStep(dt);return;}
+        // Until the hall is laid, every left click on the field places it.
+        if(!s.Settled&&build<0)build=0;if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
         yaw+=65*dt*(Held(KeyCode.E)-Held(KeyCode.Q));
         center+=Quaternion.Euler(0,yaw,0)*new Vector3(Held(KeyCode.D)-Held(KeyCode.A),0,Held(KeyCode.W)-Held(KeyCode.S))*zoom*dt*1.6f;
         center.x=Mathf.Clamp(center.x,5,91);center.z=Mathf.Clamp(center.z,-71,-5);
