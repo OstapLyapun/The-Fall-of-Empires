@@ -541,14 +541,23 @@ namespace FoE {
             var near=army.OrderBy(u=>Range(e,u)).FirstOrDefault();
             if(near!=null&&Range(e,near)<=64){Fire(e,near,28,36);continue;}
             if(e.Guard)continue;
-            if(Distance(Cell(e)%W,Cell(e)/W,Sites[0])<=5){
+            // A counterattack holds its stronghold; every other raider goes for the hall.
+            int goal=e.Job>=0&&e.Job<Sites.Count?e.Job:0;
+            if(goal>0){
+                if(Distance(Cell(e)%W,Cell(e)/W,Sites[goal])<=Sites[goal].Radius+2){e.Path.Clear();continue;}
+                // A failed route clears the order, so the goal is set again either way.
+                if(e.Path.Count==0&&!Route(e,goal)){e.Job=goal;continue;}
+                e.Job=goal;
+            }
+            else if(Distance(Cell(e)%W,Cell(e)/W,Sites[0])<=5){
                 e.Angle=Math.Atan2(Sites[0].X-e.X,e.Y-Sites[0].Y)*180/Math.PI;
                 if(e.Reload==0){Hall-=50;e.Reload=36;}continue;
             }
-            if(e.Path.Count==0&&!Route(e,0))continue;
+            if(e.Path.Count==0&&!Route(e,goal))continue;
+            if(goal>0)e.Job=goal;
             if(e.Path.Count==0)continue;
             int p=e.Path.Peek();
-            if(Sites.Any(a=>a.Radius>0&&Distance(p%W,p/W,a)<=a.Radius)){Route(e,0);continue;}
+            if(Sites.Any(a=>a.Radius>0&&Distance(p%W,p/W,a)<=a.Radius)){Route(e,goal);if(goal>0)e.Job=goal;continue;}
             double dx=p%W-e.X,dy=p/W-e.Y,d=Math.Sqrt(dx*dx+dy*dy);
             e.Angle=Math.Atan2(dx,-dy)*180/Math.PI;
             if(d<=.2){e.X=p%W;e.Y=p/W;e.Path.Dequeue();}else{e.X+=dx*.2/d;e.Y+=dy*.2/d;}

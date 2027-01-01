@@ -15,6 +15,9 @@ namespace FoE {
     public bool SentAid;
     public int DisabledUntil; public int X,Y,Stock=10,Level=1,Reserve=2,Until,Next,Siege;
     public int Walls,Losses,Think,OfferUntil;
+    // After a capture: the tick the town's survivors strike back at the storehouse, -1 while they attack,
+    // 0 once the town is held (or was never taken).
+    public int Counter;
     public Treaty Status,Offer;
     // Optional standing exchange: kind 0-2 as in QuoteExchange, the stock the player keeps,
     // and the tick of the next attempt. Saves before 0.17 have none.
@@ -22,7 +25,7 @@ namespace FoE {
     public int DealKeep,DealNext;
     public int Dist(int x,int y){return Math.Max(Math.Abs(x-X),Math.Abs(y-Y));}
     public int Dist(Villager u){return Dist((int)Math.Round(u.X),(int)Math.Round(u.Y));}
-    public string State {get{return new[]{"Мир","Війна","Перемир’я","Союз","Під контролем"}[(int)Status];}}
+    public string State {get{return Status==Treaty.Owned&&Counter<0?"Контратака":Status==Treaty.Owned&&Counter>0?"Чекає контратаки":new[]{"Мир","Війна","Перемир’я","Союз","Під контролем"}[(int)Status];}}
  }
  public partial class Settlement {
     public List<Town> Towns=new List<Town>();
@@ -241,9 +244,45 @@ namespace FoE {
         }
         if(!defend)Note(t.Name+" відправляє загін до вашої зали");
     }
+    public const int CounterDelay=300,Retake=100;
+    // What the counterattack goes for: the captured storehouse, or the fortress of a town that had none.
+    public int Stronghold(Town t){
+        int store=Enumerable.Range(0,Sites.Count).Where(i=>Sites[i].K==2&&Sites[i].Ready&&t.Dist(Sites[i].X,Sites[i].Y)<=9)
+            .OrderBy(i=>t.Dist(Sites[i].X,Sites[i].Y)).DefaultIfEmpty(-1).First();
+        return store>=0?store:Sites.FindIndex(a=>a.K==10&&a.X==t.X&&a.Y==t.Y);
+    }
+    // The survivors come from behind the town, east of it, and march on the stronghold.
+    void CounterAttack(Town t){
+        int goal=Stronghold(t),origin=Towns.IndexOf(t)+1,count=1+t.Level;
+        if(goal<0){t.Counter=0;return;}
+        var grid=Grid();
+        for(int i=0;i<30&&count>0;i++){
+            int x=Math.Min(W-4,t.X+6+i/6),y=t.Y-3+i%6;
+            if(y<0||y>=H||grid[x+y*W]||Raiders.Any(u=>Cell(u)==x+y*W)||People.Any(u=>Cell(u)==x+y*W))continue;
+            var e=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90,Origin=origin};
+            if(!Route(e,goal))continue;
+            e.Job=goal;Raiders.Add(e);count--;
+        }
+        if(!Raiders.Any(e=>e.Origin==origin)){t.Counter=0;CheckWin();return;}
+        t.Counter=-1;t.Siege=0;Note(t.Name+": залишки війська йдуть відбивати "+(Sites[goal].K==2?"склад":"фортецю")+"! Захистіть його");
+    }
+    void Hold(Town t){
+        int origin=Towns.IndexOf(t)+1;
+        if(!Raiders.Any(e=>e.Origin==origin)){t.Counter=0;t.Siege=0;Note("Контратаку відбито. "+t.Name+" у ваших руках");CheckWin();return;}
+        int goal=Stronghold(t);if(goal<0){t.Counter=0;return;}
+        var g=Sites[goal];
+        bool at=Raiders.Any(e=>e.Origin==origin&&Distance(Cell(e)%W,Cell(e)/W,g)<=g.Radius+2);
+        bool guarded=People.Any(u=>u.Soldier&&Distance(Cell(u)%W,Cell(u)/W,g)<=g.Radius+4);
+        t.Siege=at&&!guarded?t.Siege+1:Math.Max(0,t.Siege-2);
+        if(t.Siege<Retake)return;
+        // Retaken: the survivors become the garrison again and the war goes on.
+        t.Status=Treaty.War;t.Counter=0;t.Siege=0;t.Reserve=0;t.Losses=0;t.Next=Tick+300;Withdraw(t);
+        foreach(var site in Sites)if((site.K==1||site.K==2||site.K==9)&&site.Ready&&t.Dist(site.X,site.Y)<=9)site.K=site.K==9?13:site.K+10;
+        Note(t.Name+" відбито ворогом. Війна триває");
+    }
     void CheckWin(){
         if(Won||Towns.Count<2||!Towns.Any(t=>t.Status==Treaty.Owned))return;
-        if(Towns.All(t=>t.Status==Treaty.Owned||t.Status==Treaty.Ally)){
+        if(Towns.All(t=>t.Status==Treaty.Owned&&t.Counter==0||t.Status==Treaty.Ally)){
             Won=true;Note("Перемога! Усі землі під контролем вашої сторони");
         }
     }
@@ -251,6 +290,8 @@ namespace FoE {
         for(int i=0;i<Towns.Count;i++){
             var t=Towns[i];
             Deal(t);
+            if(t.Status==Treaty.Owned&&t.Counter>0&&Tick>=t.Counter)CounterAttack(t);
+            else if(t.Status==Treaty.Owned&&t.Counter<0)Hold(t);
             if(t.Status==Treaty.Truce&&Tick>=t.Until){
                 t.OfferUntil=0;t.Status=Treaty.War;t.Next=Tick+120;Note(t.Name+" — перемир’я завершено");
             }
@@ -278,9 +319,9 @@ namespace FoE {
             if(!held)t.Siege=Math.Max(0,t.Siege-2);
             else if(t.Reserve==0&&!Raiders.Any(e=>e.Origin==i+1&&t.Dist(e)<=9))t.Siege++;
             if(t.Siege>=100){
-                Withdraw(t);t.Status=Treaty.Owned;t.Reserve=0;t.OfferUntil=0;
+                Withdraw(t);t.Status=Treaty.Owned;t.Reserve=0;t.OfferUntil=0;t.Siege=0;t.Counter=Tick+CounterDelay;
                 foreach(var site in Sites)if(site.K>=11&&site.K<=13&&t.Dist(site.X,site.Y)<=9)site.K=site.K==13?9:site.K-10;
-                Note(t.Name+" захоплено. Відкрито будівництво та дохід");CheckWin();
+                Note(t.Name+" захоплено. Відкрито будівництво та дохід. Готуйтеся до контратаки");CheckWin();
             }
         }
     }
