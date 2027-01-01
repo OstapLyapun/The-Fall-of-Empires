@@ -89,11 +89,14 @@ namespace FoE {
         }
     }
     Mesh portBase;
+    const float PortScale=.29f;
     void OrientHarbour(Transform root,int x,int y){
         int direction=Mathf.Max(0,Settlement.PortFacing(x,y));
         root.localRotation=Quaternion.Euler(0,90*direction,0);
-        root.localPosition=new V(x,.06f,-y)+root.localRotation*V.forward*2.75f;
-        root.localScale=V.one*.166f;
+        // Drawn 1.75 times the size of the file, so its houses stand as tall as a cottage beside the
+        // people; the quay's front edge (z = -2 in the file) meets the water three cells out.
+        root.localPosition=new V(x,.06f,-y)+root.localRotation*V.forward*(2.5f+2*PortScale);
+        root.localScale=V.one*PortScale;
     }
     readonly List<Transform> ports=new List<Transform>();
     GameObject PlaceHarbour(int x,int y){
