@@ -146,7 +146,7 @@ namespace FoE {
         display.Clear();
         // A deposit under a mine is hidden by the mine itself.
         foreach(var a in s.Sites)if(s.Exists(a)&&!(Settlement.Ore(a.K)&&s.CoveredDeposit(a))){
-            float w=Settlement.Ore(a.K)?2.3f:a.K==10?8.8f:a.K>=9?6.5f:a.K==0?8.6f:a.K==1||a.K==2||a.K==8?5.7f:a.K==6||a.K==7?2.3f:3.3f+(a.X*13+a.Y)%11*.12f;
+            float w=Settlement.Ore(a.K)?2.3f:a.K==10?8.8f:a.K==Settlement.Academy?8f:a.K>=9?6.5f:a.K==0?8.6f:a.K==1||a.K==2||a.K==8?5.7f:a.K==6||a.K==7?2.3f:3.3f+(a.X*13+a.Y)%11*.12f;
             Add(a.X,a.Y,w,a.K,a,null);
         }
         foreach(var u in s.People)if(!u.Inside)Add((float)u.X,(float)u.Y,u.Soldier?1.55f:1.28f,u.Soldier?11:u.Kind==7||u.Kind==8?9:10,null,u);
@@ -236,7 +236,7 @@ namespace FoE {
         council=false;
         build=-1;
         spearGuide=n==3&&!s.Known(2);
-        if(n==4){science=!science;drag=false;journal=false;return;}
+        if(n==4){science=!science;drag=false;journal=false;if(science&&!s.Learned)Academy();return;}
         science=false;
         if(n==5)build=9;
         else if(n==6)s.Hire();
@@ -250,6 +250,13 @@ namespace FoE {
         else if(n==9){if(s.Known(13))build=Settlement.Foundry;else{science=true;s.Notice="Наука → Гірництво → Лиття бронзи";}}
         else if(n==10)build=Settlement.Centre;
         else build=new[]{1,2,8}[n];
+        // Without the academy every road to science leads to building it first.
+        if(science&&!s.Learned)Academy();
+    }
+    void Academy(){
+        science=false;build=Settlement.Academy;
+        s.Notice=s.Sites.Any(a=>a.K==Settlement.Academy)?"Академія наук ще будується":"Наука відкривається в академії наук   •   120 деревини, 60 каменю";
+        if(s.Sites.Any(a=>a.K==Settlement.Academy))build=-1;
     }
     void Key(KeyCode k){
         if(k==KeyCode.F6){

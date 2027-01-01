@@ -124,6 +124,26 @@ class VillageTest {
   Check(!g.HasHall&&g.People.Count==5&&!g.Exists(g.Sites[0])&&g.Wood==Settlement.StartWood,"hall-less start saved");
   var o=Settlement.New();o.Save(path);g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
   Check(g.HasHall&&g.Exists(g.Sites[0]),"a town with a hall keeps it");
+  Check(o.Learned&&!g.NeedsAcademy,"the classic valley studies without an academy");
+  Academy();
+ }
+ // A new game studies nothing until its academy of sciences stands.
+ static void Academy(){
+  var s=Settlement.Founding();
+  s.Study(0);Check(!s.Learned&&s.Research==-1,"no science before the academy");
+  s.Wood=500;s.Stone=500;s.All();int p=Plot(s,s.Fit,30,36);
+  Check(s.Build(Settlement.Academy,p%96,p/96)&&s.Wood==380&&s.Stone==440,"academy ordered: 120 wood, 60 stone "+s.Notice);
+  int q=Plot(s,s.Fit,p%96+8,p/96);
+  Check(!s.Build(Settlement.Academy,q%96,q/96)&&s.Wood==380,"only one academy");
+  s.Study(0);Check(s.Research==-1,"an unfinished academy teaches nothing");
+  int site=s.Sites.Count-1;Run(s,Settlement.BuildWork(Settlement.Academy)/5+400);
+  Check(s.Sites[site].Ready&&s.Learned,"academy built");
+  s.Study(0);Check(s.Research==0,"science opens with the academy");
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
+  s.Save(path);var g=Settlement.Load(path);File.Delete(path);File.Delete(path+".bak");
+  Check(g.NeedsAcademy&&g.Learned&&g.Research==0,"academy saved");
+  Check(s.Demolish(site)&&!s.Learned,"without the academy science stops");
+  int before=s.Science[0];Run(s,50);Check(s.Science[0]==before,"research waits for a new academy");
  }
  // Hunger kills, contentment drives settlers away or draws them in.
  static void Needs(){
@@ -167,6 +187,8 @@ class VillageTest {
    Check(s.Towns.Count==3&&s.Towns.All(t=>t.X>=Settlement.East&&t.X<W-3&&t.Y>=3&&t.Y<H-3&&t.Village!=null),"three towns on the far bank"+tag);
    Check(s.Sites.Count(a=>a.K>=3&&a.K<=5)>=W*H/40&&s.Sites.Count(a=>a.K==6)>=3&&s.Sites.Count(a=>a.K==7)>=3&&s.Sites.Count(a=>a.K==14&&a.X<Settlement.East)==3&&s.Sites.Count(a=>a.K==15)==5,"resources"+tag);
    Check(s.Sites.All(a=>a.X>=0&&a.X<W&&a.Y>=0&&a.Y<H&&!Settlement.Water(a.X,a.Y)),"nothing in the water"+tag);
+   Check(s.NeedsAcademy&&!s.Learned,"science needs an academy"+tag);
+   Check(Enumerable.Range(0,W*H).All(p=>!s.Fit(p%W,p/W)||!Enumerable.Range(-2,5).Any(d=>Enumerable.Range(-2,5).Any(e=>Settlement.Water(p%W+d,p/W+e)))),"nothing is built on the water"+tag);
    // Every town and both ores can be walked to from the camp over dry land.
    var seen=new bool[W*H];var open=new System.Collections.Generic.Queue<int>();
    int start=camp.X+(camp.Y+3)*W;seen[start]=true;open.Enqueue(start);

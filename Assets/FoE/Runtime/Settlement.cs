@@ -19,7 +19,7 @@ namespace FoE {
     // Ticks of digging a mine has banked towards its next ore, one per miner inside.
     public int Dig;
     public bool Ready {get{return Work==0;}}
-    public int Radius {get{return K==0||K==10?3:Settlement.Ore(K)?0:K>=11||K==1||K==2||K==9||K==8?2:0;}}
+    public int Radius {get{return K==0||K==10||K==Settlement.Academy?3:Settlement.Ore(K)?0:K>=11||K==1||K==2||K==9||K==8?2:0;}}
     public bool Source {get{return (K>=3&&K<=8||Settlement.Ore(K))&&Ready&&Left>0;}}
     public string Resource {get{return K==6?"Камінь":K==7||K==8?"Їжа":K==14?"Мідь":K==15?"Олово":K==Settlement.Mine?"Руда":"Деревина";}}
  }
@@ -70,8 +70,8 @@ namespace FoE {
     public List<Villager> People=new List<Villager>();
     public List<string> Log=new List<string>();
     public string Notice="Оберіть робітників і натисніть ПКМ на дерево, ягоди або камінь";
-    public static readonly int[] Cost={200,25,35,0,0,0,0,0,20,50,0,0,0,0,0,0,30,40,80,0};
-    public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Поле","Казарма","Фортеця","Дім","Комора","Гарнізон","Мідь","Олово","Копальня","Ливарня","Центр міста","Руїни"};
+    public static readonly int[] Cost={200,25,35,0,0,0,0,0,20,50,0,0,0,0,0,0,30,40,80,0,120};
+    public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Поле","Казарма","Фортеця","Дім","Комора","Гарнізон","Мідь","Олово","Копальня","Ливарня","Центр міста","Руїни","Академія наук"};
     public const int Mine=16,Foundry=17,MineReach=5;
     // A mine stands on a deposit and works every deposit under its 5 × 5 footprint. Each miner inside
     // digs one ore every DigTime ticks (less with bronze tools), up to MineCrew miners.
@@ -81,14 +81,19 @@ namespace FoE {
     public const int Centre=18,PeasantTime=200,PeasantFood=10,PeasantQueue=5;
     // What is left of a demolished building: nothing stands there and nothing refers to it.
     public const int Razed=19;
+    // The academy of sciences opens the tree of knowledge. A new game has none, and until it stands
+    // nothing can be studied; saves from before beta 2.1 and the test valley study without it.
+    public const int Academy=20;
+    [System.ComponentModel.DefaultValue(false)] public bool NeedsAcademy;
+    public bool Learned {get{return !NeedsAcademy||Sites.Any(a=>a.K==Academy&&a.Ready);}}
     public static bool Trains(Place a){return (a.K==0||a.K==Centre)&&a.Ready;}
     // Everyone who will need a place in the housing: residents and both queues.
     // Soldiers an ally sent (Origin > 0) are guests: they take no room in the houses.
     public int Waiting {get{return People.Count(a=>a.Origin==0)+QueueSize+Sites.Sum(a=>a.Queue);}}
     public static bool Ore(int k){return k==14||k==15;}
-    public static int StoneCost(int k){return k==9?10:k==2?5:k==Mine?10:k==Foundry?20:k==Centre?40:0;}
+    public static int StoneCost(int k){return k==9?10:k==2?5:k==Mine?10:k==Foundry?20:k==Centre?40:k==Academy?60:0;}
     // Work units of one builder: 10 per second.
-    public static int BuildWork(int k){return k==9||k==Mine?400:k==2?300:k==Foundry?500:k==Centre||k==0?600:200;}
+    public static int BuildWork(int k){return k==9||k==Mine?400:k==2?300:k==Foundry?500:k==Centre||k==0?600:k==Academy?700:200;}
 
 
     public bool Known(int i){return Science[i]>=Duration[i];}
@@ -123,7 +128,7 @@ namespace FoE {
     public static Settlement Founding(){
         var s=New();
         s.Sites.RemoveAll(a=>a.K==1||a.K==2);
-        s.HasHall=false;
+        s.HasHall=false;s.NeedsAcademy=true;
         s.Food=StartFood;s.Wood=StartWood;s.Stone=StartStone;
         s.StartNeighbours();
         s.People.RemoveRange(5,s.People.Count-5);
@@ -199,7 +204,7 @@ namespace FoE {
         s.Scatter(rng,15,East+3,FordA+(FordB>FordA?5:-5),2,2);
         for(int i=0;i<8;i++)s.People.Add(new Villager{X=hx+1+i%4*1.6,Y=hy+5+i/4*2,Selected=true});
         s.Sites.RemoveAll(a=>a.K==1||a.K==2);
-        s.HasHall=false;
+        s.HasHall=false;s.NeedsAcademy=true;
         s.Food=StartFood;s.Wood=StartWood;s.Stone=StartStone;
         s.StartNeighbours();
         s.People.RemoveRange(5,s.People.Count-5);
@@ -243,16 +248,19 @@ namespace FoE {
         if(World==null&&Sites.Any(a=>a.Foreign!=0&&Distance(x,y,a)<=a.Radius+2))return false;
         if(!CanOwn(x,y)||x<3||x>=W-3||y<3||y>=H-3||Sites.Any(a=>Exists(a)&&!Wild(a.K)&&Distance(x,y,a)<=a.Radius+2))return false;
         if(People.Any(a=>!a.Inside&&Math.Abs(a.X-x)<2.6&&Math.Abs(a.Y-y)<2.6))return false;
-        for(int i=x-2;i<=x+2;i++)for(int j=y-2;j<=y+2;j++)if(i>=Bank(j)-1&&i<Bank(j)+7)return false;
+        for(int i=x-2;i<=x+2;i++)for(int j=y-2;j<=y+2;j++)if(Riverside(i,j))return false;
         return true;
     }
+    // The water and a cell of bank on either side, where nothing is built.
+    static bool Riverside(int x,int y){double px=PX(x),b=Bank(PY(y));return px>=b-1/Scale&&px<b+6+1/Scale;}
     public bool Fit(int x,int y){
         if(!CanOwn(x,y)||x<3||x>=W-3||y<3||y>=H-3||Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius+2))return false;
         if(People.Any(a=>Math.Abs(a.X-x)<2.6&&Math.Abs(a.Y-y)<2.6))return false;
-        for(int i=x-2;i<=x+2;i++)for(int j=y-2;j<=y+2;j++)if(i>=Bank(j)-1&&i<Bank(j)+7)return false;
+        for(int i=x-2;i<=x+2;i++)for(int j=y-2;j<=y+2;j++)if(Riverside(i,j))return false;
         return true;
     }
     public void Study(int i){
+        if(!Learned){Notice="Наука відкривається в академії наук";return;}
         if(Known(i)){Notice="Цю технологію вже відкрито";return;}
         if(!Available(i)){Notice="Спочатку потрібно — "+Missing(i);return;}
         Research=i;Note("Дослідження — "+Tech[i]);
@@ -299,7 +307,8 @@ namespace FoE {
     static void Idle(Villager u){u.Target=-1;u.Path.Clear();u.Destination=-1;u.Job=-1;u.Action=0;}
     public void Stop(){foreach(var a in People)if(a.Selected)Idle(a);Note("Зупинено");}
     public bool Build(int k,int x,int y){
-        if(k!=1&&k!=2&&k!=8&&k!=9&&k!=Mine&&k!=Foundry&&k!=Centre)return false;
+        if(k!=1&&k!=2&&k!=8&&k!=9&&k!=Mine&&k!=Foundry&&k!=Centre&&k!=Academy)return false;
+        if(k==Academy&&Sites.Any(a=>a.K==Academy)){Notice="Академія наук уже є";return false;}
         if(k==8&&!Known(0)){Notice="Для поля потрібне рільництво";return false;}
         if(k==Mine&&!Known(12)){Notice="Для копальні потрібне гірництво";return false;}
         if(k==Foundry&&!Known(13)){Notice="Для ливарні потрібне лиття бронзи";return false;}
@@ -318,7 +327,7 @@ namespace FoE {
         Command(x,y,Sites.Count-1);return true;
     }
     // Own buildings that can be pulled down. The hall stays: everything depends on it.
-    public static bool Demolishable(Place a){return a.K==1||a.K==2||a.K==8||a.K==9||a.K==Mine||a.K==Foundry||a.K==Centre;}
+    public static bool Demolishable(Place a){return a.K==1||a.K==2||a.K==8||a.K==9||a.K==Mine||a.K==Foundry||a.K==Centre||a.K==Academy;}
     public int Refund(Place a,bool stone){int c=stone?StoneCost(a.K):Cost[a.K];return a.Ready?c/2:c;}
     public bool Demolish(int i){
         if(i<0||i>=Sites.Count||!Demolishable(Sites[i])){Notice="Цю споруду не можна знести";return false;}
