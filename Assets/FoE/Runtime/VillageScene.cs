@@ -268,6 +268,17 @@ if(!s.Paused){clock+=dt*s.Rate;while(clock>=.1f){s.Step();clock-=.1f;}}
             if(a.place!=null&&!a.place.Ready)Fill(new Rect(b.x,b.yMax-5,b.width*(1-a.place.Work/(float)Settlement.BuildWork(a.place.ModelKind)),5),Color.yellow);
             else if(a.place!=null&&a.kind==Settlement.Foundry&&a.place.Melt>0)Fill(new Rect(b.x,b.yMax-5,b.width*a.place.Melt/Settlement.MeltTime,5),Hex(0xe08a3c));
         }
+        foreach(var town in s.Towns)if(town.Village!=null)
+            foreach(var worker in town.Village.People){
+                if(worker.Inside||worker.Soldier)continue;
+                Pose pose;
+                if(!poses.TryGetValue(worker,out pose))continue;
+                float x=pose.pos.x,y=-pose.pos.z;
+                var tip=eye.WorldToScreenPoint(new Vector3(x,Height(x,y)+2.1f,-y));
+                if(tip.z<=0)continue;
+                Fill(new Rect(tip.x-4,h-tip.y-2,8,5),Color.black);
+                Fill(new Rect(tip.x-3,h-tip.y-1,6,3),Ink(town));
+            }
         Borders();GuardBars();DrawRallies(m,field);
         if(field&&formation!=FormationMode.Off)DrawFormation(m);
         if(drag)Fill(box,new Color(.86f,.79f,.42f,.3f));

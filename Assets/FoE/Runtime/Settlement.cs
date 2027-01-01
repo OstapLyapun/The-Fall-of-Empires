@@ -28,6 +28,7 @@ namespace FoE {
     public int Job=-1,Destination=-1,Carry,Kind,Action;
     // A miner at work inside a mine: hidden from the map and digging there.
     public bool Inside;
+    [System.ComponentModel.DefaultValue(false)] public bool Pioneer;
     public int Origin;public bool Guard;public bool Selected,Soldier,Musket; public int HP=100,MaxHP=100,Reload,Target=-1; public double Angle; [XmlIgnore] public int Damage;
     [XmlIgnore] public Queue<int> Path=new Queue<int>();
  }
@@ -721,6 +722,8 @@ namespace FoE {
                 continue;
             }
             if(!a.Ready){
+                // Recheck reach even when a route was cleared or restored.
+                if(Distance(Cell(u)%W,Cell(u)/W,a)>a.Radius+1){Route(u,u.Job);continue;}
                 if(--a.Work==0){Note("Збудовано — "+Names[a.K]);int finished=u.Job;foreach(var b in People)if(b.Job==finished&&b.Carry==0&&a.K!=8)Idle(b);}
             }else if(Spent(a))Retarget(u,a.K);
             else if(!a.Source||Ore(a.K)&&!Minable(a))Idle(u);

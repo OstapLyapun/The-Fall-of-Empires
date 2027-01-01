@@ -54,6 +54,8 @@ namespace FoE {
         var project=Sites.FirstOrDefault(a=>!a.Ready);
         string activity=project==null?(Smelted?"Бронза":"Камінь")+" • мури "+Ruler.Walls:
             Names[project.K]+" "+(100-project.Work*100/BuildWork(project.K))+"%";
+        if(project==null&&PlanKind!=0)activity="Ідуть • "+Names[PlanKind];
+        else if(project==null&&Ruler.Level==0)activity="Збір матеріалів";
         if(Ruler.Siege>0)activity="Облога "+Ruler.Siege+"%";
         return "Жителі "+People.Count+"   Їжа "+Food+"   Резерв "+Troops+"   "+activity;
     }
@@ -61,20 +63,20 @@ namespace FoE {
         Sites.RemoveAll(a=>a.K>=10&&a.K<=13);
         Towns[0].X=67;Towns[1].Y=59;Towns[2].X=86;
         foreach(var t in Towns){
-            t.Stock=StartFood+StartWood+StartStone;
+            t.Stock=0;
             t.Reserve=t.Era=t.Level=0;
-            var v=t.Village=new Settlement{Food=StartFood,Wood=StartWood,Stone=StartStone,HasHall=false,World=this,Ruler=t};
+            var v=t.Village=new Settlement{Food=0,Wood=0,Stone=0,HasHall=false,World=this,Ruler=t};
             v.Sites.Add(new Place{K=0,X=t.X,Y=t.Y});
             // Clear the settlement plain during map generation, keeping approach
             // lanes between the plots. Resources occupy ordinary, finite map cells.
             Sites.RemoveAll(a=>a.K>=3&&a.K<=5&&Math.Abs(a.X-t.X)<=8&&Math.Abs(a.Y-t.Y)<=15);
             Add(7,t.X-5,t.Y+2);Add(6,t.X-5,t.Y-2);
             Add(14,t.X-6,t.Y-7);Add(15,t.X,t.Y-7);
-            for(int i=0;i<10;i++)Add(3+i%3,t.X-5+i,t.Y+(i%2==0?4:-4));
-            for(int y=t.Y-4;y<=t.Y+4&&v.People.Count<5;y++)
-            for(int x=t.X-4;x<=t.X+4&&v.People.Count<5;x++)
-                if(t.Dist(x,y)==4&&!Sites.Any(a=>Exists(a)&&Distance(x,y,a)<=a.Radius))
-                    v.People.Add(new Villager{X=x,Y=y});
+            // Keep the camera-facing side of the camp clear for the work crews.
+            for(int i=0;i<7;i++)Add(3+i%3,t.X-6+i*2,t.Y-4);
+            Add(3,t.X+7,t.Y);Add(4,t.X+6,t.Y+2);Add(5,t.X-7,t.Y+2);
+            // Keep the five founders in the clearing, visible between the trees.
+            for(int i=0;i<5;i++)v.People.Add(new Villager{X=t.X-3+i*1.5,Y=t.Y+(i%2==0?1:-1)});
         }
         foreach(var t in Towns)
             t.Village.Sites.AddRange(Sites.Where(a=>Wild(a.K)&&Math.Abs(a.X-t.X)<=7&&Math.Abs(a.Y-t.Y)<=15));
@@ -104,17 +106,44 @@ namespace FoE {
             !(kind==Mine&&Wild(a.K)&&Distance(x,y,a)<=2)))return false;
         return !World.VisibleLocals().Concat(World.Raiders).Any(u=>Math.Abs(u.X-x)<3&&Math.Abs(u.Y-y)<3);
     }
-    bool PlaceNext(int k){
+    // A plan is an order, not a building. Keep its coordinates across saves.
+    public int PlanKind,PlanX,PlanY;
+    bool Approach(Villager u,int k,int x,int y){
+        if(!FreePlot(x,y,k))return false;
+        var grid=Grid();
+        var edge=new List<int>();
+        for(int j=y-3;j<=y+3;j++)for(int i=x-3;i<=x+3;i++){
+            if(Math.Max(Math.Abs(x-i),Math.Abs(y-j))!=3||grid[i+j*W])continue;
+            edge.Add(i+j*W);
+        }
+        Idle(u);
+        foreach(int cell in edge.OrderBy(p=>Math.Abs(p%W-u.X)+Math.Abs(p/W-u.Y))){
+            if(!Route(u,-cell-2))continue;
+            PlanKind=k;PlanX=x;PlanY=y;u.Pioneer=true;return true;
+        }
+        return false;
+    }
+    void LayFoundation(){
+        var u=People.FirstOrDefault(p=>p.Pioneer);
+        if(u==null){PlanKind=0;return;}
+        if(u.Path.Count>0)return;
+        int k=PlanKind;PlanKind=0;u.Pioneer=false;
+        if(k==0||Math.Max(Math.Abs(u.X-PlanX),Math.Abs(u.Y-PlanY))!=3||!FreePlot(PlanX,PlanY,k))return;
+        foreach(var person in People)person.Selected=person==u;
+        if(Build(k,PlanX,PlanY))MarkBuilding(Sites.Last());
+        u.Selected=false;
+    }
+    bool PlaceNext(Villager u,int k){
         if(Wood<Cost[k]||Stone<StoneCost(k))return false;
         if(k==Mine){
             foreach(var a in Sites.Where(o=>Ore(o.K)&&o.Left>0&&MineOver(o)<0).ToArray())
-                if(FreePlot(a.X,a.Y,k)&&Build(k,a.X,a.Y))return true;
+                if(Approach(u,k,a.X,a.Y))return true;
             return false;
         }
         foreach(int dy in new[]{7,-7,13,-13})
         foreach(int dx in new[]{0,-6,6}){
             int x=Ruler.X+dx,y=Ruler.Y+dy;
-            if(FreePlot(x,y,k)&&Build(k,x,y))return true;
+            if(Approach(u,k,x,y))return true;
         }
         return false;
     }
@@ -148,18 +177,14 @@ namespace FoE {
         if(centre>=0&&workers.Count<9&&Food>=25&&Sites[centre].Queue==0)Train(centre);
         if(HasBarracks&&Known(7)&&Troops+QueueSize<6&&Food>=22)Hire();
         int build=Sites.FindIndex(a=>!a.Ready);
-        if(build<0){
+        if(build<0&&PlanKind==0){
             int k=NextProject();
             if(k>=0&&(k!=8||Known(0))&&(k!=Mine||Known(12))&&(k!=Foundry||Known(13))&&Wood>=Cost[k]&&Stone>=StoneCost(k)){
-                foreach(var u in People)u.Selected=false;
                 var builder=workers.LastOrDefault(u=>!u.Inside&&u.Carry==0);
-                if(builder!=null){
-                    builder.Selected=true;
-                    if(PlaceNext(k)){build=Sites.Count-1;MarkBuilding(Sites[build]);}
-                    builder.Selected=false;
-                }
+                if(builder!=null)PlaceNext(builder,k);
             }
         }
+        workers.RemoveAll(u=>u.Pioneer);
         int food=ResourceJob(8);if(food<0)food=ResourceJob(7);
         int wood=ResourceJob(3),stone=ResourceJob(6);
         var jobs=new List<int>();
@@ -181,6 +206,7 @@ namespace FoE {
         var v=t.Village;
         if(Tick<t.DisabledUntil)return;
         v.Tick=Tick-1;
+        if(v.PlanKind!=0)v.LayFoundation();
         if(Tick==1||Tick%20==0)v.Plan();
         v.Step();
         foreach(var a in v.Sites)if(a.Marker!=null)a.Marker.Work=a.Work;

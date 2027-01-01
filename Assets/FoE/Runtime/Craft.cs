@@ -62,6 +62,21 @@ namespace FoE {
             }
         }
     }
+    public void BuildingSite(int stage){
+        // The foundation, posts and rafters appear as work is delivered.
+        Box(-up*.22f,3.4f,.38f,3.6f,0x856F58);
+        for(int sign=-1;sign<=1;sign+=2){
+            Beam(new V(sign*1.55f,.12f,-1.7f),new V(sign*1.55f,.12f,1.7f),.16f,oak);
+            Beam(new V(-1.55f,.12f,sign*1.7f),new V(1.55f,.12f,sign*1.7f),.16f,oak);
+            if(stage==0)continue;
+            for(int j=-1;j<=1;j++){
+                V p=new V(sign*1.55f,0,j*1.7f);
+                Beam(p,p+up*1.8f,.12f,bark);
+                if(stage>=2)Beam(p+up*1.8f,new V(0,2.9f,p.z),.12f,oak);
+            }
+            Beam(new V(sign*1.55f,1.8f,-1.7f),new V(sign*1.55f,1.8f,1.7f),.14f,wood);
+        }
+    }
     public void House(int kind,bool ready,int banner=cloth){
         bool hall=kind==0,shed=kind==2;
         float x=hall?2.42f:1.47f,z=hall?2.97f:1.7f,e=hall?2.24f:1.65f,h=hall?4.12f:2.86f;

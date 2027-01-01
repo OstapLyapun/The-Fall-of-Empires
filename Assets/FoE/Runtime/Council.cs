@@ -148,7 +148,7 @@ namespace FoE {
             Label(new Rect(x+9,y+26,332,22),t.Village!=null?t.Village.TownReport():(t.Era>0&&t.Status!=Treaty.Owned?"Бронза   ":"")+(t.Status==Treaty.Owned&&t.Counter<0?"Ворог біля укріплення. Відбиває місто: "+t.Siege+"%":t.Status==Treaty.Owned?"Кожні 10 с    +5 їжі   +4 дерева   +1 каменю":"Запаси "+t.Stock+"    Резерв "+t.Reserve+"    Мури "+t.Walls+"    Облога "+t.Siege+"%"),12,ivory);
             if(t.Siege>0)Fill(new Rect(x+4,y+49,340*Mathf.Clamp01(t.Siege/100f),2),brass);
             if(market){MarketRow(t,x,y);continue;}
-            if(Button(new Rect(x,y+56,94,32),"Оглянути")){center=new V(t.X+6,0,-t.Y);zoom=14;yaw=0;}
+            if(Button(new Rect(x,y+56,94,32),"Оглянути")){center=new V(t.X,0,-t.Y-2);zoom=t.Village==null?14:10;yaw=0;council=false;}
             if(Button(new Rect(x+98,y+56,115,32),"Вести загін"))s.March(t);
             if(s.Won||t.Status==Treaty.Owned)continue;
             if(t.Status==Treaty.Peace){
