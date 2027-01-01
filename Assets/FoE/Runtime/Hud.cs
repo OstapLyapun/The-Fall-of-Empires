@@ -54,7 +54,8 @@ namespace FoE {
         var p=hit.place;
         if(!p.Ready||p.Harm>0&&Settlement.Breakable(p))return Pointer.Build;
         if(!p.Source&&p.K!=Settlement.Mine)return Pointer.Arrow;
-        return p.K>=3&&p.K<=5?Pointer.Chop:p.K==7||p.K==8?Pointer.Reap:Pointer.Dig;
+        if(p.K==Settlement.Deer)return s.Hunted(p)?Pointer.Attack:Pointer.Arrow;
+        return p.K>=3&&p.K<=5?Pointer.Chop:p.K==7||p.K==8||p.K==Settlement.Fishery?Pointer.Reap:Pointer.Dig;
     }
     // Under the population counter: the four needs that set contentment, each met or not.
     Vector2 needsAt;
@@ -180,7 +181,7 @@ namespace FoE {
         var first=new Rect(box.x+10,box.y+36,126,62);
         if(!a.Ready||!Settlement.Trains(a)&&a.K!=9&&a.K!=Settlement.Mine){
             string about=!a.Ready?"Будується: "+(100-100*a.Work/Settlement.BuildWork(a.K))+"%. Знесення поверне все витрачене":
-                a.K==1?"Житло на 5 людей":a.K==2?"Склад: сюди носять здобич":a.K==8?"Поле дає їжу":a.K==Settlement.Foundry?"Ливарня виплавляє бронзу":a.K==Settlement.Academy?"Академія наук відкриває дерево технологій (5)":"";
+                a.K==1?"Житло на 5 людей":a.K==2?"Склад: сюди носять здобич":a.K==8?"Поле дає їжу":a.K==Settlement.Foundry?"Ливарня виплавляє бронзу":a.K==Settlement.Academy?"Академія наук відкриває дерево технологій (5)":a.K==Settlement.Lodge?"Мисливці полюють на оленів у радіусі "+Settlement.LodgeReach+" клітинок: виберіть робітників і ПКМ по оленях":a.K==Settlement.Fishery?"Рибальня дає рибу без кінця: виберіть робітників і ПКМ по ній. Узимку улов менший":"";
             if(a.Ready&&a.Harm>0)about="Пошкоджено на "+(100*a.Harm/Settlement.BuildWork(a.K))+"%. Виберіть робітників і ПКМ по будівлі: ремонт коштує 1 деревину за 10 міцності";
             Label(new Rect(box.x+12,box.y+40,box.width-24,44),about,14,Color.white,false);
             Label(new Rect(box.x+12,box.y+88,box.width-24,44),"Знесена споруда повертає половину деревини й каменю, недобудована — усе",12,muted,false);
@@ -239,6 +240,27 @@ namespace FoE {
             Fill(new Rect(r.x+58*u,r.y+6*u,14*u,26*u),Hex(0x5a514b));return;
         }
         if(id==3||id==7){Person(r,id==3?2:3);return;}
+        if(id==11){
+            // Antlers over a log wall.
+            float u=r.width/100;
+            for(int j=0;j<3;j++)Fill(new Rect(r.x+20*u,r.y+(56+j*12)*u,60*u,10*u),Hex(j%2==0?0x7a5232:0x5f3f27));
+            for(int side=-1;side<=1;side+=2){
+                Vector2 b=new Vector2(r.x+(50+side*6)*u,r.y+50*u),t=new Vector2(r.x+(50+side*34)*u,r.y+10*u);
+                Line(b,t,5*u,ivory);
+                for(int n=1;n<=2;n++){var m=Vector2.Lerp(b,t,n*.33f);Line(m,m+new Vector2(-side*10*u,-14*u),4*u,ivory);}
+            }
+            return;
+        }
+        if(id==12){
+            // A fish over the water.
+            float u=r.width/100;
+            Fill(new Rect(r.x+8*u,r.y+74*u,84*u,8*u),Hex(0x3f7f95));
+            for(int j=0;j<22;j++){float t=j/21f,hh=Mathf.Sin(t*Mathf.PI)*20*u;Fill(new Rect(r.x+(18+j*2.6f)*u,r.y+44*u-hh,3*u,2*hh),Hex(0xb9c4c8));}
+            Line(new Vector2(r.x+76*u,r.y+44*u),new Vector2(r.x+92*u,r.y+30*u),5*u,Hex(0x8e9ca2));
+            Line(new Vector2(r.x+76*u,r.y+44*u),new Vector2(r.x+92*u,r.y+58*u),5*u,Hex(0x8e9ca2));
+            Fill(new Rect(r.x+26*u,r.y+39*u,5*u,5*u),iron);
+            return;
+        }
         float q=r.width/100;float x=r.x,y=r.y;
         if(id==4){
             for(int i=0;i<2;i++){
@@ -282,10 +304,12 @@ namespace FoE {
             center=new Vector3((m.x-r.x)/dx,0,-(m.y-r.y)/dy);drag=false;e.Use();
         }
     }
-    static readonly string[] orders={"Житло","Склад","Поле","Списник","Наука","Казарма","Стрілець","Маневри","Копальня","Ливарня","Центр"};
+    static readonly string[] orders={"Житло","Склад","Поле","Списник","Наука","Казарма","Стрілець","Маневри","Копальня","Ливарня","Центр","Хижа","Рибальня"};
     static readonly string[] tips={"Житло   •   25 деревини   •   +5 місць","Склад   •   35 деревини, 5 каменю","Поле   •   20 деревини   •   потрібне рільництво","Списник   •   10 їжі, 4 деревини, 1 бронза   •   потрібні бронзові списи й казарма","Відкрити дерево технологій","Казарма   •   50 деревини, 10 каменю   •   R  Точка збору","Найм   •   12 їжі, 5 деревини   •   потрібні порох і казарма","Тренувальний напад або перехід до бою",
         "Копальня   •   30 деревини, 10 каменю   •   ставиться на поклад міді чи олова","Ливарня   •   40 деревини, 20 каменю   •   2 міді, 1 олово, 1 деревина → 2 бронзи за 30 с",
-        "Центр міста   •   80 деревини, 40 каменю   •   +5 місць   •   селянин кожні 30 с за 10 їжі"};
+        "Центр міста   •   80 деревини, 40 каменю   •   +5 місць   •   селянин кожні 30 с за 10 їжі",
+        "Мисливська хижа   •   30 деревини   •   мисливці полюють на оленів у радіусі 14 клітинок",
+        "Рибальня   •   30 деревини   •   ставиться на березі, риба не вичерпується, узимку улов удвічі менший"};
     // The next step towards spearmen along the bronze road.
     string SpearRoad(){
         if(!s.Known(12))return "Наука → Гірництво → Лиття бронзи → Бронзові списи";
@@ -294,7 +318,7 @@ namespace FoE {
         return s.Known(1)?"5   Наука → Бронзові списи":"5   Наука → Знаряддя → Бронзові списи";
     }
     static readonly string[] resourceNames={"Їжа","Деревина","Камінь","Мідь","Олово","Бронза","Жителі","Військо","Гроші"};
-    static readonly int[] buildOrders={1,2,8,-1,-1,9,-1,-1,Settlement.Mine,Settlement.Foundry,Settlement.Centre};
+    static readonly int[] buildOrders={1,2,8,-1,-1,9,-1,-1,Settlement.Mine,Settlement.Foundry,Settlement.Centre,Settlement.Lodge,Settlement.Fishery};
     static readonly string[] shortcuts={"F   Люди","G   Військо","X   Стій","V   Темп"};
     static readonly KeyCode[] quickKeys={KeyCode.F,KeyCode.G,KeyCode.X,KeyCode.V};
     void Hud(float w,float h){
@@ -356,8 +380,8 @@ namespace FoE {
         }
         hint=null;
         for(int i=0;i<orders.Length;i++){
-            float cw=(gw-10)/6,ch=(bh-12)/2;
-            var r=new Rect(w-gw+3+i%6*cw,y+5+i/6*ch,cw-2,ch-2);
+            float cw=(gw-10)/7,ch=(bh-12)/2;
+            var r=new Rect(w-gw+3+i%7*cw,y+5+i/7*ch,cw-2,ch-2);
             bool hover=r.Contains(Event.current.mousePosition);
             bool locked=i==2&&!s.Known(0)||i==3&&(!s.Known(2)||!s.HasBarracks)||i==6&&(!s.Known(7)||!s.HasBarracks)||i==8&&!s.Known(12)||i==9&&!s.Known(13);
             if(hover){
@@ -378,7 +402,7 @@ namespace FoE {
             float side=Mathf.Min(cw-12,ch-24);
             if(locked)GUI.color=new Color(.64f,.6f,.55f);
             Insignia(new Rect(r.center.x-side*.5f,r.y+3,side,side),i);GUI.color=Color.white;
-            Label(new Rect(r.x+6,r.y+4,16,17),i==10?"-":""+(i+1)%10,12,brass,false,true);
+            Label(new Rect(r.x+6,r.y+4,16,17),i==10?"-":i==11?"=":i==12?"[":""+(i+1)%10,12,brass,false,true);
             Label(new Rect(r.x+3,r.yMax-22,r.width-6,19),i==7&&s.Raiders.Count>0?"До бою":i==6?(s.Known(9)?"Стрілець":"Мушкетер"):i==4&&!s.Learned?"Академія":orders[i],cw<95?11:13,locked?muted:ivory,true,true);
             if(locked){
                 var badge=new Rect(r.xMax-21,r.y+7,13,11);
@@ -467,7 +491,7 @@ namespace FoE {
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"beta 2.5   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"beta 2.6   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         float bw=(r.width-16)/3;

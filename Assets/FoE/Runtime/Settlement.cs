@@ -23,9 +23,9 @@ namespace FoE {
     // Ticks a felled tree has spent growing back.
     [System.ComponentModel.DefaultValue(0)] public int Grow;
     public bool Ready {get{return Work==0;}}
-    public int Radius {get{return K==0||K==10||K==Settlement.Academy?3:Settlement.Ore(K)?0:K>=11||K==1||K==2||K==9||K==8?2:0;}}
-    public bool Source {get{return (K>=3&&K<=8||Settlement.Ore(K))&&Ready&&Left>0;}}
-    public string Resource {get{return K==6?"Камінь":K==7||K==8?"Їжа":K==14?"Мідь":K==15?"Олово":K==Settlement.Mine?"Руда":"Деревина";}}
+    public int Radius {get{return K==Settlement.Deer?0:K==0||K==10||K==Settlement.Academy?3:Settlement.Ore(K)?0:K>=11||K==1||K==2||K==9||K==8?2:0;}}
+    public bool Source {get{return (K>=3&&K<=8||Settlement.Ore(K)||K==Settlement.Fishery||K==Settlement.Deer)&&Ready&&Left>0;}}
+    public string Resource {get{return K==6?"Камінь":K==7||K==8?"Їжа":K==Settlement.Fishery?"Риба":K==Settlement.Deer?"Дичина":K==14?"Мідь":K==15?"Олово":K==Settlement.Mine?"Руда":"Деревина";}}
  }
  public class Villager {
     public double X,Y;
@@ -76,8 +76,8 @@ namespace FoE {
     public List<Villager> People=new List<Villager>();
     public List<string> Log=new List<string>();
     public string Notice="Оберіть робітників і натисніть ПКМ на дерево, ягоди або камінь";
-    public static readonly int[] Cost={200,25,35,0,0,0,0,0,20,50,0,0,0,0,0,0,30,40,80,0,120};
-    public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Поле","Казарма","Фортеця","Дім","Комора","Гарнізон","Мідь","Олово","Копальня","Ливарня","Центр міста","Руїни","Академія наук"};
+    public static readonly int[] Cost={200,25,35,0,0,0,0,0,20,50,0,0,0,0,0,0,30,40,80,0,120,30,30,0};
+    public static readonly string[] Names={"Зала","Житло","Склад","Дуб","Сосна","Береза","Камінь","Ягоди","Поле","Казарма","Фортеця","Дім","Комора","Гарнізон","Мідь","Олово","Копальня","Ливарня","Центр міста","Руїни","Академія наук","Мисливська хижа","Рибальня","Олені"};
     public const int Mine=16,Foundry=17,MineReach=5;
     // A mine stands on a deposit and works every deposit under its 5 × 5 footprint. Each miner inside
     // digs one ore every DigTime ticks (less with bronze tools), up to MineCrew miners.
@@ -91,6 +91,16 @@ namespace FoE {
     // nothing can be studied; saves from before beta 2.1 and the test valley study without it.
     public const int Academy=20;
     [System.ComponentModel.DefaultValue(false)] public bool NeedsAcademy;
+    // Hunting and fishing. Herds of deer roam the woods of a new world and are hunted from a lodge
+    // within LodgeReach; they breed back while any are left. A fishery stands on the riverbank and
+    // never runs dry, though in winter only half a catch comes through the ice.
+    public const int Lodge=21,Fishery=22,Deer=23,LodgeReach=14,Herd=60,Calving=300,ShoreReach=4;
+    public bool Hunted(Place a){return a.K==Deer&&Sites.Any(l=>l.K==Lodge&&l.Ready&&Distance(l.X,l.Y,a)<=LodgeReach);}
+    // A fishery's plot must have the river within reach of its edge.
+    public static bool Shore(int x,int y){
+        for(int j=y-ShoreReach;j<=y+ShoreReach;j++)for(int i=x-ShoreReach;i<=x+ShoreReach;i++)if(i>=0&&i<W&&j>=0&&j<H&&Water(i,j))return true;
+        return false;
+    }
     public bool Learned {get{return !NeedsAcademy||Sites.Any(a=>a.K==Academy&&a.Ready);}}
     public static bool Trains(Place a){return (a.K==0||a.K==Centre)&&a.Ready;}
     // Everyone who will need a place in the housing: residents and both queues.
@@ -99,7 +109,7 @@ namespace FoE {
     public static bool Ore(int k){return k==14||k==15;}
     public static int StoneCost(int k){return k==9?10:k==2?5:k==Mine?10:k==Foundry?20:k==Centre?40:k==Academy?60:0;}
     // Work units of one builder: 10 per second.
-    public static int BuildWork(int k){return k==9||k==Mine?400:k==2?300:k==Foundry?500:k==Centre||k==0?600:k==Academy?700:200;}
+    public static int BuildWork(int k){return k==9||k==Mine?400:k==2?300:k==Lodge||k==Fishery?250:k==Foundry?500:k==Centre||k==0?600:k==Academy?700:200;}
 
 
     public bool Known(int i){return Science[i]>=Duration[i];}
@@ -120,7 +130,7 @@ namespace FoE {
     public static double Road(double x,double y){return Math.Abs(PY(y)-35-1.4*Math.Sin(.43*PX(x)))*Scale;}
     public bool Exists(Place p){
         if(p.K==Razed||p.K==0&&!HasHall&&p==Sites[0])return false;
-        return p.K<3||p.K>=8&&!Ore(p.K)||p.Left>0;
+        return p.K<3||p.K>=8&&!Ore(p.K)&&p.K!=Deer||p.Left>0;
     }
     // A new game has no hall: Sites[0] only marks the heart of the settlement, where raiders strike
     // and newcomers arrive until there are houses. Older saves keep the hall they had.
@@ -150,10 +160,19 @@ namespace FoE {
         s.Sites.RemoveAll(a=>a.K==1||a.K==2);
         s.HasHall=false;s.NeedsAcademy=true;s.Hardship=true;s.Gold=StartGold;
         s.Food=StartFood;s.Wood=StartWood;s.Stone=StartStone;
+        s.Herds(new Random(23),s.Sites[0].X,s.Sites[0].Y);
         s.StartNeighbours();
         s.People.RemoveRange(5,s.People.Count-5);
         s.Notice="Збудуйте склад: доти здобич носять до табору";
         return s;
+    }
+    // Herds of deer graze at the edge of the woods, well away from the camp.
+    void Herds(Random rng,int hx,int hy){
+        var woods=Sites.Where(a=>a.K>=3&&a.K<=5&&Math.Max(Math.Abs(a.X-hx),Math.Abs(a.Y-hy))>=10).ToList();
+        for(int i=0;i<Math.Max(4,W*H/1200)&&woods.Count>0;i++){
+            var t=woods[rng.Next(woods.Count)];
+            Scatter(rng,Deer,t.X+rng.Next(-3,4),t.Y+rng.Next(-3,4),1,2);
+        }
     }
     public static Settlement New(){
         Classic();
@@ -222,6 +241,7 @@ namespace FoE {
         double turn=rng.NextDouble()*Math.PI*2;
         s.Scatter(rng,14,Math.Min(BattleX+6,hx+(int)(Math.Cos(turn)*12)),hy+(int)(Math.Sin(turn)*11),3,2);
         s.Scatter(rng,15,East+3,FordA+(FordB>FordA?5:-5),2,2);
+        s.Herds(rng,hx,hy);
         for(int i=0;i<8;i++)s.People.Add(new Villager{X=hx+1+i%4*1.6,Y=hy+5+i/4*2,Selected=true});
         s.Sites.RemoveAll(a=>a.K==1||a.K==2);
         s.HasHall=false;s.NeedsAcademy=true;s.Hardship=true;s.Gold=StartGold;
@@ -244,7 +264,7 @@ namespace FoE {
             Add(k,i,j);placed++;
         }
     }
-    void Add(int k,int x,int y){Sites.Add(new Place{X=x,Y=y,K=k,Left=k==8?int.MaxValue:k==6?200:k==7?140:k==14?120:k==15?60:75});}
+    void Add(int k,int x,int y){Sites.Add(new Place{X=x,Y=y,K=k,Left=k==8||k==Fishery?int.MaxValue:k==Deer?Herd:k==6?200:k==7?140:k==14?120:k==15?60:75});}
     // Ore can be dug once mining is known and a finished mine stands near the deposit.
     public bool Minable(Place a){return Ore(a.K)&&Known(12)&&Sites.Any(m=>m.K==Mine&&m.Ready&&Distance(m.X,m.Y,a)<=MineReach);}
     public bool NearOre(int x,int y){return Sites.Any(d=>Ore(d.K)&&d.Left>0&&Distance(x,y,d)<=MineReach);}
@@ -263,7 +283,7 @@ namespace FoE {
     public int Miners(int mine){return People.Count(u=>u.Inside&&u.Job==mine);}
     public int OreLeft(Place mine){return Sites.Where(d=>Covers(mine,d)).Sum(d=>Math.Max(0,d.Left));}
     // Like Fit, but deposits, trees, rocks and bushes under the footprint are allowed: building the mine clears them.
-    static bool Wild(int k){return k>=3&&k<=7||Ore(k);}
+    static bool Wild(int k){return k>=3&&k<=7||Ore(k)||k==Deer;}
     bool FitMine(int x,int y){
         if(World==null&&Sites.Any(a=>a.Foreign!=0&&Distance(x,y,a)<=a.Radius+2))return false;
         if(!CanOwn(x,y)||x<3||x>=W-3||y<3||y>=H-3||Sites.Any(a=>Exists(a)&&!Wild(a.K)&&Distance(x,y,a)<=a.Radius+2))return false;
@@ -288,11 +308,11 @@ namespace FoE {
     public void Recruit(){Enlist(false);}
     public void All(){foreach(var a in People)a.Selected=!a.Soldier;}
     public const int Reach=20;
-    static bool Spent(Place a){return (a.K>=3&&a.K<=7||Ore(a.K))&&a.Ready&&a.Left<=0;}
+    static bool Spent(Place a){return (a.K>=3&&a.K<=7||Ore(a.K)||a.K==Deer)&&a.Ready&&a.Left<=0;}
     static int Group(int k){return k>=3&&k<=5?3:k;}
     bool Retarget(Villager u,int k){
         int x=(int)Math.Round(u.X),y=(int)Math.Round(u.Y);
-        var near=Enumerable.Range(0,Sites.Count).Where(i=>Sites[i].Source&&(Sites[i].K<8||Minable(Sites[i]))&&Group(Sites[i].K)==Group(k)&&Distance(x,y,Sites[i])<=Reach)
+        var near=Enumerable.Range(0,Sites.Count).Where(i=>Sites[i].Source&&(Sites[i].K<8||Minable(Sites[i])||Hunted(Sites[i]))&&Group(Sites[i].K)==Group(k)&&Distance(x,y,Sites[i])<=Reach)
             .OrderBy(i=>Distance(x,y,Sites[i])).ToList();
         var reached=near.Count>1?new bool[W*H]:null;
         // A failed route has already explored every accessible tile.
@@ -327,7 +347,7 @@ namespace FoE {
     static void Idle(Villager u){u.Target=-1;u.Path.Clear();u.Destination=-1;u.Job=-1;u.Action=0;}
     public void Stop(){foreach(var a in People)if(a.Selected)Idle(a);Note("Зупинено");}
     public bool Build(int k,int x,int y){
-        if(k!=1&&k!=2&&k!=8&&k!=9&&k!=Mine&&k!=Foundry&&k!=Centre&&k!=Academy)return false;
+        if(k!=1&&k!=2&&k!=8&&k!=9&&k!=Mine&&k!=Foundry&&k!=Centre&&k!=Academy&&k!=Lodge&&k!=Fishery)return false;
         if(k==Academy&&Sites.Any(a=>a.K==Academy)){Notice="Академія наук уже є";return false;}
         if(k==8&&!Known(0)){Notice="Для поля потрібне рільництво";return false;}
         if(k==Mine&&!Known(12)){Notice="Для копальні потрібне гірництво";return false;}
@@ -342,12 +362,13 @@ namespace FoE {
             if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
             foreach(var a in Sites)if(a.K>=3&&a.K<=7&&Distance(x,y,a)<=2)a.Left=0;
         }else if(!Fit(x,y)){Notice="Потрібна вільна ділянка 5 × 5";return false;}
+        if(k==Fishery&&!Shore(x,y)){Notice="Рибальню ставлять на березі річки";return false;}
         if(Wood<Cost[k]||Stone<StoneCost(k)){Notice="Бракує будівельних матеріалів";return false;}
         Wood-=Cost[k];Stone-=StoneCost(k);Add(k,x,y);Sites.Last().Work=BuildWork(k);
         Command(x,y,Sites.Count-1);return true;
     }
     // Own buildings that can be pulled down. The hall stays: everything depends on it.
-    public static bool Demolishable(Place a){return a.K==1||a.K==2||a.K==8||a.K==9||a.K==Mine||a.K==Foundry||a.K==Centre||a.K==Academy;}
+    public static bool Demolishable(Place a){return a.K==1||a.K==2||a.K==8||a.K==9||a.K==Mine||a.K==Foundry||a.K==Centre||a.K==Academy||a.K==Lodge||a.K==Fishery;}
     public int Refund(Place a,bool stone){int c=stone?StoneCost(a.K):Cost[a.K];return a.Ready?c/2:c;}
     public bool Demolish(int i){
         if(i<0||i>=Sites.Count||!Demolishable(Sites[i])){Notice="Цю споруду не можна знести";return false;}
@@ -408,7 +429,7 @@ namespace FoE {
     [System.ComponentModel.DefaultValue(1)] public int TaxLevel=1;
     public const int PayTime=600,StartGold=60,Wage=2,RegrowTime=3000,TreeWood=75;
     public static readonly string[] TaxNames={"Низькі","Звичайні","Високі"};
-    public static int Upkeep(int k){return k==2||k==Mine?1:k==9||k==Foundry||k==Centre?2:k==Academy?3:0;}
+    public static int Upkeep(int k){return k==2||k==Mine||k==Lodge||k==Fishery?1:k==9||k==Foundry||k==Centre?2:k==Academy?3:0;}
     public int Taxes {get{return (TaxLevel+1)*People.Count(a=>a.Origin==0&&!a.Soldier);}}
     public int Wages {get{return Wage*People.Count(a=>a.Origin==0&&a.Soldier);}}
     public int Costs {get{return Sites.Where(a=>Breakable(a)).Sum(a=>Upkeep(a.K));}}
@@ -426,6 +447,8 @@ namespace FoE {
             if(Sites.Any(b=>b!=a&&b.Radius>0&&Exists(b)&&Distance(a.X,a.Y,b)<=b.Radius)||People.Any(u=>Cell(u)==a.X+a.Y*W)){a.Grow=RegrowTime-100;continue;}
             a.Left=TreeWood;a.Grow=0;
         }
+        // Herds that are still there breed back, except in winter.
+        if(Tick%Calving==0&&!Winter)foreach(var a in Sites)if(a.K==Deer&&a.Left>0&&a.Left<Herd)a.Left=Math.Min(Herd,a.Left+5);
         if(Tick%PayTime!=0)return;
         Gold+=Taxes;
         int wages=Wages,costs=Costs;
@@ -540,6 +563,7 @@ namespace FoE {
         if(site>=0&&Ore(Sites[site].K)&&!Minable(Sites[site])){
             Notice=Known(12)?"Біля покладу потрібна готова копальня (9)":"Для видобутку руди дослідіть гірництво";return;
         }
+        if(site>=0&&Sites[site].K==Deer&&!Hunted(Sites[site])){Notice="Для полювання потрібна мисливська хижа неподалік (=)";return;}
         var grid=Grid();int assigned=0;
         int crew=mining?Miners(site)+People.Count(b=>!b.Inside&&b.Job==site&&!b.Selected):0;
         foreach(var u in People.Where(a=>a.Selected)){
@@ -944,11 +968,11 @@ namespace FoE {
             if(!a.Ready){
                 // Recheck reach even when a route was cleared or restored.
                 if(Distance(Cell(u)%W,Cell(u)/W,a)>a.Radius+1){Route(u,u.Job);continue;}
-                if(--a.Work==0){Note("Збудовано — "+Names[a.K]);int finished=u.Job;foreach(var b in People)if(b.Job==finished&&b.Carry==0&&a.K!=8)Idle(b);}
+                if(--a.Work==0){Note("Збудовано — "+Names[a.K]);int finished=u.Job;foreach(var b in People)if(b.Job==finished&&b.Carry==0&&a.K!=8&&a.K!=Fishery)Idle(b);}
             }else if(Spent(a))Retarget(u,a.K);
-            else if(!a.Source||Ore(a.K)&&!Minable(a))Idle(u);
+            else if(!a.Source||Ore(a.K)&&!Minable(a)||a.K==Deer&&!Hunted(a))Idle(u);
             else if(++u.Action>=30){
-                u.Action=0;u.Kind=a.K;u.Carry=Math.Min(a.Left,a.K==8?(Known(3)?15:10):Ore(a.K)?(Known(1)?5:4):Known(8)?12:Known(1)?7:5);a.Left-=u.Carry;Return(u);
+                u.Action=0;u.Kind=a.K;u.Carry=Math.Min(a.Left,a.K==Deer?12:a.K==Fishery?(Winter?5:10):a.K==8?(Known(3)?15:10):Ore(a.K)?(Known(1)?5:4):Known(8)?12:Known(1)?7:5);a.Left-=u.Carry;Return(u);
             }
         }
     }
