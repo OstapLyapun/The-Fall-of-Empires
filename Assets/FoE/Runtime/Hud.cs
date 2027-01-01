@@ -348,8 +348,8 @@ namespace FoE {
     // are shown by photos of their own models, cut from one strip in Resources/Icons.
     sealed class Tile {public string name,key,tip;public int photo=-1,sign=-1;public System.Action act;public bool locked,current;}
     readonly System.Collections.Generic.List<Tile> card=new System.Collections.Generic.List<Tile>();
-    const int Photos=15,PeasantPhoto=10,SpearPhoto=11,MusketPhoto=12,AcademyPhoto=9;
-    static readonly int[] orderPhotos={0,1,2,SpearPhoto,AcademyPhoto,3,MusketPhoto,-1,4,5,6,7,8,13,14,-1};
+    const int Photos=16,PeasantPhoto=10,SpearPhoto=11,MusketPhoto=12,AcademyPhoto=9;
+    static readonly int[] orderPhotos={0,1,2,SpearPhoto,AcademyPhoto,3,MusketPhoto,-1,4,5,6,7,8,13,14,15};
     Texture2D photos;bool photosTried;
     Texture2D Photo(){
         if(!photosTried){
@@ -604,7 +604,7 @@ namespace FoE {
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"beta 3.0   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"beta 3.1   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         float bw=(r.width-16)/3;
