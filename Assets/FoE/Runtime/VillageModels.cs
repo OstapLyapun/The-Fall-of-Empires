@@ -115,14 +115,40 @@ namespace FoE {
         ReleaseHarbour();ReleaseBoats();
         Destroy(craft);Destroy(fort);Destroy(centre);foreach(var m in trees)if(m!=null)Destroy(m);if(copper!=null){Destroy(copper);Destroy(copperSkin);}if(mine!=null){Destroy(mine);Destroy(mineSkin);}if(houseSkin!=null)Destroy(houseSkin);if(academySkin!=null)Destroy(academySkin);foreach(var m in new[]{lodgeSkin,fisherySkin,deerSkin,sawmillSkin,marketSkin,foundrySkin,millSkin,fieldSkin})if(m!=null)Destroy(m);if(mill!=null){Destroy(mill);Destroy(millSails);}if(wheat!=null){Destroy(wheat);Destroy(stubble);}if(deer!=null)Destroy(deer);Destroy(snow);Destroy(iceSkin);Destroy(iceSheet);Destroy(iceMat);foreach(var m in treeSkins)if(m!=null)Destroy(m);Destroy(leaves);Destroy(actors);Destroy(grove);Destroy(shade);ReleaseSward();if(preview!=null){Destroy(previewSkin);Destroy(earthSkin);Destroy(earth);}
         if(pickMesh!=null){Destroy(pickMesh);Destroy(pickMat);}
+        ClearConformed();
         foreach(var m in library.Values)Destroy(m);
     }
-    // On a slope a building stands at the lowest point of its plot and sinks into the rise, rather than float.
+    // A building stands at the mean height of its plot; Conform then fits its foot to the slope.
     float Seat(Place a){
-        float low=Height(a.X,a.Y);int r=a.Radius;
-        for(int j=-r;j<=r;j+=Mathf.Max(1,r))for(int i=-r;i<=r;i+=Mathf.Max(1,r))low=Mathf.Min(low,Height(a.X+i,a.Y+j));
-        return low;
+        float sum=0;int r=a.Radius,n=0;
+        for(int j=-r;j<=r;j+=Mathf.Max(1,r))for(int i=-r;i<=r;i+=Mathf.Max(1,r)){sum+=Height(a.X+i,a.Y+j);n++;}
+        return sum/n;
     }
+    // Buildings follow the height map: each vertex near the ground is raised or lowered onto the terrain
+    // under it, less and less towards the roof, so the walls stand on the slope, stay upright and the
+    // roof stays level. A building on flat ground keeps the shared mesh; a fitted copy is its own.
+    readonly List<Mesh> conformed=new List<Mesh>();
+    void Conform(GameObject obj){
+        var filter=obj.GetComponent<MeshFilter>();
+        if(filter==null||filter.sharedMesh==null)return;
+        var t=obj.transform;var src=filter.sharedMesh;
+        var place=Matrix4x4.TRS(t.localPosition,t.localRotation,t.localScale);
+        var pts=src.vertices;var moved=new V[pts.Length];
+        float bottom=src.bounds.min.y,rise=Mathf.Clamp(src.bounds.size.y*.5f,.8f,3),scale=t.localScale.y;
+        bool flat=true;
+        for(int i=0;i<pts.Length;i++){
+            float w=Mathf.Clamp01(1-(pts[i].y-bottom)/rise);
+            moved[i]=pts[i];if(w<=0)continue;
+            V q=place.MultiplyPoint3x4(pts[i]);
+            float lift=(Height(q.x,-q.z)-t.localPosition.y)*w;
+            if(Mathf.Abs(lift)>.01f)flat=false;
+            moved[i].y+=lift/scale;
+        }
+        if(flat)return;
+        var mesh=Instantiate(src);mesh.name=src.name;mesh.vertices=moved;mesh.RecalculateBounds();
+        filter.sharedMesh=mesh;conformed.Add(mesh);
+    }
+    void ClearConformed(){foreach(var m in conformed)Destroy(m);conformed.Clear();}
     Material Skin(string name){
         var look=Resources.Load<Texture2D>(name+"Skin");
         if(look==null||Resources.Load<TextAsset>(name)==null)return null;
@@ -139,7 +165,7 @@ namespace FoE {
         return (total-a.Work)*3/total;
     }
     void Scenery(){
-        foreach(var g in houses.Values)Destroy(g);houses.Clear();ports.Clear();mills.Clear();crops.Clear();ClearBoats();
+        foreach(var g in houses.Values)Destroy(g);houses.Clear();ports.Clear();mills.Clear();crops.Clear();ClearBoats();ClearConformed();
         var pixels=new Color32[768*608];
         for(int n=0;n<pixels.Length;n++)pixels[n]=new Color32(255,255,255,255);
         var pts=new List<V>();var tex=new List<Vector2>();var off=new List<Vector2>();var tris=new List<int>();var tint=new List<Color>();
@@ -171,7 +197,7 @@ namespace FoE {
                     var mesh=new Mesh();builder.BuildingSite(stage);builder.Finish(mesh);library.Add(key,mesh);
                 }
                 var frame=Attach(transform,"Будівництво",library[key],craft).gameObject;
-                frame.transform.localPosition=p;houses.Add(a,frame);
+                frame.transform.localPosition=p;houses.Add(a,frame);Conform(frame);
             }else if(k==Settlement.Deer){
                 // One to three deer, as many as the herd still has, grazing about the spot.
                 if(deer==null)continue;
@@ -188,13 +214,13 @@ namespace FoE {
             }else if(k==8&&a.Ready&&mill!=null){
                 // The mill stands in the middle of its wheat, sails to the south.
                 var obj=Attach(transform,Settlement.Names[k],mill,millSkin).gameObject;
-                obj.transform.localPosition=p;houses.Add(a,obj);
+                obj.transform.localPosition=p;houses.Add(a,obj);Conform(obj);
                 var sails=Attach(obj.transform,"Крила",millSails,millSkin).transform;
                 sails.localPosition=MillHub;mills.Add(sails);
                 if(wheat!=null)Field(a,obj.transform,p);
             }else if(k==Settlement.Mine&&a.Ready&&mine!=null){
                 var obj=Attach(transform,Settlement.Names[k],mine,mineSkin).gameObject;
-                obj.transform.localPosition=p;houses.Add(a,obj);
+                obj.transform.localPosition=p;houses.Add(a,obj);Conform(obj);
             }else if(!ore&&(k<3||k>=9)){
                 Town town=k==10?s.Towns.Find(t=>t.X==a.X&&t.Y==a.Y):null;
                 int key=town!=null?100+10*town.Level+(int)town.Status:k==0&&a.Ready?200+s.Era:k>=Settlement.Mine?300+2*k+(a.Ready?1:0):k+(a.Ready?0:3);
@@ -221,6 +247,7 @@ namespace FoE {
                 obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,k==0?15:k==9||k==Settlement.Centre||k==Settlement.Academy||Hunting(k)!=null?0:-23,0);houses.Add(a,obj);
                 // Neighbouring garrisons stand in tighter towns, so their barracks is drawn smaller.
                 if(k==13)obj.transform.localScale=V.one*.8f;
+                Conform(obj);
             }else if(k==14&&copper!=null){
                 var obj=Attach(transform,Settlement.Names[k],copper,copperSkin).gameObject;
                 obj.transform.localPosition=p;obj.transform.localRotation=Quaternion.Euler(0,(a.X*71+a.Y*29)%360,0);

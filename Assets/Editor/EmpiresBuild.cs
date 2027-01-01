@@ -26,7 +26,7 @@ public static class EmpiresBuild {
         Directory.CreateDirectory(directory);
         PlayerSettings.companyName="TheFallOfEmpires";
         PlayerSettings.productName="The Fall of Empires";
-        PlayerSettings.bundleVersion="3.8.0-beta";
+        PlayerSettings.bundleVersion="3.9.0-beta";
         PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
         PlayerSettings.defaultScreenWidth=1280;PlayerSettings.defaultScreenHeight=800;
         PlayerSettings.resizableWindow=true;
