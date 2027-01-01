@@ -470,14 +470,16 @@ namespace FoE {
         v.People.Remove(u);Idle(u);
         u.Origin=Towns.IndexOf(t)+1;u.Guard=defend;u.Selected=false;u.Carry=0;u.Reload=0;u.Pioneer=false;
         int bonus=(defend?25*t.Walls:0)+30*t.Era;
-        u.HP=u.HP*(100+bonus)/Math.Max(1,u.MaxHP);u.MaxHP=100+bonus;
+        int hp=u.Sword?SwordHP:100;
+        u.HP=u.HP*(hp+bonus)/Math.Max(1,u.MaxHP);u.MaxHP=hp+bonus;
         return u;
     }
     // Back to the ranks of its town, walking home; a town without an economy only counts it.
     void Recall(Town t,Villager e){
         if(t.Village==null){t.Reserve=Math.Min(6,t.Reserve+1);return;}
         var v=t.Village;
-        e.HP=Math.Max(1,e.HP*100/Math.Max(1,e.MaxHP));e.MaxHP=100;
+        int hp=e.Sword?SwordHP:100;
+        e.HP=Math.Max(1,e.HP*hp/Math.Max(1,e.MaxHP));e.MaxHP=hp;
         e.Origin=0;e.Guard=false;e.Damage=0;Idle(e);
         var grid=Grid();foreach(var u in v.People)grid[u.Path.Count>0?u.Path.Last():Cell(u)]=true;
         for(int r=3;r<=7;r++)for(int y=t.Y-r;y<=t.Y+r;y++)for(int x=t.X-r;x<=t.X+r;x++){

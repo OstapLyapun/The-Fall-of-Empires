@@ -437,7 +437,7 @@ namespace FoE {
         DrawBoats(dt);
         int i=0;
         bool steel=s.Known(5);
-        SyncGuards(dt);DropSpears();DropPeasants();SyncFallen(dt);
+        SyncGuards(dt);DropSpears();DropSwords();DropPeasants();SyncFallen(dt);
         // The raiders' spearmen walk and fight like the player's; musketeers are drawn by SyncGuards.
         foreach(var u in System.Linq.Enumerable.Concat(s.VisibleLocals(),s.Raiders.FindAll(e=>!e.Musket))){
             if(u.Musket)continue;
@@ -472,7 +472,7 @@ namespace FoE {
             }
             V p=pose.pos;p.y=Height(p.x,-p.z);
             if(u.Soldier){
-                Spear(u,p,pose.angle,stride,walking,dt);
+                if(u.Sword)Sword(u,p,pose.angle,stride,walking,dt);else Spear(u,p,pose.angle,stride,walking,dt);
                 if(u.Selected&&employer==s&&s.People.Contains(u))builder.Ring(p,pose.angle);
                 i++;continue;
             }

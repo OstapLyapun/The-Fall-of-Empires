@@ -76,7 +76,7 @@ namespace FoE {
     readonly Dictionary<Villager,SpearView> spears=new Dictionary<Villager,SpearView>();
     SpearRig spearRig;
     void DropSpears(){
-        foreach(var u in spears.Keys.Where(a=>!a.Soldier||a.Musket||!s.Raiders.Contains(a)&&!s.Employer(a).People.Contains(a)).ToArray()){
+        foreach(var u in spears.Keys.Where(a=>!a.Soldier||a.Musket||a.Sword||!s.Raiders.Contains(a)&&!s.Employer(a).People.Contains(a)).ToArray()){
             if(s.Employer(u).People.Contains(u))Destroy(spears[u].root.gameObject);
             else{spearRig.Release(spears[u].bones);Drop(u,spears[u].root,spears[u].bones,SpearRig.Limbs);}
             spears.Remove(u);
@@ -101,6 +101,41 @@ namespace FoE {
         if(walking)spearRig.Animate(v.bones,SpearRig.Walk,v.walk,v.couch,0);
         else if(foe)spearRig.Animate(v.bones,SpearRig.Thrust,v.fight,v.couch,Stab(v.fight));
         else spearRig.Animate(v.bones,SpearRig.Idle,0,v.couch,0);
+    }
+    sealed class SwordView {
+        public Transform root;public Transform[] bones;public float walk,fight,raise;
+    }
+    readonly Dictionary<Villager,SwordView> swords=new Dictionary<Villager,SwordView>();
+    SwordRig swordRig;
+    void DropSwords(){
+        foreach(var u in swords.Keys.Where(a=>!a.Soldier||!a.Sword||!s.Raiders.Contains(a)&&!s.Employer(a).People.Contains(a)).ToArray()){
+            if(s.Employer(u).People.Contains(u))Destroy(swords[u].root.gameObject);
+            else Drop(u,swords[u].root,swords[u].bones,SwordRig.Limbs);
+            swords.Remove(u);
+        }
+    }
+    // Draws a swordsman: the walk follows the stride, in a fight he raises the sword and chops.
+    void Sword(Villager u,V p,float angle,float stride,bool walking,float dt){
+        SwordView v;
+        if(!swords.TryGetValue(u,out v)){
+            if(swordRig==null)swordRig=new SwordRig();
+            v=new SwordView();v.root=new GameObject("Swordsman").transform;v.root.SetParent(transform,false);
+            v.bones=swordRig.Spawn(v.root,s.People.Contains(u)?0:1);swords.Add(u,v);
+        }
+        var rivals=s.Raiders.Contains(u)?s.People.Where(e=>e.Soldier):s.Raiders;
+        bool foe=!walking&&(u.Reload>0||rivals.Any(e=>(e.X-u.X)*(e.X-u.X)+(e.Y-u.Y)*(e.Y-u.Y)<=4));
+        if(!s.Paused){
+            v.walk+=stride*.75f;
+            v.fight=foe?v.fight+dt*s.Rate:0;
+            v.raise=foe?Chop(v.fight):Mathf.MoveTowards(v.raise,0,dt*s.Rate*3);
+        }
+        v.root.position=p;v.root.rotation=Quaternion.Euler(0,foe?(float)u.Angle:angle,0);
+        swordRig.Animate(v.bones,walking?SwordRig.Walk:SwordRig.Idle,v.walk,v.raise);
+    }
+    // A blow every 1.8 s, as the swordsman strikes: the sword held forward, raised over the head, brought down.
+    static float Chop(float time){
+        float p=Mathf.Repeat(time/1.8f,1);
+        return p<.5f?Mathf.Lerp(.2f,1,Mathf.SmoothStep(0,1,p/.5f)):p<.62f?Mathf.Lerp(1,.12f,(p-.5f)/.12f):Mathf.Lerp(.12f,.2f,(p-.62f)/.38f);
     }
     // A thrust every 1.2 s: a quick lunge forward, then the spear is drawn back to the ready.
     static float Stab(float time){

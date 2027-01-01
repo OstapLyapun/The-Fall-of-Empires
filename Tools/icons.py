@@ -2,7 +2,7 @@
 
 Usage: python3 Tools/icons.py [yaw]   (default -25 degrees). Needs numpy and pillow.
 Order (Hud.cs orderPhotos): 0 House, 1 Storehouse, 2 Mill, 3 Barracks, 4 Mine, 5 Foundry, 6 TownCenter,
-7 Lodge, 8 Fishery, 9 Academy, 10 Peasant, 11 Spearman, 12 Musketeer, 13 Sawmill, 14 Market, 15 Port.
+7 Lodge, 8 Fishery, 9 Academy, 10 Peasant, 11 Spearman, 12 Musketeer, 13 Sawmill, 14 Market, 15 Port, 16 Swordsman.
 A new photo goes at the end; Hud.Photos counts them. A preview on a dark ground goes to the temp folder.
 """
 import numpy as np,struct,sys,os,tempfile
@@ -96,7 +96,7 @@ out=[]
 for k,(loader,skin,yaw) in enumerate([(lambda:textured('House'),'HouseSkin.png',Y),(lambda:colored('Storehouse'),None,Y),(mill,'MillSkin.png',Y),
     (lambda:textured('Barracks'),'BarracksSkin.png',Y),(lambda:textured('Mine'),'MineSkin.png',Y),(lambda:textured('Foundry'),'FoundrySkin.png',Y),
     (lambda:textured('TownCenter'),'TownCenterSkin.png',Y),(lambda:textured('Lodge'),'LodgeSkin.png',Y),(lambda:textured('Fishery'),'FisherySkin.png',Y),
-    (lambda:textured('Academy'),'AcademySkin.png',Y),(peasant,'PeasantSkin.png',Y+180),(lambda:rigged('Spearman'),'SpearmanSkin.png',Y+180),(lambda:rigged('Guard'),'GuardPalette.png',Y+180),(lambda:textured('Sawmill'),'SawmillSkin.png',Y),(lambda:textured('Market'),'MarketSkin.png',Y),(harbour,None,Y+180)]):
+    (lambda:textured('Academy'),'AcademySkin.png',Y),(peasant,'PeasantSkin.png',Y+180),(lambda:rigged('Spearman'),'SpearmanSkin.png',Y+180),(lambda:rigged('Guard'),'GuardPalette.png',Y+180),(lambda:textured('Sawmill'),'SawmillSkin.png',Y),(lambda:textured('Market'),'MarketSkin.png',Y),(harbour,None,Y+180),(lambda:rigged('Swordsman'),'SwordsmanSkin.png',Y+180)]):
     if loader is None:
         v=Image.open(R+'Village.png').convert('RGBA').crop((844,890,844+405,890+317))
         cv=Image.new('RGBA',(405,405));cv.paste(v,(0,44));out.append(cv.resize((128,128),Image.LANCZOS));continue
