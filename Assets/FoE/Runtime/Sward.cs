@@ -98,12 +98,10 @@ namespace FoE {
         return new Color32((byte)Mathf.Clamp(r*128,0,255),(byte)Mathf.Clamp(g*128,0,255),(byte)Mathf.Clamp(b*128,0,255),255);
     }
     void CreateSward(){
-        // A player built without the Blades shader goes without the grass rather than failing to start.
-        var shader=Resources.Load<Shader>("Blades");if(shader==null)return;
         BuildSward();
-        blades=new Material(shader);blades.mainTexture=ground.mainTexture;blades.SetTexture("_Shade",shade);
+        blades=new Material(Resources.Load<Shader>("Blades"));blades.mainTexture=ground.mainTexture;blades.SetTexture("_Shade",shade);
         Attach(transform,"Meadow grass",sward,blades).shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
     }
-    void ReleaseSward(){if(blades!=null)Destroy(blades);if(sward!=null)Destroy(sward);}
+    void ReleaseSward(){Destroy(blades);Destroy(sward);}
  }
 }
