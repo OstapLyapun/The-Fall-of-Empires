@@ -16,6 +16,8 @@ namespace FoE {
     public bool SentAid;
     public int DisabledUntil; public int X,Y,Stock=10,Level=1,Reserve=2,Until,Next,Siege;
     public int Walls,Losses,Think,OfferUntil;
+    // Hits of our frigates' guns on its walls, and the tick its next warship may put to sea.
+    public int Shelled,Shipyard;
     // After a capture: the tick the town's survivors strike back at the storehouse, -1 while they attack,
     // 0 once the town is held (or was never taken).
     public int Counter;
@@ -77,7 +79,7 @@ namespace FoE {
     static readonly int[] Legacy={2,0,1};
     // The buildings in order; a kind named twice is wanted twice. Houses follow while the town is full.
     static readonly int[][] Builds={new[]{2,1,8,1,Mine,Foundry,9,Centre,1,Mine},new[]{2,9,8,1,Mine,Foundry,1,Mine,Centre},new[]{2,8,1,Mine,Mine,Foundry,9,1,Centre}};
-    static readonly int[] Warfare={1,2,5,7,9},Thrift={0,3,4,6,8,10,14},Metal={12,13};
+    static readonly int[] Warfare={1,2,5,7,9,Shipbuilding},Thrift={0,3,4,6,8,10,14},Metal={12,13};
     // New tempers for every town, each different, with an army size and an order of study of their own.
     public void Temperament(Random rng){
         var order=new List<int>{0,1,2};
@@ -138,6 +140,8 @@ namespace FoE {
         if(t.Temper<0||t.Temper>=Tempers.Length)t.Temper=Legacy[Towns.IndexOf(t)%Legacy.Length];
         if(t.Army<1||t.Army>12)t.Army=6;
         if(t.Lore==null)t.Lore=new List<int>();
+        // Orders of study saved before alpha 1.3 end with shipbuilding.
+        if(t.Lore.Count>0&&!t.Lore.Contains(Shipbuilding))t.Lore.Add(Shipbuilding);
         var v=t.Village;
         v.World=this;v.Ruler=t;v.RestoreTech();
         for(int i=0;i<v.Sites.Count;i++){
@@ -211,7 +215,7 @@ namespace FoE {
         }
         return false;
     }
-    static readonly int[] Topics={0,1,12,13,3,4,2,5,7,6,8,9,10,14};
+    static readonly int[] Topics={0,1,12,13,3,4,2,5,7,6,8,9,10,14,Shipbuilding};
     // How many separate free plots are left around the town, counted up to need.
     int Room(int need){
         var taken=new List<int>();
@@ -657,6 +661,23 @@ namespace FoE {
             Won=true;Note("Перемога! Усі землі під контролем вашої сторони");
         }
     }
+    // A town at war that knows shipbuilding and has the timber and bronze puts a frigate to sea
+    // from the open water nearest to it, one at a time, and the next four minutes after the last one.
+    void Warship(Town t,int origin){
+        var v=t.Village;
+        if(v==null||!v.Known(Shipbuilding)||Tick<t.Shipyard||Corsairs.Any(c=>c.Origin==origin))return;
+        if(v.Wood<FrigateWood||v.Bronze<FrigateBronze)return;
+        int cell=-1;
+        for(int r=2;r<=16&&cell<0;r++)for(int y=t.Y-r;y<=t.Y+r&&cell<0;y++)for(int x=t.X-r;x<=t.X+r;x++){
+            if(Math.Max(Math.Abs(x-t.X),Math.Abs(y-t.Y))!=r||x<1||y<1||x>=W-1||y>=H-1)continue;
+            bool open=true;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)open&=Water(x+i,y+j);
+            if(open){cell=x+y*W;break;}
+        }
+        if(cell<0)return;
+        v.Wood-=FrigateWood;v.Bronze-=FrigateBronze;t.Shipyard=Tick+CorsairDelay;
+        Corsairs.Add(new Frigate{X=cell%W,Y=cell/W,Origin=origin,Angle=Math.Atan2(Sites[0].Y-t.Y,Sites[0].X-t.X)*180/Math.PI});
+        Note(t.Name+" спускає на воду бойовий фрегат");
+    }
     void Politics(){
         for(int i=0;i<Towns.Count;i++){
             var t=Towns[i];
@@ -678,6 +699,7 @@ namespace FoE {
                 }
             }
             if(t.Status!=Treaty.War)continue;
+            Warship(t,i+1);
             // A frigate off the shore draws the garrison out as an army at the gates does.
             bool close=People.Any(u=>u.Soldier&&t.Dist(u)<=9)||Fleet.Any(f=>t.Dist((int)Math.Round(f.X),(int)Math.Round(f.Y))<=FrigateReach);
             bool held=People.Any(u=>u.Soldier&&u.Path.Count==0&&t.Dist(u)<=7);

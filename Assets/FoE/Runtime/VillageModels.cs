@@ -46,17 +46,19 @@ namespace FoE {
     void GraphicsMode(bool low){
         economy=low;
         QualitySettings.shadows=low?ShadowQuality.Disable:ShadowQuality.All;
+        QualitySettings.antiAliasing=low?0:4;
         if(RenderSettings.sun!=null)RenderSettings.sun.shadows=low?LightShadows.None:LightShadows.Soft;
         ground.SetFloat("_Ripples",low?0:1);if(blades!=null)blades.SetFloat("_Wind",low?0:1);
     }
     void CreateModels(){
         QualitySettings.shadows=ShadowQuality.All;
-        QualitySettings.shadowDistance=205;QualitySettings.shadowCascades=2;
+        QualitySettings.shadowDistance=205;QualitySettings.shadowCascades=4;
+        QualitySettings.anisotropicFiltering=AnisotropicFiltering.ForceEnable;
         var sun=new GameObject("Afternoon sun").AddComponent<Light>();
         sun.transform.SetParent(transform,false);sun.type=LightType.Directional;
         sun.transform.rotation=Quaternion.LookRotation(new V(.55f,-1,.45f));sun.shadows=LightShadows.Soft;
         sun.shadowBias=.14f;sun.shadowNormalBias=.32f;sun.shadowStrength=.83f;
-        sun.shadowResolution=UnityEngine.Rendering.LightShadowResolution.High;RenderSettings.sun=sun;
+        sun.shadowResolution=UnityEngine.Rendering.LightShadowResolution.VeryHigh;RenderSettings.sun=sun;
         craft=new Material(Resources.Load<Shader>("Craft"));craft.mainTexture=ground.mainTexture;
         // The barracks keeps its full texture: stonework, gate and banners are too fine for vertex colours.
         var skin=Resources.Load<Texture2D>("BarracksSkin");skin.filterMode=FilterMode.Trilinear;skin.anisoLevel=4;
@@ -185,9 +187,10 @@ namespace FoE {
                 int x=cx+i,y=cy+j;if(x<0||x>=768||y<0||y>=608)continue;
                 float d=(i*i+j*j)/(r*r);
                 int index=x+y*768;
-                byte v=(byte)Mathf.Min(pixels[index].r,255-132*Mathf.Pow(Mathf.Max(0,1-d),2));
-                pixels[index]=new Color32(v,v,v,255);
+                byte v=(byte)(255-132*Mathf.Pow(Mathf.Max(0,1-d),2));
+                pixels[index]=new Color32((byte)Mathf.Min(pixels[index].r,v),(byte)Mathf.Min(pixels[index].g,v),(byte)Mathf.Min(pixels[index].b,v),255);
             }
+            CastShade(a,k,width,masked?null:pixels);
             int stage=WorkStage(a);
             if(k==Settlement.Port&&a.Ready){
                 houses.Add(a,PlaceHarbour(a.X,a.Y));
@@ -280,6 +283,53 @@ namespace FoE {
     }
     // Trails (Settlement.Trails) over the shade of the buildings: the grass on them lies flat and, in a
     // generated world, the coast skin paints them trodden earth. Repainted when a trail is added.
+    // How tall a building or a tree stands for its shadow, in cells; 0 throws none.
+    static float Stature(int k){
+        switch(k){
+        case 0:case 9:case 13:return 5.5f;case 10:case 18:case Settlement.Academy:return 6;
+        case 1:case 11:return 4.2f;case 2:case 12:return 3.2f;case 3:return 5;case 4:return 6.5f;case 5:return 5.5f;
+        case 6:return 1.2f;case 8:return 7;case Settlement.Mine:return 2.6f;case Settlement.Foundry:return 5;
+        case Settlement.Razed:return 1.4f;case Settlement.Lodge:case Settlement.Fishery:return 3.4f;
+        case Settlement.Sawmill:return 4.5f;case Settlement.Market:return 3;case Settlement.Port:return 3;
+        default:return 0;
+        }
+    }
+    // The shadow a building or a tree throws on the ground away from the afternoon sun: a soft band
+    // from its foot to where the light past its top meets the ground, the longer the taller it is;
+    // a tree throws a thin trunk and a round crown. It darkens the coast skin of a generated world,
+    // or the red channel of the meadow's shade map; the green channel keeps the footprints alone,
+    // where the grass folds down.
+    void CastShade(Place a,int k,float width,Color32[] pixels){
+        float h=Stature(k);if(h<=0)return;
+        bool tree=k>=3&&k<=5;
+        float r=tree?1.2f+(a.X*7+a.Y)%5*.08f:Mathf.Min(width*.36f,3.2f);
+        int steps=Mathf.CeilToInt(h*.71f/.3f)+1;
+        for(int n=0;n<=steps;n++){
+            float t=n/(float)steps,x=a.X+.55f*h*t,y=a.Y-.45f*h*t;
+            float rad=tree?(t<.4f?.3f:r*(1-.3f*Mathf.Abs(t-.72f)/.32f)):r*(1-.22f*t);
+            Darken(x,y,rad,tree?.42f:.5f,pixels);
+        }
+    }
+    void Darken(float x,float y,float radius,float strength,Color32[] pixels){
+        if(pixels==null){
+            if(coast==null)return;
+            int i0=Mathf.Max(0,(int)((x-radius-ReliefX)/CoastStep)),i1=Mathf.Min(coastW-1,(int)((x+radius-ReliefX)/CoastStep)+1);
+            int j0=Mathf.Max(0,(int)((y-radius-ReliefY)/CoastStep)),j1=Mathf.Min(coastH-1,(int)((y+radius-ReliefY)/CoastStep)+1);
+            for(int j=j0;j<=j1;j++)for(int i=i0;i<=i1;i++){
+                float dx=ReliefX+i*CoastStep-x,dy=ReliefY+j*CoastStep-y,f=Mathf.Clamp01((1-Mathf.Sqrt(dx*dx+dy*dy)/radius)*2.2f);
+                int v=i+j*coastW;coastShade[v]=Mathf.Min(coastShade[v],1-strength*f);
+            }
+            return;
+        }
+        float r=radius*8/(float)Settlement.Scale;
+        int cx=Mathf.RoundToInt((float)Settlement.PX(x)*8),cy=Mathf.RoundToInt((float)Settlement.PY(y)*8);
+        for(int j=-(int)r;j<=r;j++)for(int i=-(int)r;i<=r;i++){
+            int u=cx+i,v=cy+j;if(u<0||u>=768||v<0||v>=608)continue;
+            float f=Mathf.Clamp01((1-Mathf.Sqrt(i*i+j*j)/r)*2.2f);
+            int index=u+v*768;var c=pixels[index];
+            c.r=(byte)Mathf.Min(c.r,255*(1-strength*f));pixels[index]=c;
+        }
+    }
     Color32[] shadeBase;int trailsShown=-1;float trailsAt;
     void PaintTrails(){
         var px=(Color32[])shadeBase.Clone();
@@ -291,8 +341,8 @@ namespace FoE {
             for(int j=-(int)r;j<=r;j++)for(int i=-(int)r;i<=r;i++){
                 int u=cx+i,v=cy+j;if(u<0||u>=768||v<0||v>=608)continue;
                 float d=(i*i+j*j)/(r*r);if(d>=1)continue;
-                int index=u+v*768;byte tone=(byte)Mathf.Min(px[index].r,255-40*Mathf.Min(1,1.6f*(1-d)));
-                px[index]=new Color32(tone,tone,tone,255);
+                int index=u+v*768;byte tone=(byte)(255-40*Mathf.Min(1,1.6f*(1-d)));var was=px[index];
+                px[index]=new Color32((byte)Mathf.Min(was.r,tone),(byte)Mathf.Min(was.g,tone),(byte)Mathf.Min(was.b,tone),255);
             }
             if(coastTrail==null)continue;
             int i0=Mathf.Max(0,(int)((x-1-ReliefX)/CoastStep)),i1=Mathf.Min(coastW-1,(int)((x+1-ReliefX)/CoastStep)+1);
@@ -461,7 +511,7 @@ namespace FoE {
         foreach(var t in s.Towns)key=unchecked(key*31+t.Level*5+(int)t.Status);
         foreach(var a in s.Sites)key=unchecked(key*31+4*WorkStage(a)+(a.Ready?1:0)+(s.Exists(a)?2:0)+(a.K==Settlement.Deer?64*((a.Left+19)/20):0));
         if(lastWorld!=s||key!=lastKey){if(lastWorld!=s){poses.Clear();ClearFallen();ClearPeasants();}lastWorld=s;lastKey=key;Scenery();}
-        DrawBoats(dt);DrawFleet(dt);
+        DrawBoats(dt);DrawFleet(dt);Weather(dt);
         int i=0;
         bool steel=s.Known(5);
         SyncGuards(dt);DropSpears();DropSwords();DropPeasants();SyncFallen(dt);

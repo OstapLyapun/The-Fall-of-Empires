@@ -391,6 +391,7 @@ namespace FoE {
         foreach(var u in s.People)if(u.Soldier)Fill(new Rect(r.x+(float)u.X*dx,r.y+(float)u.Y*dy,4,4),Color.cyan);
         foreach(var u in s.Raiders)Fill(new Rect(r.x+(float)u.X*dx,r.y+(float)u.Y*dy,4,4),Color.red);
         foreach(var f in s.Fleet){var p=new Rect(r.x+(float)f.X*dx-4,r.y+(float)f.Y*dy-3,9,7);Fill(p,iron);Fill(Inset(p,1),f.Selected?mint:Color.white);}
+        foreach(var f in s.Corsairs){var p=new Rect(r.x+(float)f.X*dx-4,r.y+(float)f.Y*dy-3,9,7);Fill(p,iron);Fill(Inset(p,1),Hex(0xdd4433));}
         foreach(var a in s.Sites)if(a.K==9&&a.Rally>=0){
             var marker=new Rect(r.x+(a.Rally%Settlement.W)*dx-3,r.y+(a.Rally/Settlement.W)*dy-3,7,7);
             Fill(marker,iron);Fill(Inset(marker,1),mint);
@@ -759,7 +760,7 @@ namespace FoE {
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"alpha 1.2   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"alpha 1.3   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         int sizes=Settlement.Sizes.Length;float bw=(r.width-8*(sizes-1))/sizes;

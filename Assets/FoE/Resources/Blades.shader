@@ -17,7 +17,8 @@ Shader "FoE/Blades" {
   Data o;
   float2 p=v.root;
   // Buildings, trees and stones darken _Shade; grass under them folds down to the root.
-  float occ=tex2Dlod(_Shade,float4(p/float2(96,76),0,0)).r;
+  // The green channel holds their footprints alone, the red one their shadows as well.
+  float occ=tex2Dlod(_Shade,float4(p/float2(96,76),0,0)).g;
   float stand=smoothstep(.93,.985,occ);
   float3 base=float3(p.x,v.vertex.y-v.t.y*v.t.x,-p.y);
   v.vertex.xyz=lerp(base,v.vertex.xyz,stand);
