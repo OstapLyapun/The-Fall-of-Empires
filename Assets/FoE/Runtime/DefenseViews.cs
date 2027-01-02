@@ -61,7 +61,8 @@ namespace FoE {
                 if(walk)u.Angle=Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg;
                 g.phase+=dt*s.Rate*(walk?1.3f:1);
                 // Take the firing stance while an enemy is in range, as in the musket skirmish.
-                float shot=Mathf.Clamp01((u.Reload-((red?36:s.GunDelay)-6))*.33f),reach=red?64:s.Known(9)?169:100;
+                var school=s.SchoolOf(u);
+                float shot=Mathf.Clamp01((u.Reload-(Settlement.Pause(school,u)-6))*.33f),reach=(float)Settlement.ArmReach(school,u);
                 bool foe=!walk&&(red?s.People:s.Raiders).Any(v=>v.Soldier&&(v.X-u.X)*(v.X-u.X)+(v.Y-u.Y)*(v.Y-u.Y)<=reach);
                 g.aim=Mathf.MoveTowards(g.aim,walk?0:Mathf.Max(shot,foe?1:0),dt*s.Rate*2.5f);
             }
@@ -277,7 +278,7 @@ namespace FoE {
             Fill(new Rect(p.x-15,p.y,30,5),Color.black);
             Fill(new Rect(p.x-14,p.y+1,28f*Mathf.Clamp01((float)u.HP/Mathf.Max(1,u.MaxHP)),3),foreign?new Color(1,.2f,.1f):new Color(.21f,.68f,1));
             if(u.Selected)Fill(new Rect(p.x-14,p.y+6,28*(Mathf.Clamp01(1-u.Reload/(float)s.GunDelay)),3),Color.yellow);
-            if(u.Reload>=(red?36:s.GunDelay)-2){
+            if(u.Reload>=Settlement.Pause(s.SchoolOf(u),u)-2){
                 var m=eye.WorldToScreenPoint(rig.Muzzle(pair.Value.bones));
                 GUI.color=new Color(1,.68f,.13f);GUI.DrawTexture(new Rect(m.x-14,Screen.height-m.y-14,28,28),shadow);GUI.color=Color.white;
             }

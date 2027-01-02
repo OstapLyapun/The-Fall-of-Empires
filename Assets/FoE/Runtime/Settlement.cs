@@ -44,6 +44,8 @@ namespace FoE {
     [System.ComponentModel.DefaultValue(false)] public bool Sword;
     public int Origin;public bool Guard;public bool Selected,Soldier,Musket; public int HP=100,MaxHP=100,Reload,Target=-1; public double Angle; [XmlIgnore] public int Damage;
     [XmlIgnore] public Queue<int> Path=new Queue<int>();
+    // A spearman or swordsman who ran at a foe by himself, not on an order; any order ends the chase.
+    [XmlIgnore] public bool Chase;
  }
  public partial class Settlement {
     // The world in play. The meadow, its river, road and fords are drawn in a fixed frame of 96 × 76
@@ -513,7 +515,8 @@ namespace FoE {
         if(!Learned){Notice="Наука відкривається в академії наук";return;}
         if(Known(i)){Notice="Цю технологію вже відкрито";return;}
         if(!Available(i)){Notice="Спочатку потрібно — "+Missing(i);return;}
-        if(World==null&&!Paid(i)){
+        // The towns pay for their science as we do.
+        if(!Paid(i)){
             if(!CanAffordStudy){Notice="Дослідження коштує "+StudyPrice+"   •   "+Shortage(StudyFood,StudyWood,0,0,0,StudyGold);return;}
             Food-=StudyFood;Wood-=StudyWood;Gold-=StudyGold;Funded.Add(i);
         }
@@ -561,7 +564,7 @@ namespace FoE {
         foreach(var u in People)u.Selected=WorkGroup(u)==duty;
         return true;
     }
-    static void Idle(Villager u){u.Target=-1;u.Path.Clear();u.Destination=-1;u.Job=-1;u.Action=0;}
+    static void Idle(Villager u){u.Target=-1;u.Path.Clear();u.Destination=-1;u.Job=-1;u.Action=0;u.Chase=false;}
     public void Stop(){
         foreach(var a in People)if(a.Selected)Idle(a);
         foreach(var f in Fleet)if(f.Selected){f.Path.Clear();f.Goal=-1;}
@@ -762,13 +765,14 @@ namespace FoE {
     void Economy(){
         if(!Hardship)return;
         // Felled groves grow back in five minutes, except in winter and where something now stands.
-        if(Tick%10==0&&!Winter)foreach(var a in Sites){
+        // The world does it for the groves and herds a town shares with it.
+        if(Tick%10==0&&!Winter&&World==null)foreach(var a in Sites){
             if(a.K<3||a.K>5||a.Left>0||(a.Grow+=10)<RegrowTime)continue;
             if(Sites.Any(b=>b!=a&&b.Radius>0&&Exists(b)&&Distance(a.X,a.Y,b)<=Span(b))||People.Any(u=>Cell(u)==a.X+a.Y*W)){a.Grow=RegrowTime-100;continue;}
             a.Left=TreeWood;a.Grow=0;
         }
         // Herds that are still there breed back, except in winter.
-        if(Tick%Calving==0&&!Winter)foreach(var a in Sites)if(a.K==Deer&&a.Left>0&&a.Left<Herd)a.Left=Math.Min(Herd,a.Left+5);
+        if(Tick%Calving==0&&!Winter&&World==null)foreach(var a in Sites)if(a.K==Deer&&a.Left>0&&a.Left<Herd)a.Left=Math.Min(Herd,a.Left+5);
         if(Tick%PayTime!=0)return;
         Gold+=Taxes;
         int wages=Wages,costs=Costs;
@@ -1200,6 +1204,23 @@ namespace FoE {
     static double Range(Villager a,Villager b){
         double x=a.X-b.X,y=a.Y-b.Y;return x*x+y*y;
     }
+    // The arms of a soldier, the same on both sides: a musket reaches ten cells, thirteen with rifling
+    // (9), and hits for 37, 55 with rifling; a spearman's stab reaches two cells and hits for 45,
+    // 65 with iron heads (5); a swordsman's for SwordHit. The science is his own town's, none for a
+    // town without an economy of its own. Raiders of no town, as in the drill, carry the old short
+    // muskets: six cells' reach, 28 a hit, 36 ticks to reload.
+    public static double ArmReach(Settlement school,Villager u){return u.Musket?(school==null?64:school.Known(9)?169:100):4;}
+    static int Blow(Settlement school,Villager u){
+        return u.Musket?(school==null?28:school.Known(9)?55:37):u.Sword?SwordHit:(school!=null&&school.Known(5)?65:45);
+    }
+    // A musket reloads in 32 ticks, 24 with rifling; a swordsman swings every SwordDelay, a spearman every 9.
+    public static int Pause(Settlement school,Villager u){return u.Musket?(school==null?36:school.Known(9)?24:32):u.Sword?SwordDelay:9;}
+    static void Strike(Settlement school,Villager u,Villager target){Fire(u,target,Blow(school,u),Pause(school,u));}
+    // Whose science arms a soldier: an enemy's is his town's, ours and our allies' are ours.
+    public Settlement SchoolOf(Villager u){
+        if(!Raiders.Contains(u))return this;
+        return u.Origin>0&&u.Origin<=Towns.Count?Towns[u.Origin-1].Village:null;
+    }
     static void Fire(Villager u,Villager target,int hit,int delay){
         u.Angle=Math.Atan2(target.X-u.X,u.Y-target.Y)*180/Math.PI;
         if(u.Reload==0){target.Damage+=hit;u.Reload=delay;}
@@ -1220,29 +1241,40 @@ namespace FoE {
         if(Raiders.Count==0){Toll(People.Where(u=>u.Soldier).ToList());return;}
         bool exercise=Raiders.Any(e=>e.Origin==0);
         var army=People.Where(u=>u.Soldier).ToList();
+        // Our soldiers fight by the same rules as the enemy's: the same reach, blows and reload for the
+        // same arms and science. A spearman or swordsman at rest runs at a foe within eight cells, as
+        // theirs do, and on the march he still strikes back at one within arm's length.
         foreach(var u in army){
-            if(u.Path.Count>0)continue;
-            double r=u.Musket?(Known(9)?169:100):4;
+            if(u.Inside)continue;
+            double r=ArmReach(this,u);
             var t=u.Target>=0&&u.Target<Raiders.Count?Raiders[u.Target]:null;
             if(t==null||Range(u,t)>r)t=Raiders.OrderBy(z=>Range(u,z)).First();
-            if(Range(u,t)<=r)Fire(u,t,u.Musket?(Known(9)?55:37):u.Sword?SwordHit:(Known(5)?65:45),u.Musket?GunDelay:u.Sword?SwordDelay:9);
+            bool walking=u.Path.Count>0&&!u.Chase;
+            if(Range(u,t)<=r&&(!walking||!u.Musket)){Strike(this,u,t);if(u.Chase){u.Path.Clear();u.Destination=-1;}continue;}
+            if(u.Musket||walking||Range(u,t)>64)continue;
+            int at=Cell(t);
+            if(u.Path.Count==0||Math.Abs(u.Path.Last()%W-at%W)+Math.Abs(u.Path.Last()/W-at/W)>2){
+                int target=u.Target;
+                if(Route(u,-at-2)){u.Chase=true;u.Target=target;}
+            }
         }
         foreach(var e in Raiders){
             if(e.Reload>0)e.Reload--;
-            var near=army.OrderBy(u=>Range(e,u)).FirstOrDefault();
-            // Bronze weapons: soldiers of a bronze-age town hit harder.
+            var near=army.Where(u=>!u.Inside).OrderBy(u=>Range(e,u)).FirstOrDefault();
+            // The arms and the science of the town the soldier came from, as for ours.
             var home=e.Origin>0&&e.Origin<=Towns.Count?Towns[e.Origin-1]:null;
-            int era=home!=null?home.Era:0;
+            var school=home!=null&&home.Village!=null?home.Village:null;
+            double reach=ArmReach(school,e);
             var ship=Fleet.OrderBy(f=>f.Range(e)).FirstOrDefault();
-            if(e.Musket&&ship!=null&&ship.Range(e)<=64&&(near==null||ship.Range(e)<Range(e,near))){
+            if(e.Musket&&ship!=null&&ship.Range(e)<=reach&&(near==null||ship.Range(e)<Range(e,near))){
                 e.Angle=Math.Atan2(ship.X-e.X,e.Y-ship.Y)*180/Math.PI;
-                if(e.Reload==0){ship.HP-=28+8*era;e.Reload=36;}
+                if(e.Reload==0){ship.HP-=Blow(school,e);e.Reload=Pause(school,e);}
                 continue;
             }
-            if(e.Musket&&near!=null&&Range(e,near)<=64){Fire(e,near,28+8*era,36);continue;}
+            if(e.Musket&&near!=null&&Range(e,near)<=reach){Strike(school,e,near);continue;}
             // A spearman stabs at arm's length, with iron heads once his town has them, and charges
             // a soldier who comes within eight cells.
-            if(!e.Musket&&near!=null&&Range(e,near)<=4){Fire(e,near,e.Sword?SwordHit:home!=null&&home.Village!=null&&home.Village.Known(5)?65:45,e.Sword?SwordDelay:9);e.Path.Clear();continue;}
+            if(!e.Musket&&near!=null&&Range(e,near)<=reach){Strike(school,e,near);e.Path.Clear();continue;}
             if(!e.Musket&&near!=null&&Range(e,near)<=64){
                 int at=Cell(near),job=e.Job;
                 if(e.Path.Count==0||e.Path.Last()!=at)Route(e,-at-2);
@@ -1508,7 +1540,10 @@ namespace FoE {
     // An enemy frigate makes for the nearest of ours, or else for the water off our hall,
     // and lies to within gunshot of it; the course is planned again every three seconds.
     // Closer than point-blank range it stands off again, to water twice as far from its prey.
+    // A ship of a town no longer at war with us lies where it is and holds its fire.
+    bool Hostile(Frigate c){return c.Origin<=0||c.Origin>Towns.Count||Towns[c.Origin-1].Status==Treaty.War;}
     void Hunt(Frigate c){
+        if(!Hostile(c)){c.Path.Clear();c.Goal=-1;return;}
         var prey=Fleet.OrderBy(f=>c.Range(f)).FirstOrDefault();
         double gx=prey!=null?prey.X:Sites[0].X,gy=prey!=null?prey.Y:Sites[0].Y,stop=FrigateReach-2;
         if(prey!=null&&c.Range(prey)<(FrigateNear+1)*(FrigateNear+1)){
@@ -1556,6 +1591,7 @@ namespace FoE {
     // our soldiers in the open, then our buildings along the shore.
     bool Quarry(Frigate f,out double x,out double y,out Struck kind,out object what){
         x=y=0;kind=Struck.Water;what=null;
+        if(!Hostile(f))return false;
         if(f.Origin==0){
             var ship=Corsairs.Where(c=>InReach(f.Range(c))).OrderBy(c=>f.Range(c)).FirstOrDefault();
             if(ship!=null){x=ship.X;y=ship.Y;kind=Struck.Ship;what=ship;return true;}
@@ -1635,7 +1671,9 @@ namespace FoE {
             if(u.Inside){if(u.Job<0||Sites[u.Job].K!=Mine)Leave(u);continue;}
             if(u.Path.Count>0){
                 int p=u.Path.Peek();
-                if(Sites.Any(obj=>obj.Radius>0&&Exists(obj)&&Distance(p%W,p/W,obj)<=obj.Radius)){Route(u,u.Destination);continue;}
+                // A town's people walk the world's map, so they go round what stands on it.
+                var ground=World!=null?World:this;
+                if(ground.Sites.Any(obj=>obj.Radius>0&&ground.Exists(obj)&&Distance(p%W,p/W,obj)<=obj.Radius)){Route(u,u.Destination);continue;}
                 double dx=p%W-u.X,dy=p/W-u.Y,d=Math.Sqrt(dx*dx+dy*dy);
                 double pace=(u.Sick>0?.16:.32)*(OnTrail((int)Math.Round(u.X),(int)Math.Round(u.Y))?TrailPace:1);
                 if(d<=pace){u.X=p%W;u.Y=p/W;u.Path.Dequeue();Tread(u,p);}else{u.X+=pace*dx/d;u.Y+=pace*dy/d;}
