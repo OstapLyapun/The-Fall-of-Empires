@@ -164,129 +164,190 @@ namespace FoE {
     }
     bool Enterable(Place a){return s.Exists(a)&&(a.Ready&&(Settlement.Trains(a)||a.K==9||a.K==Settlement.Mine)||Settlement.Demolishable(a));}
     int razing=-1;
-    // Panel of the open building: the units it trains, their cost, the queue and its progress.
+    // Panel of the open building: a rounded red board. The upper row of sockets holds what the
+    // building makes, as photos of the models like the building card; the lower row is its queue.
+    // The column beside them tells about the socket under the pointer, or what is being made.
     Rect Inside(float w,float h,bool draw=false){
-        var box=new Rect(Mathf.Round(w/2-200),Mathf.Round(h-BarH-178),400,146);
-        // The port has a second row: the frigate on its slip.
-        if(opened>=0&&opened<s.Sites.Count&&s.Sites[opened].K==Settlement.Port&&s.Sites[opened].Ready){box.y-=112;box.height+=112;}
+        var box=new Rect(Mathf.Round(w/2-220),Mathf.Round(h-BarH-222),440,190);
         if(!draw)return box;
         if(opened>=s.Sites.Count||opened>=0&&!Enterable(s.Sites[opened]))opened=-1;
         if(opened<0||science||council)return box;
-        var a=s.Sites[opened];bool barracks=a.K==9;
+        var a=s.Sites[opened];
         foreach(var d in display)if(d.place==a){var b=d.box;Fill(new Rect(b.x,b.y,b.width,2),mint);Fill(new Rect(b.x,b.yMax-2,b.width,2),mint);Fill(new Rect(b.x,b.y,2,b.height),mint);Fill(new Rect(b.xMax-2,b.y,2,b.height),mint);}
-        Frame(box,iron,true);
-        Label(new Rect(box.x+12,box.y+6,300,24),Settlement.Names[a.K],17,brass,false,true);
-        if(Button(new Rect(box.xMax-34,box.y+6,28,26),"×"))opened=-1;
+        Board(box);
+        Engraved(new Rect(box.x+20,box.y+12,240,24),Settlement.Names[a.K],17);
+        if(Knob(new Rect(box.xMax-46,box.y+12,28,26),"×"))opened=-1;
         // Demolition asks twice: the first click only arms the button.
         if(Settlement.Demolishable(a)){
             int wood=s.Refund(a,false),stone=s.Refund(a,true);
             bool armed=razing==opened;
-            if(Button(new Rect(box.xMax-204,box.y+6,166,26),armed?"Точно знести?":"Знести  +"+wood+" дер."+(stone>0?" +"+stone+" кам.":""),armed)){
+            if(Knob(new Rect(box.xMax-218,box.y+12,166,26),armed?"Точно знести?":"Знести  +"+wood+" дер."+(stone>0?" +"+stone+" кам.":""),armed)){
                 if(armed){s.Demolish(opened);razing=-1;opened=-1;return box;}
                 razing=opened;
             }
         }else razing=-1;
-        if(a.K==Settlement.Port&&a.Ready&&a.Harm==0){
-            Fill(new Rect(box.x+12,box.y+140,376,1),edge);
-            float fy=box.y+148;
-            if(!s.Known(Settlement.Shipbuilding)){
-                Label(new Rect(box.x+12,fy,376,24),"Фрегат   •   бойовий корабель із гарматами",15,muted);
-                if(Button(new Rect(box.x+12,fy+30,376,32),"5   Наука → Порох → Кораблебудування")){science=true;opened=-1;return box;}
-                Label(new Rect(box.x+12,fy+68,376,22),"Після дослідження фрегат будують тут",13,muted);
-            }else if(a.Keel>0){
-                Label(new Rect(box.x+12,fy,376,24),"Фрегат на стапелі   •   ще "+Mathf.CeilToInt((Settlement.FrigateTime-a.Keel)/10f)+" с",15,ivory);
-                Fill(new Rect(box.x+12,fy+34,376,6),enamel);
-                Fill(new Rect(box.x+12,fy+34,376f*a.Keel/Settlement.FrigateTime,6),mint);
-                Label(new Rect(box.x+12,fy+50,376,36),"Готовий фрегат вийде на воду перед портом. Виберіть його й клацніть ПКМ по воді",13,muted);
-            }else{
-                string lack=s.Shortage(0,Settlement.FrigateWood,0,Settlement.FrigatePlanks,Settlement.FrigateBronze,Settlement.FrigateGold);
-                Label(new Rect(box.x+12,fy,376,24),"Фрегат   •   гармати б’ють ворога за "+Settlement.FrigateReach+" клітинок",15,ivory);
-                if(Button(new Rect(box.x+12,fy+30,376,32),"Збудувати фрегат   •   60 с",lack==null))s.BuildFrigate(opened);
-                Label(new Rect(box.x+12,fy+66,376,22),Settlement.FrigatePrice,13,brass);
-                Label(new Rect(box.x+12,fy+86,376,22),lack??("Флот: "+s.Fleet.Count+"   •   дошки дає лісопилка, бронзу ливарня"),13,lack!=null?Hex(0xffaa82):muted);
-            }
-            if(a.Boat==null){
-                Label(new Rect(box.x+12,box.y+39,380,24),"Рибальський човен   •   +5 їжі за рейс (20 с)",15,ivory);
-                if(Button(new Rect(box.x+12,box.y+70,376,32),"Купити човен   •   "+Settlement.BoatPrice+" монет"))s.BuyBoat(opened);
-                Label(new Rect(box.x+12,box.y+107,380,22),s.Gold<Settlement.BoatPrice?"Бракує монет":"Автоматичний вилов з весни до осені",13,muted);
-            }else{
-                var boat=a.Boat;
-                Label(new Rect(box.x+12,box.y+38,380,26),"Рибальський човен   •   "+(s.Winter?"Лід — чекає весни":boat.State),15,ivory);
-                Fill(new Rect(box.x+12,box.y+73,376,6),enamel);
-                Fill(new Rect(box.x+12,box.y+73,376f*boat.Tick/Settlement.TripTime,6),mint);
-                Label(new Rect(box.x+12,box.y+90,380,28),"+5 їжі за рейс   •   Доставлено їжі "+(boat.Trips*Settlement.BoatCatch),14,brass);
-            }
-            return box;
-        }
+        var text=new Rect(box.x+20,box.y+46,box.width-40,box.height-62);
+        if(a.K==Settlement.Port&&a.Ready&&a.Harm==0){Port(box,a);return box;}
         if(a.K==Settlement.Market&&a.Ready&&a.Harm==0){
             // Each good in its own row: sell a lot for coin, or buy one for twice the price.
             for(int g=0;g<Settlement.Goods.Length;g++){
-                float ry=box.y+38+g*26;int lot=Settlement.Lots[g];
-                Label(new Rect(box.x+12,ry+2,120,22),Settlement.Goods[g],14,ivory,false);
-                if(Button(new Rect(box.x+122,ry,134,23),"Продати "+lot+"  +"+Settlement.SellPrices[g]))s.Trade(g,true);
-                if(Button(new Rect(box.x+260,ry,134,23),"Купити "+lot+"  −"+Settlement.BuyPrice(g)))s.Trade(g,false);
+                float ry=box.y+48+g*31;int lot=Settlement.Lots[g];
+                Label(new Rect(box.x+22,ry+2,112,24),Settlement.Goods[g],15,ink,false,true);
+                if(Knob(new Rect(box.x+140,ry,136,26),"Продати "+lot+"  +"+Settlement.SellPrices[g]))s.Trade(g,true);
+                if(Knob(new Rect(box.x+284,ry,136,26),"Купити "+lot+"  −"+Settlement.BuyPrice(g)))s.Trade(g,false);
             }
             return box;
         }
-        var first=new Rect(box.x+10,box.y+36,126,62);
         if(!a.Ready||!Settlement.Trains(a)&&a.K!=9&&a.K!=Settlement.Mine){
             string about=!a.Ready?"Будується: "+(100-100*a.Work/Settlement.BuildWork(a.K))+"%. Знесення поверне все витрачене":
                 a.K==1?"Житло на 5 людей":a.K==2?"Склад: сюди носять здобич":a.K==8?"Млин дає їжу з пшеничного поля навколо: виберіть селян і ПКМ по полю, вони розійдуться по ньому жати":a.K==Settlement.Foundry?"Ливарня виплавляє бронзу":a.K==Settlement.Academy?"Академія наук відкриває дерево технологій (5)":a.K==Settlement.Lodge?"Мисливці полюють на оленів у радіусі "+Settlement.LodgeReach+" клітинок: виберіть робітників і ПКМ по оленях":a.K==Settlement.Fishery?"Рибальня дає рибу без кінця: виберіть робітників і ПКМ по ній. Узимку улов менший":a.K==Settlement.Sawmill?"Лісопилка ріже "+Settlement.SawWood+" деревини на "+Settlement.SawPlanks+" дошки за 20 с. Останні "+Settlement.SawReserve+" деревини лишаються на будівництво":"";
             if(a.Ready&&a.Harm>0)about="Пошкоджено на "+(100*a.Harm/Settlement.BuildWork(a.K))+"%. Виберіть робітників і ПКМ по будівлі: ремонт коштує 1 деревину за 10 міцності";
-            Label(new Rect(box.x+12,box.y+40,box.width-24,44),about,14,Color.white,false);
-            Label(new Rect(box.x+12,box.y+88,box.width-24,44),"Знесена споруда повертає половину деревини й каменю, недобудована — усе",12,muted,false);
+            Label(new Rect(text.x,text.y,text.width,66),about,15,ink,false);
+            Label(new Rect(text.x,text.y+72,text.width,44),"Знесена споруда повертає половину деревини й каменю, недобудована — усе",13,faint,false);
             return box;
         }
         if(a.K==Settlement.Mine){
             // Each miner inside digs one ore every DigTime ticks, so the yield grows with the crew.
             int n=s.Miners(opened),left=s.OreLeft(a);float per=n*600f/(s.Known(1)?Settlement.DigTime*5/6:Settlement.DigTime);
-            Label(new Rect(box.x+12,box.y+34,box.width-24,24),"Гірників усередині  "+n+" / "+Settlement.MineCrew,15,Color.white,false);
-            Label(new Rect(box.x+12,box.y+58,box.width-24,24),n>0?"Видобуток  "+per.ToString("0")+" руди за хвилину":"Виберіть людей і клацніть правою кнопкою по копальні",13,muted,false);
-            Label(new Rect(box.x+12,box.y+82,box.width-24,24),"У покладі лишилося  "+left,13,muted,false);
-            if(n>0&&Button(new Rect(box.xMax-136,box.y+106,126,30),"Вивести всіх"))s.Release(opened);
+            Label(new Rect(text.x,text.y,text.width,26),"Гірників усередині  "+n+" / "+Settlement.MineCrew,16,ink,false,true);
+            Label(new Rect(text.x,text.y+28,text.width,24),n>0?"Видобуток  "+per.ToString("0")+" руди за хвилину":"Виберіть людей і клацніть правою кнопкою по копальні",14,faint,false);
+            Label(new Rect(text.x,text.y+54,text.width,24),"У покладі лишилося  "+left,14,faint,false);
+            if(n>0&&Knob(new Rect(box.xMax-156,box.yMax-50,136,30),"Вивести всіх"))s.Release(opened);
             return box;
         }
-        if(barracks){
-            // Three units in a row, so the housing count moves up beside the name.
-            bool spear=s.Known(2),gun=s.Known(7);
-            var unit=new Rect(first.x,first.y,124,62);
-            if(Unit(unit,Portrait+SwordPhoto,"Мечник",Settlement.SwordFood+" їжі • "+Settlement.SwordWood+" дер.",false,s.UnitShortage('W')!=null)){s.PreferredBarracks=opened;s.Draft();}
-            unit.x+=128;if(Unit(unit,2,"Списник","10 їжі • 4 дер. • 1 бронза",!spear,s.UnitShortage('S')!=null)){s.PreferredBarracks=opened;s.Recruit();}
-            unit.x+=128;if(Unit(unit,-6,s.Known(9)?"Стрілець":"Мушкетер","12 їжі • 5 деревини",!gun,s.UnitShortage('M')!=null)){s.PreferredBarracks=opened;s.Hire();}
+        aboutSocket=null;
+        if(a.K==9){
+            bool spear=s.Known(2),gun=s.Known(7);string gunner=s.UnitName('M');
+            if(Socket(0,0,box,SwordPhoto,"Мечник",Settlement.SwordFood+" їжі, "+Settlement.SwordWood+" деревини","Найслабший воїн, зате без досліджень",false,s.UnitShortage('W'))){s.PreferredBarracks=opened;s.Draft();}
+            if(Socket(1,0,box,SpearPhoto,"Списник","10 їжі, 4 деревини, 1 бронза",spear?"Міцний у ближньому бою":"Потрібне дослідження: бронзові списи",!spear,s.UnitShortage('S'))){s.PreferredBarracks=opened;s.Recruit();}
+            if(Socket(2,0,box,MusketPhoto,gunner,"12 їжі, 5 деревини",gun?"Б’є здалеку":"Потрібне дослідження: порох",!gun,s.UnitShortage('M'))){s.PreferredBarracks=opened;s.Hire();}
+            for(int i=0;i<3;i++){
+                int photo=i<s.QueueSize&&i<s.TrainingOrder.Length?(s.TrainingOrder[i]=='S'?SpearPhoto:s.TrainingOrder[i]=='W'?SwordPhoto:MusketPhoto):-1;
+                Waiting(i,box,photo,i==0&&s.QueueSize>0?s.Training/(float)s.TrainTime:-1,i==2?s.QueueSize-3:0);
+            }
             int seconds=Mathf.Max(0,(s.TrainTime+9-s.Training)/10);
-            Queue(box,s.QueueSize,s.QueueSize>0?s.Training/(float)s.TrainTime:0,s.QueueSize>0?s.UnitName(s.NextUnit)+"  "+seconds+" с":"Черга порожня");
-            if(s.QueueSize>0&&Button(new Rect(box.xMax-116,box.y+106,106,30),"Скасувати"))s.CancelHire();
-            Label(new Rect(box.x+104,box.y+9,90,20),"Житло  "+s.Waiting+" / "+s.Capacity,12,s.Waiting>=s.Capacity?Hex(0xffaa82):muted,false);
+            Tell(box,s.QueueSize>0?s.UnitName(s.NextUnit):"Черга порожня",s.QueueSize>0?"Вийде за "+seconds+" с   •   у черзі "+s.QueueSize:"Клацніть на воїна вгорі, щоб найняти",null);
+            if(s.QueueSize>0&&Knob(CancelRect(box),"Скасувати"))s.CancelHire();
+            Housing(box);
             return box;
-        }else{
-            if(Unit(first,1,"Селянин",Settlement.PeasantFood+" їжі • 20 с",false,s.Food<Settlement.PeasantFood))s.Train(opened);
-            int seconds=Mathf.Max(0,(Settlement.PeasantTime+9-a.Birth)/10);
-            Queue(box,a.Queue,a.Queue>0?a.Birth/(float)Settlement.PeasantTime:0,a.Queue>0?"Селянин  "+seconds+" с":"Черга порожня");
-            if(a.Queue>0&&Button(new Rect(box.xMax-116,box.y+106,106,30),"Скасувати"))s.CancelTrain(opened);
         }
-        Label(new Rect(first.x+2*132,first.y+4,box.xMax-first.x-2*132-8,54),"Житло  "+s.Waiting+" / "+s.Capacity,13,s.Waiting>=s.Capacity?Hex(0xffaa82):muted,true);
+        if(Socket(0,0,box,PeasantPhoto,"Селянин",Settlement.PeasantFood+" їжі   •   20 с","Збирає їжу, рубає ліс, добуває камінь і будує",false,s.Food<Settlement.PeasantFood?"Бракує їжі":null))s.Train(opened);
+        Hollow(SocketRect(box,1,0));Hollow(SocketRect(box,2,0));
+        for(int i=0;i<3;i++)Waiting(i,box,i<a.Queue?PeasantPhoto:-1,i==0&&a.Queue>0?a.Birth/(float)Settlement.PeasantTime:-1,i==2?a.Queue-3:0);
+        int left2=Mathf.Max(0,(Settlement.PeasantTime+9-a.Birth)/10);
+        Tell(box,a.Queue>0?"Селянин":"Черга порожня",a.Queue>0?"Вийде за "+left2+" с   •   у черзі "+a.Queue+" / "+Settlement.PeasantQueue:"Клацніть на селянина вгорі, щоб навчити",null);
+        if(a.Queue>0&&Knob(CancelRect(box),"Скасувати"))s.CancelTrain(opened);
+        Housing(box);
         return box;
     }
-    // A unit button: portrait (a negative id draws an insignia, Portrait and up a photo), name and cost.
-    const int Portrait=100;
-    bool Unit(Rect r,int portrait,string name,string cost,bool locked,bool poor=false){
-        bool hover=r.Contains(Event.current.mousePosition);
-        Frame(r,locked?iron:hover?Hex(0x694a30):enamel);
-        var icon=new Rect(r.x+4,r.y+6,50,50);
-        if(locked)GUI.color=new Color(.64f,.6f,.55f);
-        var strip=portrait>=Portrait?Photo():null;
-        if(strip!=null)GUI.DrawTextureWithTexCoords(icon,strip,new Rect((portrait-Portrait)/(float)Photos,0,1f/Photos,1));
-        else if(portrait<0)Insignia(icon,-portrait);else Person(icon,portrait>=Portrait?2:portrait);
-        GUI.color=Color.white;
-        Label(new Rect(r.x+56,r.y+8,r.width-60,22),name,14,locked?muted:ivory,false,true);
-        Label(new Rect(r.x+56,r.y+30,r.width-60,28),locked?"потрібне дослідження":cost,11,muted);
-        if(poor&&!locked)Fill(r,new Color(iron.r,iron.g,iron.b,.55f));
-        return GUI.Button(r,GUIContent.none,GUIStyle.none)&&!locked;
+    // The port: a fishing boat to buy and a frigate to lay down; the slip below.
+    void Port(Rect box,Place a){
+        aboutSocket=null;
+        var boat=a.Boat;
+        string boatNote=boat==null?(s.Gold<Settlement.BoatPrice?"Бракує монет":null):null;
+        if(Socket(0,0,box,BoatPhoto,"Рибальський човен",boat==null?Settlement.BoatPrice+" монет":"Уже куплено",boat==null?"+"+Settlement.BoatCatch+" їжі за рейс (20 с), з весни до осені":"Вилов: "+(s.Winter?"лід, чекає весни":boat.State)+"   •   доставлено їжі "+(boat.Trips*Settlement.BoatCatch),false,boatNote,boat!=null)&&boat==null)s.BuyBoat(opened);
+        bool known=s.Known(Settlement.Shipbuilding);
+        string lack=known&&a.Keel==0?s.Shortage(0,Settlement.FrigateWood,0,Settlement.FrigatePlanks,Settlement.FrigateBronze,Settlement.FrigateGold):null;
+        if(Socket(1,0,box,FrigatePhoto,"Фрегат",Settlement.FrigatePrice,!known?"Потрібне дослідження: Наука → Порох → Кораблебудування":"Гармати б’ють ворога за "+Settlement.FrigateReach+" клітинок   •   60 с",!known,lack,a.Keel>0)){
+            if(!known){science=true;opened=-1;return;}
+            if(a.Keel==0)s.BuildFrigate(opened);
+        }
+        Waiting(0,box,a.Keel>0?FrigatePhoto:-1,a.Keel>0?a.Keel/(float)Settlement.FrigateTime:-1,0);
+        Waiting(1,box,boat!=null?BoatPhoto:-1,boat!=null?boat.Tick/(float)Settlement.TripTime:-1,0);
+        Waiting(2,box,-1,-1,0);Hollow(SocketRect(box,2,0));
+        Tell(box,a.Keel>0?"Фрегат на стапелі":"Флот: "+s.Fleet.Count,a.Keel>0?"Ще "+Mathf.CeilToInt((Settlement.FrigateTime-a.Keel)/10f)+" с. Готовий вийде на воду перед портом":"Дошки дає лісопилка, бронзу ливарня. Фрегат ведуть ПКМ по воді",null);
     }
-    void Queue(Rect box,int count,float progress,string text){
-        var bar=new Rect(box.x+10,box.y+106,box.width-132,30);
-        Fill(bar,edge);Fill(Inset(bar,2),iron);Fill(new Rect(bar.x+2,bar.y+2,(bar.width-4)*Mathf.Clamp01(progress),bar.height-4),sea);
-        Label(Inset(bar,4),text+(count>0?"   •   у черзі "+count:""),13,ivory,true);
+    // The board's colours, after the red panel with dark sockets.
+    static readonly Color rim=Hex(0xae5b57),faceTop=Hex(0xca8b89),faceFoot=Hex(0xae6d5e),hollow=Hex(0x6c4a48),hollowLit=Hex(0x8a625d),
+        ink=Hex(0x3a1c19),faint=Hex(0x5c3430),cream=Hex(0xfff3e6),alarm=Hex(0x8e1a10);
+    readonly System.Collections.Generic.Dictionary<string,Texture2D> roundels=new System.Collections.Generic.Dictionary<string,Texture2D>();
+    // A rounded rectangle of the given size in pixels, shading from one colour at the top to another at the foot.
+    Texture2D Roundel(int w,int h,int radius,Color top,Color foot){
+        string key=w+"x"+h+"r"+radius+top+foot;
+        Texture2D t;if(roundels.TryGetValue(key,out t)&&t!=null)return t;
+        t=new Texture2D(w,h,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
+        var px=new Color[w*h];
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            float dx=Mathf.Max(0,Mathf.Max(radius-x-.5f,x+.5f-(w-radius))),dy=Mathf.Max(0,Mathf.Max(radius-y-.5f,y+.5f-(h-radius)));
+            var c=Color.Lerp(foot,top,h>1?y/(h-1f):1);c.a*=Mathf.Clamp01(radius+.5f-Mathf.Sqrt(dx*dx+dy*dy));px[x+y*w]=c;
+        }
+        t.SetPixels(px);t.Apply(false);roundels[key]=t;return t;
+    }
+    void Round(Rect r,int radius,Color top,Color foot){GUI.DrawTexture(r,Roundel(Mathf.Max(1,Mathf.RoundToInt(r.width)),Mathf.Max(1,Mathf.RoundToInt(r.height)),radius,top,foot));}
+    void ReleaseRoundels(){foreach(var t in roundels.Values)if(t!=null)Destroy(t);roundels.Clear();}
+    void Board(Rect box){
+        Round(new Rect(box.x+3,box.y+5,box.width,box.height),12,new Color(0,0,0,.35f),new Color(0,0,0,.35f));
+        Round(box,12,rim,rim);
+        Round(Inset(box,9),8,faceTop,faceFoot);
+        Round(new Rect(box.x+9,box.y+9,box.width-18,2),1,new Color(1,.93f,.9f,.35f),new Color(1,.93f,.9f,.35f));
+    }
+    // A title cut into the board: cream letters over a dark shadow.
+    void Engraved(Rect r,string msg,int size){Label(new Rect(r.x+1,r.y+1,r.width,r.height),msg,size,new Color(.2f,.07f,.06f,.6f),false,true);Label(r,msg,size,cream,false,true);}
+    bool Knob(Rect r,string msg,bool active=false){
+        bool hover=r.Contains(Event.current.mousePosition);
+        Round(r,6,active?Hex(0x8e3b2f):hover?hollowLit:hollow,active?Hex(0x7a2f25):hover?Hex(0x7a5450):Hex(0x5e3e3c));
+        Label(Inset(r,2),msg,r.width<90?13:14,cream,true,true);
+        return GUI.Button(r,GUIContent.none,GUIStyle.none);
+    }
+    const float Hole=58,Gap=12;
+    Rect SocketRect(Rect box,int column,int row){return new Rect(box.x+22+column*(Hole+Gap),box.y+50+row*(Hole+Gap),Hole,Hole);}
+    string aboutSocket,aboutCost,aboutLack;
+    void DrawPhoto(Rect r,int photo){
+        var strip=Photo();
+        if(photo>=0&&strip!=null)GUI.DrawTextureWithTexCoords(r,strip,new Rect(photo/(float)Photos,0,1f/Photos,1));
+    }
+    // One socket of the upper row: a dark hollow with the photo. Under the pointer it lights up and
+    // the column beside tells the name, the cost and what is missing.
+    bool Socket(int column,int row,Rect box,int photo,string name,string cost,string about,bool locked,string lack,bool current=false){
+        var r=SocketRect(box,column,row);
+        bool hover=r.Contains(Event.current.mousePosition);
+        if(hover){Round(Inset(r,-2),8,cream,cream);aboutSocket=name;aboutCost=cost+"\n"+about;aboutLack=locked?null:lack;hint=name+"   •   "+cost+(lack!=null&&!locked?"\n"+lack:"");}
+        Round(r,6,hover?hollowLit:hollow,hover?Hex(0x7a5450):Hex(0x5e3e3c));
+        Round(new Rect(r.x+2,r.y+2,r.width-4,3),1,new Color(0,0,0,.25f),new Color(0,0,0,.25f));
+        if(locked)GUI.color=new Color(.5f,.46f,.44f);
+        DrawPhoto(Inset(r,3),photo);
+        GUI.color=Color.white;
+        if(locked)Lock(new Rect(r.xMax-17,r.y+8,13,11));
+        if(current)Round(new Rect(r.x+5,r.yMax-6,r.width-10,3),1,mint,mint);
+        // What the stores cannot pay for yet shows through, half transparent.
+        if(lack!=null&&!locked)Round(r,6,new Color(hollow.r,hollow.g,hollow.b,.6f),new Color(hollow.r,hollow.g,hollow.b,.6f));
+        return GUI.Button(r,GUIContent.none,GUIStyle.none)&&(locked||lack==null);
+    }
+    // A socket of the lower row: what waits in the queue, the first with its progress, the last with how many more.
+    void Waiting(int column,Rect box,int photo,float progress,int more){
+        var r=SocketRect(box,column,1);
+        Hollow(r);
+        if(photo<0)return;
+        DrawPhoto(Inset(r,5),photo);
+        if(progress>=0){
+            var bar=new Rect(r.x+5,r.yMax-9,r.width-10,5);
+            Round(bar,2,new Color(0,0,0,.55f),new Color(0,0,0,.55f));
+            if(progress>0)Round(new Rect(bar.x,bar.y,Mathf.Max(4,bar.width*Mathf.Clamp01(progress)),bar.height),2,mint,Hex(0x5fbf9f));
+        }
+        if(more>0){var tag=new Rect(r.xMax-26,r.y+4,22,16);Round(tag,5,ink,ink);Label(tag,"+"+more,11,cream,true,true);}
+    }
+    // An empty socket, a shade darker than one that holds something.
+    void Hollow(Rect r){
+        Round(r,6,Hex(0x634240),Hex(0x573a38));
+        Round(new Rect(r.x+2,r.y+2,r.width-4,3),1,new Color(0,0,0,.25f),new Color(0,0,0,.25f));
+    }
+    // The column beside the sockets: the socket under the pointer, or else what the building is doing.
+    void Tell(Rect box,string title,string line,string warn){
+        var c=new Rect(box.x+22+3*(Hole+Gap)+4,box.y+48,box.width-(22+3*(Hole+Gap)+4)-20,0);
+        if(aboutSocket!=null){title=aboutSocket;line=aboutCost;warn=aboutLack;}
+        Label(new Rect(c.x,c.y-2,c.width,22),title,16,ink,false,true);
+        Label(new Rect(c.x,c.y+20,c.width,60),line,13,faint,false);
+        if(warn!=null)Label(new Rect(c.x,c.y+78,c.width,20),warn,13,alarm,false,true);
+    }
+    // Under the column: the room left in the houses, and the cancel button beside it.
+    void Housing(Rect box){
+        Label(new Rect(box.x+22+3*(Hole+Gap)+4,box.yMax-40,92,28),"Житло  "+s.Waiting+" / "+s.Capacity,13,s.Waiting>=s.Capacity?alarm:faint,false,true);
+    }
+    Rect CancelRect(Rect box){return new Rect(box.xMax-116,box.yMax-40,96,28);}
+    void Lock(Rect lockRect){
+        Fill(new Rect(lockRect.x+2,lockRect.y-3,9,7),brass);
+        Fill(new Rect(lockRect.x+4,lockRect.y-1,5,5),iron);
+        Fill(lockRect,brass);Fill(new Rect(lockRect.x+5,lockRect.y+3,3,5),iron);
     }
     static readonly Color copperTint=new Color(1,.66f,.42f),tinTint=new Color(.78f,.86f,.95f);
     // The mines on the map, the player's and the towns', with the ore under each, what is left and whose it is.
@@ -441,7 +502,7 @@ namespace FoE {
     // are shown by photos of their own models, cut from one strip in Resources/Icons.
     sealed class Tile {public string name,key,tip;public int photo=-1,sign=-1;public System.Action act;public bool locked,current,poor;}
     readonly System.Collections.Generic.List<Tile> card=new System.Collections.Generic.List<Tile>();
-    const int Photos=17,PeasantPhoto=10,SpearPhoto=11,MusketPhoto=12,AcademyPhoto=9,SwordPhoto=16;
+    const int Photos=19,PeasantPhoto=10,SpearPhoto=11,MusketPhoto=12,AcademyPhoto=9,SwordPhoto=16,BoatPhoto=17,FrigatePhoto=18;
     static readonly int[] orderPhotos={0,1,2,SpearPhoto,AcademyPhoto,3,MusketPhoto,-1,4,5,6,7,8,13,14,15};
     Texture2D photos;bool photosTried;
     Texture2D Photo(){
@@ -535,12 +596,7 @@ namespace FoE {
             var badge=new Rect(r.x+3,r.y+3,t.key.Length>1?27:17,17);
             Fill(badge,iron);Label(badge,t.key,12,brass,true,true);
             Label(new Rect(r.x+2,r.yMax-20,r.width-4,18),t.name,cw<95?11:13,t.locked?muted:t.poor?Hex(0xffaa82):ivory,true,true);
-            if(t.locked){
-                var lockRect=new Rect(r.xMax-19,r.y+7,13,11);
-                Fill(new Rect(lockRect.x+2,lockRect.y-3,9,7),brass);
-                Fill(new Rect(lockRect.x+4,lockRect.y-1,5,5),iron);
-                Fill(lockRect,brass);Fill(new Rect(lockRect.x+5,lockRect.y+3,3,5),iron);
-            }
+            if(t.locked)Lock(new Rect(r.xMax-19,r.y+7,13,11));
             // What the stores cannot pay for yet shows through, half transparent.
             if(t.poor)Fill(r,new Color(iron.r,iron.g,iron.b,.55f));
             if(GUI.Button(r,GUIContent.none,GUIStyle.none))t.act();
@@ -760,7 +816,7 @@ namespace FoE {
         var panel=new Rect(24,(h-ph)/2,pw,ph);Frame(panel,iron,true);
         var r=Inset(panel,20);float top=r.y;
         Label(new Rect(r.x,top,r.width,40),"THE FALL OF EMPIRES",28,brass,true,true);
-        Label(new Rect(r.x,top+38,r.width,20),"alpha 1.3   ·   новий світ",13,muted,true);
+        Label(new Rect(r.x,top+38,r.width,20),"alpha 1.4   ·   новий світ",13,muted,true);
         top+=76;
         Label(new Rect(r.x,top,r.width,22),"Розмір світу",15,ivory,false,true);
         int sizes=Settlement.Sizes.Length;float bw=(r.width-8*(sizes-1))/sizes;
