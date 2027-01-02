@@ -15,7 +15,7 @@ namespace FoE {
         public V pos,vel;public float age,life,size,grow,drag,fall,spin,angle,stretch;
         public Color from,to;public int tile;public bool settle;
     }
-    sealed class Volley {public float at;public Settlement.Frigate ship;public int gun,side;public V aim;public Settlement.Struck kind;}
+    sealed class Volley {public float at;public Settlement.Frigate ship;public int gun,side;public V aim;public Settlement.Struck kind;public bool hit;}
     sealed class Ball {public V from,vel,aim;public float t,time,g,trail;public bool wet;public Settlement.Struck kind;}
     sealed class Wreck {public Transform root;public float t;public float side;}
     readonly List<Mote> motes=new List<Mote>();
@@ -87,7 +87,7 @@ namespace FoE {
         var local=hull.root.InverseTransformPoint(transform.TransformPoint(aim));
         int side=local.z>=0?1:-1;
         float start=fxClock+Rand(0,.05f);
-        for(int g=0;g<GunsASide;g++)volleys.Add(new Volley{at=start+g*Rand(.06f,.095f),ship=f,gun=g,side=side,aim=aim,kind=f.Target});
+        for(int g=0;g<GunsASide;g++)volleys.Add(new Volley{at=start+g*Rand(.06f,.095f),ship=f,gun=g,side=side,aim=aim,kind=f.Target,hit=(f.Hits>>g&1)!=0});
     }
     void Fire(Volley v){
         Hull hull;
@@ -129,8 +129,17 @@ namespace FoE {
         if(v.kind==Settlement.Struck.Ship){var back=muzzle-v.aim;back.y=0;spot=v.aim+back.normalized*.8f+new V(Rand(-1.8f,1.8f),Rand(-.2f,.3f),Rand(-1.8f,1.8f))*.7f;}
         bool wet=v.kind!=Settlement.Struck.Ship&&Settlement.Water(Mathf.RoundToInt(spot.x),Mathf.RoundToInt(-spot.z));
         if(v.kind!=Settlement.Struck.Ship)spot.y=v.kind==Settlement.Struck.Building&&!wet?v.aim.y+Rand(-.6f,.4f):Ground(spot);
-        // A few balls of every broadside fall short into the water in front of the target.
-        if(v.kind==Settlement.Struck.Ship&&Random.value<.3f){spot=V.Lerp(muzzle,spot,Rand(.75f,.92f));spot.y=.04f;wet=true;}
+        // The guns the game counted as misses: the ball falls short of the mark or flies past it,
+        // and lands in the water or on the open ground around.
+        if(!v.hit){
+            var line=v.aim-muzzle;line.y=0;line.Normalize();
+            var across=new V(-line.z,0,line.x);
+            spot=v.aim+line*(Random.value<.55f?-Rand(1.6f,3.4f):Rand(1.8f,3.6f))+across*Rand(-2.2f,2.2f);
+            wet=Settlement.Water(Mathf.RoundToInt(spot.x),Mathf.RoundToInt(-spot.z));
+            spot.y=Ground(spot);
+            if(!wet&&v.kind==Settlement.Struck.Ship)v.kind=Settlement.Struck.Shore;
+            if(!wet&&v.kind==Settlement.Struck.Building)v.kind=Settlement.Struck.Shore;
+        }
         float range=V.Distance(muzzle,spot),time=.35f+range*.045f,apex=.4f+range*.09f;
         float g=8*apex/(time*time);
         var vel=(spot-muzzle)/time+V.up*(.5f*g*time);

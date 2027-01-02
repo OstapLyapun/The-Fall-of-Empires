@@ -32,12 +32,13 @@ class HarbourTests {
     Check(s.Fleet.Count==1&&f.Goal==far&&f.Path.Count>0&&f.HP==Settlement.FrigateHP,"fleet saved");
     for(int t=0;t<20000&&f.Goal>=0;t++){s.Step();Check(Settlement.Water((int)Math.Round(f.X),(int)Math.Round(f.Y)),"stays on water");}
     Check((int)f.X+(int)f.Y*w==far,"arrived");
-    // An enemy musketeer on the nearest dry cell: the frigate fires and he fires back.
-    int shore=Enumerable.Range(0,seen.Length).Where(c=>!Settlement.Water(c%w,c/w))
+    // An enemy musketeer on the nearest dry cell past point-blank range: the frigate turns its side,
+    // fires, and he fires back.
+    int shore=Enumerable.Range(0,seen.Length).Where(c=>!Settlement.Water(c%w,c/w)&&f.Range(c%w,c/w)>=Settlement.FrigateNear*Settlement.FrigateNear)
         .OrderBy(c=>(c%w-f.X)*(c%w-f.X)+(c/w-f.Y)*(c/w-f.Y)).First();
     double gap=Math.Sqrt((shore%w-f.X)*(shore%w-f.X)+(shore/w-f.Y)*(shore/w-f.Y));
-    s.Raiders.Add(new Villager{X=shore%w,Y=shore/w,Musket=true,Soldier=true,HP=Settlement.FrigateHit+1,Origin=1});
-    for(int t=0;t<Settlement.FrigateDelay+5&&s.Raiders.Count>0;t++)s.Step();
+    s.Raiders.Add(new Villager{X=shore%w,Y=shore/w,Musket=true,Soldier=true,HP=Settlement.GunHit,Origin=1});
+    for(int t=0;t<Settlement.FrigateDelay*6&&s.Raiders.Count>0;t++)s.Step();
     Check(gap>Settlement.FrigateReach||s.Raiders.Count==0&&f.Fired>0,"broadsides");
     Check(gap>8||f.HP<Settlement.FrigateHP,"musket fire back");
     Console.WriteLine("shore "+gap.ToString("0.0")+" hp "+f.HP);
@@ -80,13 +81,14 @@ class HarbourTests {
     string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xml");
     try{s.Save(path);var back=Settlement.Load(path);Check(back.Corsairs.Count==1&&back.Corsairs[0].Origin==Settlement.GodFoe&&back.Corsairs[0].HP==foe.HP,"enemy fleet saved");}
     finally{File.Delete(path);}
-    // A building within gunshot of the water.
+    // A building within gunshot of the water, once the enemy has come to rest off our hall.
+    for(int t=0;t<2000&&(t<30||foe.Path.Count>0);t++)s.Step();
     int bx=-1,by=-1;
-    for(int y=3;y<h-3&&bx<0;y++)for(int x=3;x<w-3;x++)if(foe.Range(x,y)<=36&&s.CanPlace(9,x,y)){bx=x;by=y;break;}
+    for(int y=3;y<h-3&&bx<0;y++)for(int x=3;x<w-3;x++)if(foe.Range(x,y)<=36&&foe.Range(x,y)>=16&&s.CanPlace(9,x,y)){bx=x;by=y;break;}
     if(bx>=0){
         Check(s.Build(9,bx,by),"barracks on the shore");
         var fort=s.Sites.Last();
-        for(int t=0;t<Settlement.FrigateDelay*3&&fort.Harm==0&&fort.K==9;t++)s.Step();
+        for(int t=0;t<Settlement.FrigateDelay*8&&fort.Harm==0&&fort.K==9;t++)s.Step();
         Check(foe.Target==Settlement.Struck.Building&&(fort.Harm>0||fort.K!=9),"shells the building");
     }else Console.WriteLine("no building plot by the water");
     // A town at war that knows shipbuilding puts a frigate to sea.
@@ -102,7 +104,52 @@ class HarbourTests {
     }else Console.WriteLine("no town by the sea");
     Console.WriteLine("sea ok");
  }
+ // The guns fire from the side only, never point-blank, and never all find the mark.
+ static void Gunnery(){
+    var s=Settlement.Generate(1,7,Settlement.Mediterranean);s.Godlike();
+    int w=Settlement.W,h=Settlement.H;
+    Func<int,int,bool> open=(x,y)=>{if(x<2||y<2||x>=w-2||y>=h-2)return false;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)if(!Settlement.Water(x+i,y+j))return false;return true;};
+    // Two ships on one row of open water, six cells apart: the enemy dead ahead of ours.
+    int ax=-1,ay=-1;
+    for(int y=2;y<h-2&&ax<0;y++)for(int x=2;x<w-8;x++)if(Enumerable.Range(0,7).All(i=>open(x+i,y))){ax=x;ay=y;break;}
+    Check(ax>=0,"open water for a duel");
+    Check(s.Spawn(Settlement.SpawnFrigate,ax,ay)&&s.Spawn(Settlement.SpawnCorsair,ax+6,ay),"two ships");
+    var ours=s.Fleet[0];var foe=s.Corsairs[0];
+    ours.Angle=0;foe.Angle=180;ours.Reload=foe.Reload=0;
+    Check(!Settlement.Abeam(ours,foe.X,foe.Y)&&Settlement.Abeam(new Settlement.Frigate{X=ax,Y=ay,Angle=90},foe.X,foe.Y)&&Settlement.Abeam(new Settlement.Frigate{X=ax,Y=ay,Angle=-70},foe.X,foe.Y),"abeam is the side");
+    s.Step();
+    Check(ours.Fired<0&&foe.Fired<0,"no shot over the bow");
+    int turned=-1;
+    for(int t=0;t<200&&turned<0;t++){s.Step();if(ours.Fired>0)turned=t;}
+    Check(turned>0&&Math.Abs(Math.Abs(ours.Angle)-90)<=Settlement.BeamArc+Settlement.TurnRate,"turns its side and fires: "+turned+" "+ours.Angle);
+    Check(foe.Fired>0,"the enemy too");
+    // Point-blank: two cells apart, nothing is fired.
+    s.Fleet.Clear();s.Corsairs.Clear();
+    Check(s.Spawn(Settlement.SpawnFrigate,ax,ay)&&s.Spawn(Settlement.SpawnCorsair,ax+2,ay),"side by side");
+    ours=s.Fleet[0];foe=s.Corsairs[0];ours.Angle=90;foe.Angle=90;ours.Reload=foe.Reload=0;
+    int hp=foe.HP;
+    for(int t=0;t<5;t++)s.Step();
+    Check(ours.Fired<0&&foe.HP==hp,"not point-blank");
+    // Over many broadsides two guns always miss, and at range fewer balls hit.
+    int[] near=new int[Settlement.Guns+1],far=new int[Settlement.Guns+1];
+    s.Fleet.Clear();s.Corsairs.Clear();
+    Check(s.Spawn(Settlement.SpawnFrigate,ax,ay)&&s.Spawn(Settlement.SpawnCorsair,ax+6,ay),"a duel again");
+    ours=s.Fleet[0];foe=s.Corsairs[0];
+    for(int n=0;n<400;n++){
+        foreach(var f in new[]{ours,foe}){f.Angle=90;f.Reload=0;f.HP=Settlement.FrigateHP;f.Path.Clear();}
+        foe.X=ax+(n%2==0?3:9);
+        s.Step();
+        if(ours.Fired!=s.Tick)continue;
+        int hits=0;for(int b=ours.Hits;b!=0;b&=b-1)hits++;
+        (n%2==0?near:far)[hits]++;
+        Check(hits<=Settlement.Guns-Settlement.Misses&&ours.Hits<(1<<Settlement.Guns),"two always miss");
+    }
+    Func<int[],double> mean=c=>{double sum=0,all=0;for(int i=0;i<c.Length;i++){sum+=i*c[i];all+=c[i];}return all>0?sum/all:-1;};
+    Check(near.Sum()>50&&far.Sum()>50&&mean(near)>mean(far)&&mean(far)>0&&near[Settlement.Guns-Settlement.Misses]>0,"aim falls with range: "+mean(near).ToString("0.0")+" "+mean(far).ToString("0.0"));
+    Console.WriteLine("gunnery ok: near "+mean(near).ToString("0.0")+", far "+mean(far).ToString("0.0")+" hits of "+Settlement.Guns);
+ }
  static void Main(){
+    Gunnery();
     Sea();
     for(int land=0;land<5;land++){
         var s=Settlement.Generate(0,42,land);
