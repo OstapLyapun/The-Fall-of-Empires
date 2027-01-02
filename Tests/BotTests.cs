@@ -12,7 +12,9 @@ class BotTests {
     // A town attacks with the soldiers it trained, of the kind it knows, marching from its own ranks.
     static void Army(Settlement s){
         var t=s.Towns[1];var v=t.Village;
-        var spear=v.People.First(u=>u.Soldier);spear.Musket=false;
+        var spear=v.People.Where(u=>u.Soldier&&!u.Inside).OrderBy(u=>t.Dist(u)).First();spear.Musket=false;
+        // The others carry muskets, whatever the town trained before gunpowder.
+        foreach(var u in v.People.Where(u=>u.Soldier&&u!=spear)){u.Musket=true;u.Sword=false;}
         var trained=v.People.Where(u=>u.Soldier).ToList();int troops=v.Troops;
         s.Negotiate(t,Treaty.War);t.Next=s.Tick+1;
         Until(s,s.Tick+5);
@@ -52,12 +54,13 @@ class BotTests {
         foreach(int seed in new[]{1,3,4}){
             var w=Settlement.Generate(1,seed,Settlement.Rivers);w.Temperament(new Random(seed));
             foreach(var t in w.Towns)t.Think=100000;
-            Until(w,12000);
+            // The towns pay for science, wages and upkeep as we do, so they need more than 20 minutes.
+            Until(w,21000);
             string report=string.Join("; ",w.Towns.Select(t=>t.Name+" "+t.Character+" "+t.Village.TownReport()));
             Console.WriteLine(report);
             Check(w.Towns.All(t=>t.Village.Sites.Any(x=>x.K==Settlement.Foundry&&x.Ready)),"every town builds a foundry, seed "+seed);
             Check(w.Towns.All(t=>t.Village.Smelted)&&w.Towns.Count(t=>t.Village.HasBarracks)>=2,"bronze everywhere, barracks in most towns, seed "+seed);
-            Check(w.Towns.All(t=>t.Village.Learnt>=8&&t.Village.TownReport().Contains("Наука "+t.Village.Learnt)),"the towns study, seed "+seed);
+            Check(w.Towns.All(t=>t.Village.Learnt>=6&&t.Village.TownReport().Contains("Наука "+t.Village.Learnt)),"the towns study, seed "+seed);
             var warrior=w.Towns.First(t=>t.Temper==1).Village;
             Check(warrior.Troops>0,"warriors have an army, seed "+seed);
         }
@@ -68,13 +71,16 @@ class BotTests {
         var poor=dry.Towns[0].Village;
         poor.Wood=poor.Stone=poor.Food=0;
         foreach(var a in poor.Sites)if(a.K>=3)a.Left=0;
+        // Nothing wild left in the world either: a town gathers wherever it can, as we do.
+        foreach(var a in dry.Sites)if(a.K>=3&&a.K<=7)a.Left=0;
         Until(dry,Settlement.StarveTime+1);
         Check(poor.People.Count==4&&poor.Sites.All(a=>a.Marker==null)&&dry.Towns[0].Stock==0,"no free supplies or workers");
         var s=Settlement.Founding();
         Check(s.Towns.Count==3&&!s.Sites.Any(a=>a.K>=10&&a.K<=13),"no free fortresses");
         foreach(var t in s.Towns){
-            var v=t.Village;t.Think=10000;
-            Check(!v.HasHall&&v.People.Count==5&&v.Food==0&&v.Wood==0&&v.Stone==0&&t.Stock==0&&t.Reserve+t.Era==0,"five settlers without goods");
+            var v=t.Village;t.Think=100000;
+            Check(!v.HasHall&&v.People.Count==5&&v.Food==Settlement.StartFood&&v.Wood==Settlement.StartWood&&v.Stone==Settlement.StartStone&&
+                v.Gold==Settlement.StartGold&&v.Hardship&&v.NeedsAcademy&&t.Reserve+t.Era==0,"five settlers with the same goods as ours");
         }
         Check(s.VisibleLocals().Count()==20,"visible player and three civilian crews");
         Until(s,10);
@@ -87,9 +93,9 @@ class BotTests {
         first=s.Towns[0].Village;
         Check(first.PlanKind==2&&first.People.Any(u=>u.Pioneer),"save approach");
         while(s.Tick<500&&!first.Sites.Any(a=>a.Marker!=null))s.Step();
-        var h=first.Sites.Last();
+        var h=first.Sites.Last(a=>a.Marker!=null);
         Check(h.K==2&&h.Marker!=null&&h.Work>0&&!h.Ready&&h.Marker.Work==h.Work,"real foundation");
-        Check(first.People.Any(u=>u.Job==first.Sites.IndexOf(h)&&Math.Max(Math.Abs(u.X-h.X),Math.Abs(u.Y-h.Y))==3),"builder reached plot");
+        Check(first.People.Any(u=>u.Job==first.Sites.IndexOf(h)&&Math.Max(Math.Abs(Math.Round(u.X)-h.X),Math.Abs(Math.Round(u.Y)-h.Y))==3),"builder reached plot");
         s.Command(h.X,h.Y,s.Sites.IndexOf(h.Marker));
         Check(s.People.All(u=>u.Job<0),"cannot finish a rival warehouse");
         var stalled=Reload(s);
@@ -99,10 +105,11 @@ class BotTests {
         Check(cut.Sites.Last().Work==h.Work,"no builders, no construction");
         Until(s,550);
         Check(s.Towns.All(t=>t.Village.Sites.Where(a=>a.K==6).All(a=>s.Sites.Contains(a))),"shared rock");
-        Check(s.Towns.All(t=>t.Village.Sites.Any(a=>a.K==2&&a.Ready)&&t.Reserve==0),"warehouse completed");
+        Check(s.Towns.All(t=>t.Village.Sites.Any(a=>a.K==2&&a.Ready)&&t.Reserve==t.Village.Troops),"warehouse completed");
         Until(s,800);
         s=Reload(s);
-        Until(s,4000);
+        // Research, wages and upkeep are paid as ours are: a full town with musketeers takes some 17 minutes.
+        Until(s,12000);
         foreach(var t in s.Towns){
             var v=t.Village;
             foreach(int k in new[]{1,2,8,9,16,17,18})

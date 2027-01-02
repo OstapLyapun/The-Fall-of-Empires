@@ -78,7 +78,8 @@ namespace FoE {
     // Before tempers the three towns were Vyshhorod the scholar, Yavoriv the builder and Halych the warrior.
     static readonly int[] Legacy={2,0,1};
     // The buildings in order; a kind named twice is wanted twice. Houses follow while the town is full.
-    static readonly int[][] Builds={new[]{2,1,8,1,Mine,Foundry,9,Centre,1,Mine},new[]{2,9,8,1,Mine,Foundry,1,Mine,Centre},new[]{2,8,1,Mine,Mine,Foundry,9,1,Centre}};
+    // Science needs an academy, as ours does; once the town knows shipbuilding a sawmill and a port follow.
+    static readonly int[][] Builds={new[]{2,1,Academy,8,1,Mine,Foundry,9,Centre,1,Mine},new[]{2,9,1,Academy,8,Mine,Foundry,1,Mine,Centre},new[]{2,Academy,8,1,Mine,Mine,Foundry,9,1,Centre}};
     static readonly int[] Warfare={1,2,5,7,9,Shipbuilding},Thrift={0,3,4,6,8,10,14},Metal={12,13};
     // New tempers for every town, each different, with an army size and an order of study of their own.
     public void Temperament(Random rng){
@@ -115,12 +116,16 @@ namespace FoE {
         foreach(var t in Towns){
             t.Stock=0;
             t.Reserve=t.Era=t.Level=0;
-            var v=t.Village=new Settlement{Food=0,Wood=0,Stone=0,HasHall=false,World=this,Ruler=t};
+            // The same start and the same rules as ours: a treasury, taxes, wages and upkeep, science
+            // paid for and studied in an academy.
+            var v=t.Village=new Settlement{Food=StartFood,Wood=StartWood,Stone=StartStone,HasHall=false,World=this,Ruler=t,Hardship=true,NeedsAcademy=true,Gold=StartGold};
             v.Sites.Add(new Place{K=0,X=t.X,Y=t.Y});
             // Clear the settlement plain during map generation, keeping approach
             // lanes between the plots. Resources occupy ordinary, finite map cells.
             Sites.RemoveAll(a=>a.K>=3&&a.K<=5&&Math.Abs(a.X-t.X)<=8&&Math.Abs(a.Y-t.Y)<=15);
-            Add(7,t.X-5,t.Y+2);Add(6,t.X-5,t.Y-2);
+            // Three rocks and three berry bushes by the camp, as by ours.
+            Add(7,t.X-5,t.Y+2);Add(7,t.X-6,t.Y+3);Add(7,t.X-4,t.Y+3);
+            Add(6,t.X-5,t.Y-2);Add(6,t.X-6,t.Y-3);Add(6,t.X-4,t.Y-3);
             // The town's copper and tin, moved off the shore when the water comes too close for a mine.
             int cu=OreSpot(t,t.X-6,t.Y-7,-1);Add(14,cu%W,cu/W);
             int tin=OreSpot(t,t.X,t.Y-7,cu);Add(15,tin%W,tin/W);
@@ -158,7 +163,7 @@ namespace FoE {
         World.Sites.Add(marker);p.Marker=marker;
     }
     bool FreePlot(int x,int y,int kind,bool felling=false){
-        if(Ruler.Dist(x,y)>(felling?16:13)||x<East||x>=W-3||y<3||y>=H-3||Coast(x,y,3))return false;
+        if(Ruler.Dist(x,y)>(felling?18:13)||x<East||x>=W-3||y<3||y>=H-3||kind!=Port&&Coast(x,y,3))return false;
         // A neighbour's ground is not built on, save a deposit nearer to this town than to it.
         if(World.Towns.Any(o=>o!=Ruler&&Math.Abs(x-o.X)<=7&&Math.Abs(y-o.Y)<=15&&!(kind==Mine&&o.Dist(x,y)>Ruler.Dist(x,y))))return false;
         // Free deposits keep room around them for a mine.
@@ -189,7 +194,8 @@ namespace FoE {
         if(u==null){PlanKind=0;return;}
         if(u.Path.Count>0)return;
         int k=PlanKind;PlanKind=0;u.Pioneer=false;
-        if(k==0||Math.Max(Math.Abs(u.X-PlanX),Math.Abs(u.Y-PlanY))!=3||!FreePlot(PlanX,PlanY,k,true))return;
+        // A save taken mid-step leaves him part of a cell short; his cell is what counts.
+        if(k==0||Math.Max(Math.Abs(Math.Round(u.X)-PlanX),Math.Abs(Math.Round(u.Y)-PlanY))!=3||!FreePlot(PlanX,PlanY,k,true))return;
         // The trees on the plot and around it are felled first.
         foreach(var a in World.Sites)if(a.K>=3&&a.K<=5&&a.Left>0&&Distance(PlanX,PlanY,a)<=4){a.Left=0;a.Grow=0;}
         foreach(var person in People)person.Selected=person==u;
@@ -198,8 +204,10 @@ namespace FoE {
     }
     bool PlaceNext(Villager u,int k){
         if(Wood<Cost[k]||Stone<StoneCost(k))return false;
+        if(k==Port){foreach(int c in Harbours())if(Approach(u,k,c%W,c/W))return true;return false;}
         if(k==Mine){
-            foreach(var a in Sites.Where(o=>Ore(o.K)&&o.Left>0&&MineOver(o)<0).OrderBy(o=>Ruler.Dist(o.X,o.Y)).ToArray())
+            // The metal it has no mine for comes first: bronze needs both.
+            foreach(var a in Sites.Where(o=>Ore(o.K)&&o.Left>0&&MineOver(o)<0).OrderBy(o=>Mined(o.K)?1:0).ThenBy(o=>Ruler.Dist(o.X,o.Y)).ToArray())
                 if(FitMine(a.X,a.Y)&&Approach(u,k,a.X,a.Y))return true;
             return false;
         }
@@ -209,11 +217,20 @@ namespace FoE {
             if(CanPlace(k,x,y)&&Approach(u,k,x,y))return true;
         }
         // The usual plots are taken: the nearest free one around the town, in rings, trees felled if need be.
-        for(int r=5;r<=16;r++)for(int dy=-r;dy<=r;dy++)for(int dx=-r;dx<=r;dx+=Math.Abs(dy)==r?1:2*r){
+        for(int r=5;r<=18;r++)for(int dy=-r;dy<=r;dy++)for(int dx=-r;dx<=r;dx+=Math.Abs(dy)==r?1:2*r){
             int x=Ruler.X+dx,y=Ruler.Y+dy;
             if(x>=3&&y>=3&&x<W-3&&y<H-3&&FreePlot(x,y,k,true)&&Fit(x,y,true)&&Approach(u,k,x,y))return true;
         }
         return false;
+    }
+    // Shore plots where the town could put its port, nearest first; looked for again every 20 s.
+    [System.Xml.Serialization.XmlIgnore] List<int> harbours;int harboursAt=-1000;
+    List<int> Harbours(){
+        if(harbours!=null&&Tick-harboursAt<200)return harbours;
+        harboursAt=Tick;harbours=new List<int>();
+        for(int y=Math.Max(3,Ruler.Y-16);y<=Math.Min(H-4,Ruler.Y+16);y++)for(int x=Math.Max(3,Ruler.X-16);x<=Math.Min(W-4,Ruler.X+16);x++)
+            if(FreePlot(x,y,Port,true)&&CanPlace(Port,x,y))harbours.Add(x+y*W);
+        harbours=harbours.OrderBy(c=>Ruler.Dist(c%W,c/W)).ToList();return harbours;
     }
     static readonly int[] Topics={0,1,12,13,3,4,2,5,7,6,8,9,10,14,Shipbuilding};
     // How many separate free plots are left around the town, counted up to need.
@@ -240,7 +257,23 @@ namespace FoE {
             if(waits&&Room(2)<2)continue;
             yield return k;
         }
+        // A town with mines on one metal only wants one more on the other.
+        if(Known(12)&&!waits&&Sites.Any(a=>a.K==Mine)&&new[]{14,15}.Any(o=>!Mined(o)&&Sites.Any(a=>a.K==o&&a.Left>0&&MineOver(a)<0)))yield return Mine;
+        if(Known(Shipbuilding)&&!waits){
+            if(!Sites.Any(a=>a.K==Sawmill))yield return Sawmill;
+            else if(!Sites.Any(a=>a.K==Port)&&Harbours().Count>0)yield return Port;
+        }
         if(!waits&&Waiting>=Capacity-1&&Capacity<(Ruler.Temper==0?35:25))yield return 1;
+    }
+    // Whether one of the town's mines stands over a deposit of this metal with ore left.
+    bool Mined(int ore){return Sites.Any(m=>m.K==Mine&&Sites.Any(d=>d.K==ore&&d.Left>0&&Covers(m,d)));}
+    // When the town's own rocks, bushes or groves are spent, the nearest ones of that kind within
+    // eighteen cells that nobody has built on become its own too.
+    int Forage(int k){
+        var more=World.Sites.Where(a=>Group(a.K)==k&&a.Source&&Ruler.Dist(a.X,a.Y)<=18&&!Sites.Contains(a)&&!World.Towns.Any(o=>o!=Ruler&&o.Dist(a.X,a.Y)<Ruler.Dist(a.X,a.Y)))
+            .OrderBy(a=>Ruler.Dist(a.X,a.Y)).FirstOrDefault();
+        if(more==null)return -1;
+        Sites.Add(more);return Sites.Count-1;
     }
     void Assign(Villager u,int job){
         if(u.Job==job||u.Carry>0)return;
@@ -253,12 +286,20 @@ namespace FoE {
             .OrderBy(i=>Ruler.Dist(Sites[i].X,Sites[i].Y)).DefaultIfEmpty(-1).First();
     }
     void Plan(){
-        if(Research<0)foreach(int tech in Ruler.Lore.Count>0?Ruler.Lore:Topics.ToList())if(!Known(tech)&&Available(tech)){Study(tech);break;}
+        // Science is studied in the academy and paid for like ours, once there is enough to spare.
+        // Farming comes first whatever the temper: without fields the town cannot feed itself.
+        var lore=(Ruler.Lore.Count>0?Ruler.Lore:Topics.ToList()).OrderBy(tech=>tech==0?0:1);
+        if(Research<0&&Learned)foreach(int tech in lore)if(!Known(tech)&&Available(tech)){if(Paid(tech)||CanAffordStudy)Study(tech);break;}
+        // The treasury: high taxes while it runs low, the usual ones once it is full again.
+        if(Gold<20&&TaxLevel<2)TaxLevel=2;else if(Gold>=90&&TaxLevel>1)TaxLevel=1;
         var workers=People.Where(u=>!u.Soldier).ToList();
         int centre=Sites.FindIndex(a=>a.K==Centre&&a.Ready);
-        if(centre>=0&&workers.Count<9&&Food>=25&&Sites[centre].Queue==0)Train(centre);
+        if(centre>=0&&workers.Count<Ruler.Army+6&&Food>=40&&Sites[centre].Queue==0)Train(centre);
         // Musketeers once the town knows gunpowder, bronze spearmen before that; warriors take swordsmen meanwhile.
-        if(HasBarracks&&Troops+QueueSize<Ruler.Army&&Food>=22){if(Known(7))Hire();else if(Known(2)&&Bronze>=1)Recruit();else if(Ruler.Temper==1)Draft();}
+        // A soldier is hired only if the treasury can pay his wages and the fields feed him: five
+        // workers more than soldiers, and food in store.
+        bool pay=(Gold>=30||Taxes-Wages-Costs>=Wage)&&workers.Count>=Troops+QueueSize+5&&Food>=60;
+        if(HasBarracks&&pay&&Troops+QueueSize<Ruler.Army){if(Known(7))Hire();else if(Known(2)&&Bronze>=1)Recruit();else if(Ruler.Temper==1)Draft();}
         int build=Sites.FindIndex(a=>!a.Ready);
         if(build<0&&PlanKind==0){
             var builder=workers.LastOrDefault(u=>!u.Inside&&u.Carry==0);
@@ -269,10 +310,14 @@ namespace FoE {
             }
         }
         workers.RemoveAll(u=>u.Pioneer);
-        int food=ResourceJob(8);if(food<0)food=ResourceJob(7);
-        int wood=ResourceJob(3),stone=ResourceJob(6);
+        int food=ResourceJob(8);if(food<0)food=ResourceJob(7);if(food<0)food=Forage(7);
+        int wood=ResourceJob(3);if(wood<0)wood=Forage(3);
+        int stone=ResourceJob(6);if(stone<0&&Stone<80)stone=Forage(6);
         var jobs=new List<int>();
-        if(food>=0&&Food<100)jobs.Add(food);
+        // Everyone eats a unit of food a minute: a gatherer for every four mouths while the store is
+        // not full, more when it runs low.
+        int hands=Food>=250?0:Math.Max(1,People.Count/4)+(Food<40?2:0);
+        if(food>=0)for(int i=0;i<hands;i++)jobs.Add(food);
         if(build>=0)jobs.Add(build);
         if(wood>=0&&Wood<180)jobs.Add(wood);
         if(stone>=0&&Stone<80)jobs.Add(stone);
@@ -282,7 +327,7 @@ namespace FoE {
             if(m.K==Mine&&m.Ready&&Sites.Any(d=>Covers(m,d)&&d.Left>0&&(d.K==14?Copper<20:Tin<12)))jobs.Add(i);
         }
         for(int i=0;i<workers.Count;i++){
-            int job=i<jobs.Count?jobs[i]:Wood<150&&wood>=0?wood:Food<70?food:-1;
+            int job=i<jobs.Count?jobs[i]:Food<300&&food>=0?food:wood>=0?wood:-1;
             Assign(workers[i],job);
         }
     }
@@ -306,7 +351,8 @@ namespace FoE {
         var v=t.Village;if(v==null)return;
         int change=t.Reserve-v.Troops;
         while(change<0){v.People.Remove(v.People.Last(u=>u.Soldier));change++;}
-        while(change>0){v.People.Add(new Villager{X=t.X-4,Y=t.Y,Soldier=true,Musket=true});change--;}
+        // No soldier comes from nowhere: the count follows the soldiers the town has.
+        if(change>0)t.Reserve=v.Troops;
     }
     void Annex(Town t){
         foreach(var a in t.Village.Sites)if(a.Marker!=null){
@@ -541,17 +587,13 @@ namespace FoE {
         }
     }
     // A town with an economy of its own fights with the soldiers it trained: they leave its ranks
-    // from where they stand, with their arms and wounds. Bronze and, for the garrison, the walls
-    // make them tougher while they are out.
+    // from where they stand, with their arms and wounds, no tougher than ours.
     Villager Levy(Town t,bool defend){
         var v=t.Village;
         var u=v.People.Where(a=>a.Soldier&&!a.Inside&&a.HP>0).OrderBy(a=>t.Dist(a)).FirstOrDefault();
         if(u==null)return null;
         v.People.Remove(u);Idle(u);
         u.Origin=Towns.IndexOf(t)+1;u.Guard=defend;u.Selected=false;u.Carry=0;u.Reload=0;u.Pioneer=false;
-        int bonus=(defend?25*t.Walls:0)+30*t.Era;
-        int hp=u.Sword?SwordHP:100;
-        u.HP=u.HP*(hp+bonus)/Math.Max(1,u.MaxHP);u.MaxHP=hp+bonus;
         return u;
     }
     // Back to the ranks of its town, walking home; a town without an economy only counts it.
@@ -590,7 +632,7 @@ namespace FoE {
                 if(defend?!Route(u,-(x+y*W)-2):!Route(u,0)){Recall(t,u);if(defend)continue;break;}
                 Raiders.Add(u);count--;t.Reserve=t.Village.Troops;continue;
             }
-            var e=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90,Origin=Towns.IndexOf(t)+1,Guard=defend,HP=(defend?100+25*t.Walls:100)+30*t.Era};
+            var e=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90,Origin=Towns.IndexOf(t)+1,Guard=defend};
             e.MaxHP=e.HP;
             if(!defend&&!Route(e,0))continue;
             Raiders.Add(e);count--;t.Reserve--;
@@ -634,7 +676,7 @@ namespace FoE {
         for(int i=0;i<30&&count>0;i++){
             int x=Math.Min(W-4,t.X+6+i/6),y=t.Y-3+i%6;
             if(y<0||y>=H||grid[x+y*W]||Raiders.Any(u=>Cell(u)==x+y*W)||People.Any(u=>Cell(u)==x+y*W))continue;
-            var e=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90,Origin=origin,HP=100+30*t.Era};e.MaxHP=e.HP;
+            var e=new Villager{X=x,Y=y,Musket=true,Soldier=true,Angle=-90,Origin=origin};
             if(!Route(e,goal))continue;
             e.Job=goal;Raiders.Add(e);count--;
         }
@@ -661,27 +703,28 @@ namespace FoE {
             Won=true;Note("Перемога! Усі землі під контролем вашої сторони");
         }
     }
-    // A town at war that knows shipbuilding and has the timber and bronze puts a frigate to sea
-    // from the open water nearest to it, one at a time, and the next four minutes after the last one.
+    // A town at war lays down a warship as we do: in a port of its own, for the same planks, bronze,
+    // timber and coin, and it takes the same minute on the slip. One at a time, and not for four
+    // minutes after the last one was sunk.
     void Warship(Town t,int origin){
         var v=t.Village;
-        if(v==null||!v.Known(Shipbuilding)||Tick<t.Shipyard||Corsairs.Any(c=>c.Origin==origin))return;
-        if(v.Wood<FrigateWood||v.Bronze<FrigateBronze)return;
-        int cell=-1;
-        for(int r=2;r<=16&&cell<0;r++)for(int y=t.Y-r;y<=t.Y+r&&cell<0;y++)for(int x=t.X-r;x<=t.X+r;x++){
-            if(Math.Max(Math.Abs(x-t.X),Math.Abs(y-t.Y))!=r||x<1||y<1||x>=W-1||y>=H-1)continue;
-            bool open=true;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)open&=Water(x+i,y+j);
-            if(open){cell=x+y*W;break;}
-        }
-        if(cell<0)return;
-        v.Wood-=FrigateWood;v.Bronze-=FrigateBronze;t.Shipyard=Tick+CorsairDelay;
-        Corsairs.Add(new Frigate{X=cell%W,Y=cell/W,Origin=origin,Angle=Math.Atan2(Sites[0].Y-t.Y,Sites[0].X-t.X)*180/Math.PI});
-        Note(t.Name+" спускає на воду бойовий фрегат");
+        if(v==null||!v.Known(Shipbuilding)||Tick<t.Shipyard||Corsairs.Any(c=>c.Origin==origin)||v.Fleet.Count>0)return;
+        int port=v.Sites.FindIndex(a=>a.K==Port&&a.Ready&&a.Harm==0);
+        if(port<0||v.Sites[port].Keel>0)return;
+        if(v.Shortage(0,FrigateWood,0,FrigatePlanks,FrigateBronze,FrigateGold)!=null)return;
+        if(v.BuildFrigate(port))Note(t.Name+" закладає бойовий фрегат");
+    }
+    // A frigate off the town's slip joins the enemy fleet.
+    void Launched(Town t,int origin){
+        var v=t.Village;
+        if(v==null||v.Fleet.Count==0)return;
+        foreach(var f in v.Fleet){f.Origin=origin;f.Selected=false;f.Path.Clear();f.Goal=-1;Corsairs.Add(f);}
+        v.Fleet.Clear();Note(t.Name+" спускає на воду бойовий фрегат");
     }
     void Politics(){
         for(int i=0;i<Towns.Count;i++){
             var t=Towns[i];
-            if(t.Village!=null){SyncReserve(t);RunTown(t);}
+            if(t.Village!=null){SyncReserve(t);RunTown(t);Launched(t,i+1);}
             Deal(t);
             if(t.Status==Treaty.Owned&&t.Counter>0&&Tick>=t.Counter)CounterAttack(t);
             else if(t.Status==Treaty.Owned&&t.Counter<0)Hold(t);

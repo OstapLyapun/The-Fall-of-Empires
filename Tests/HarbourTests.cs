@@ -91,16 +91,30 @@ class HarbourTests {
         for(int t=0;t<Settlement.FrigateDelay*8&&fort.Harm==0&&fort.K==9;t++)s.Step();
         Check(foe.Target==Settlement.Struck.Building&&(fort.Harm>0||fort.K!=9),"shells the building");
     }else Console.WriteLine("no building plot by the water");
-    // A town at war that knows shipbuilding puts a frigate to sea.
+    // A town at war builds its frigate as we do: in a port of its own, for planks, bronze, timber and
+    // coin, and only after a minute on the slip; with no port it has none.
     var world=Settlement.Generate(1,7,Settlement.Mediterranean);
-    int town=world.Towns.FindIndex(t=>Enumerable.Range(0,w*h).Any(c=>open(c)&&t.Dist(c%w,c/w)<=16));
+    int town=-1,px=-1,py=-1;
+    for(int i=0;i<world.Towns.Count&&town<0;i++){
+        var c=world.Towns[i];
+        for(int y=Math.Max(3,c.Y-16);y<=Math.Min(h-4,c.Y+16)&&town<0;y++)for(int x=Math.Max(3,c.X-16);x<=Math.Min(w-4,c.X+16);x++)
+            if(c.Village.CanPlace(Settlement.Port,x,y)){town=i;px=x;py=y;break;}
+    }
     if(town>=0){
-        var t=world.Towns[town];t.Status=Treaty.War;
-        t.Village.Science[Settlement.Shipbuilding]=Settlement.Duration[Settlement.Shipbuilding];
-        t.Village.Wood=Settlement.FrigateWood;t.Village.Bronze=Settlement.FrigateBronze;
-        world.Step();
-        Check(world.Corsairs.Count==1&&world.Corsairs[0].Origin==town+1&&t.Village.Bronze==0&&t.Shipyard>world.Tick,"a warship from "+t.Name);
-        world.Step();Check(world.Corsairs.Count==1,"one at a time");
+        var t=world.Towns[town];var v=t.Village;t.Status=Treaty.War;t.Think=100000;
+        v.Science[Settlement.Shipbuilding]=Settlement.Duration[Settlement.Shipbuilding];
+        Action stock=()=>{v.Wood=Settlement.FrigateWood;v.Bronze=Settlement.FrigateBronze;v.Planks=Settlement.FrigatePlanks;v.Gold=Settlement.FrigateGold+50;};
+        stock();world.Step();
+        Check(world.Corsairs.Count==0&&v.Bronze==Settlement.FrigateBronze,"no port, no warship");
+        v.Sites.Add(new Place{K=Settlement.Port,X=px,Y=py});
+        stock();world.Step();
+        Check(world.Corsairs.Count==0&&v.Bronze==0&&v.Planks==0&&v.Sites.Last().Keel>0,"the keel is laid and paid for");
+        for(int i=0;i<Settlement.FrigateTime+2&&world.Corsairs.Count==0;i++)world.Step();
+        Check(world.Corsairs.Count==1&&world.Corsairs[0].Origin==town+1&&v.Fleet.Count==0,"a warship from "+t.Name);
+        stock();world.Step();Check(world.Corsairs.Count==1&&v.Sites.Last().Keel==0,"one at a time");
+        t.Status=Treaty.Truce;t.Until=world.Tick+100000;var ship=world.Corsairs[0];ship.Reload=0;
+        for(int i=0;i<50;i++)world.Step();
+        Check(ship.Fired<=0&&ship.Path.Count==0,"a ship of a town at peace holds its fire");
     }else Console.WriteLine("no town by the sea");
     Console.WriteLine("sea ok");
  }

@@ -83,7 +83,7 @@ class RealmTests {
  Check(s.Capacity>=20,"captured housing");
  s=Settlement.New();a=s.Towns[0];b=s.Towns[1];c=s.Towns[2];
  s.Negotiate(c,Treaty.War);Run(s,210);
- Check(s.Raiders.Count>0&&s.Raiders.All(u=>u.Origin==3&&u.HP==130),"bronze-age raiders are tougher");
+ Check(s.Raiders.Count>0&&s.Raiders.All(u=>u.Origin==3&&u.HP==100&&u.MaxHP==100),"bronze-age raiders are no tougher than ours");
  s=Settlement.New();a=s.Towns[0];b=s.Towns[1];
  s.Negotiate(a,Treaty.War);s.Negotiate(b,Treaty.War);Run(s,210);
  Check(s.Raiders.Any(u=>u.Origin==1)&&s.Raiders.Any(u=>u.Origin==2),"two fronts");
