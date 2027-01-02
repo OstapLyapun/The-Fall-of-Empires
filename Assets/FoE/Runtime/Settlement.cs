@@ -1389,8 +1389,12 @@ namespace FoE {
     // timber and coin. It sails only over water, stands still in the winter ice, and its guns fire on
     // enemy ships, then enemy soldiers and the walls of a hostile town within FrigateReach cells; enemy
     // musketeers within eight cells fire back. Towns at war that know shipbuilding send frigates of their own.
+    // The guns fire only from the side: the target has to lie within BeamArc degrees of the beam, and a
+    // ship at rest turns to bring it there. Nothing nearer than FrigateNear cells can be hit, and of the
+    // Guns of a side each finds the mark by chance, less often with range, and two always miss.
     public const int FrigatePlanks=40,FrigateBronze=10,FrigateWood=30,FrigateGold=30,FrigateTime=600;
     public const int FrigateHP=600,FrigateReach=10,FrigateHit=60,FrigateDelay=40;
+    public const int FrigateNear=3,Guns=8,Misses=2,GunHit=FrigateHit/(Guns-Misses),BeamArc=35,TurnRate=3;
     public const double FrigateSpeed=.12;
     public class Frigate {
         public double X,Y,Angle;
@@ -1403,6 +1407,8 @@ namespace FoE {
         [System.ComponentModel.DefaultValue(0)] public int Origin;
         // The last broadside for the guns on screen: when, where it lands and what it strikes.
         [XmlIgnore] public int Fired=-100;[XmlIgnore] public double AimX,AimY;[XmlIgnore] public Struck Target;
+        // One bit for every gun of that broadside, bow first, that found the mark.
+        [XmlIgnore] public int Hits;
         public double Range(Villager e){double x=X-e.X,y=Y-e.Y;return x*x+y*y;}
         public double Range(Frigate o){double x=X-o.X,y=Y-o.Y;return x*x+y*y;}
         public double Range(double x,double y){x-=X;y-=Y;return x*x+y*y;}
@@ -1485,7 +1491,13 @@ namespace FoE {
         foreach(var c in Corsairs)Hunt(c);
         foreach(var f in Fleet.Concat(Corsairs)){
             if(f.Reload>0)f.Reload--;
-            if(Winter||f.Path.Count==0)continue;
+            if(Winter)continue;
+            // At rest, the ship swings its side to what its guns are trained on.
+            if(f.Path.Count==0){
+                double x,y;Struck kind;object what;
+                if(Quarry(f,out x,out y,out kind,out what))Swing(f,x,y);
+                continue;
+            }
             int p=f.Path.Peek();
             double dx=p%W-f.X,dy=p/W-f.Y,d=Math.Sqrt(dx*dx+dy*dy);
             if(d>1e-6)f.Angle=Math.Atan2(dy,dx)*180/Math.PI;
@@ -1495,9 +1507,14 @@ namespace FoE {
     }
     // An enemy frigate makes for the nearest of ours, or else for the water off our hall,
     // and lies to within gunshot of it; the course is planned again every three seconds.
+    // Closer than point-blank range it stands off again, to water twice as far from its prey.
     void Hunt(Frigate c){
         var prey=Fleet.OrderBy(f=>c.Range(f)).FirstOrDefault();
         double gx=prey!=null?prey.X:Sites[0].X,gy=prey!=null?prey.Y:Sites[0].Y,stop=FrigateReach-2;
+        if(prey!=null&&c.Range(prey)<(FrigateNear+1)*(FrigateNear+1)){
+            if(Tick%30!=0&&c.Path.Count>0)return;
+            c.Path=Toward(Cell(c),c.X+2*(c.X-gx),c.Y+2*(c.Y-gy),1);c.Goal=c.Path.Count>0?c.Path.Last():-1;return;
+        }
         if(c.Range(gx,gy)<=stop*stop){c.Path.Clear();c.Goal=-1;return;}
         if(Tick%30!=0&&c.Path.Count>0)return;
         c.Path=Toward(Cell(c),gx,gy,stop);c.Goal=c.Path.Count>0?c.Path.Last():-1;
@@ -1519,38 +1536,80 @@ namespace FoE {
         var path=new List<int>();for(int c=best;c!=from;c=prev[c])path.Add(c);
         path.Reverse();return new Queue<int>(path);
     }
-    void Shot(Frigate f,double x,double y,Struck target){f.Reload=FrigateDelay;f.Fired=Tick;f.AimX=x;f.AimY=y;f.Target=target;}
-    // Broadsides. Ours fire at the nearest enemy ship in reach, then at enemy soldiers, then at the
-    // walls of a town at war; every fourth hit there knocks down a wall. An enemy frigate fires at
-    // our ships, then at our soldiers, then at our buildings along the shore.
-    void Broadsides(){
-        const int reach=FrigateReach*FrigateReach;
-        foreach(var f in Fleet){
-            if(f.Reload>0)continue;
-            var ship=Corsairs.OrderBy(c=>f.Range(c)).FirstOrDefault();
-            if(ship!=null&&f.Range(ship)<=reach){ship.HP-=FrigateHit;Shot(f,ship.X,ship.Y,Struck.Ship);continue;}
-            var t=Raiders.OrderBy(e=>f.Range(e)).FirstOrDefault();
-            if(t!=null&&f.Range(t)<=reach){t.Damage+=FrigateHit;Shot(f,t.X,t.Y,Struck.Shore);continue;}
-            var fort=Towns.FirstOrDefault(w=>w.Status==Treaty.War&&f.Range(w.X,w.Y)<=reach);
-            if(fort==null)continue;
-            Shot(f,fort.X,fort.Y,Struck.Building);
-            if(++fort.Shelled>=4){fort.Shelled=0;if(fort.Walls>0){fort.Walls--;Note("Гармати фрегата пробили мур — "+fort.Name);}}
+    void Shot(Frigate f,double x,double y,Struck target,int hits){f.Reload=FrigateDelay;f.Fired=Tick;f.AimX=x;f.AimY=y;f.Target=target;f.Hits=hits;}
+    // The angle of a point off the ship's heading, from -180 to 180 degrees: ±90 is square abeam.
+    static double Bearing(Frigate f,double x,double y){
+        double b=Math.Atan2(y-f.Y,x-f.X)*180/Math.PI-f.Angle;
+        b%=360;if(b>180)b-=360;if(b<=-180)b+=360;return b;
+    }
+    public static bool Abeam(Frigate f,double x,double y){return Math.Abs(Math.Abs(Bearing(f,x,y))-90)<=BeamArc;}
+    // Turns the ship a little toward the heading that puts the point square on the nearer side.
+    static void Swing(Frigate f,double x,double y){
+        double b=Bearing(f,x,y),turn=b>0?b-90:b+90;
+        if(Math.Abs(turn)<1)return;
+        f.Angle+=Math.Max(-TurnRate,Math.Min(TurnRate,turn));
+        f.Angle%=360;if(f.Angle>180)f.Angle-=360;if(f.Angle<=-180)f.Angle+=360;
+    }
+    static bool InReach(double range){return range>=FrigateNear*FrigateNear&&range<=FrigateReach*FrigateReach;}
+    // What the guns of a ship are trained on: for ours the nearest enemy ship between point-blank
+    // range and reach, then enemy soldiers, then a town at war; for an enemy one our ships, then
+    // our soldiers in the open, then our buildings along the shore.
+    bool Quarry(Frigate f,out double x,out double y,out Struck kind,out object what){
+        x=y=0;kind=Struck.Water;what=null;
+        if(f.Origin==0){
+            var ship=Corsairs.Where(c=>InReach(f.Range(c))).OrderBy(c=>f.Range(c)).FirstOrDefault();
+            if(ship!=null){x=ship.X;y=ship.Y;kind=Struck.Ship;what=ship;return true;}
+            var t=Raiders.Where(e=>InReach(f.Range(e))).OrderBy(e=>f.Range(e)).FirstOrDefault();
+            if(t!=null){x=t.X;y=t.Y;kind=Struck.Shore;what=t;return true;}
+            var fort=Towns.FirstOrDefault(w=>w.Status==Treaty.War&&InReach(f.Range(w.X,w.Y)));
+            if(fort!=null){x=fort.X;y=fort.Y;kind=Struck.Building;what=fort;return true;}
+            return false;
         }
-        foreach(var c in Corsairs){
-            if(c.Reload>0)continue;
-            var ship=Fleet.OrderBy(f=>c.Range(f)).FirstOrDefault();
-            if(ship!=null&&c.Range(ship)<=reach){ship.HP-=FrigateHit;Shot(c,ship.X,ship.Y,Struck.Ship);continue;}
-            var u=People.Where(p=>p.Soldier&&!p.Inside).OrderBy(p=>c.Range(p)).FirstOrDefault();
-            if(u!=null&&c.Range(u)<=reach){u.Damage+=FrigateHit;Shot(c,u.X,u.Y,Struck.Shore);continue;}
-            int best=-1;double near=reach;
-            for(int i=0;i<Sites.Count;i++){
-                var a=Sites[i];if(!Breakable(a))continue;
-                double d=c.Range(a.X,a.Y);if(d<=near){near=d;best=i;}
+        var prey=Fleet.Where(o=>InReach(f.Range(o))).OrderBy(o=>f.Range(o)).FirstOrDefault();
+        if(prey!=null){x=prey.X;y=prey.Y;kind=Struck.Ship;what=prey;return true;}
+        var u=People.Where(p=>p.Soldier&&!p.Inside&&InReach(f.Range(p))).OrderBy(p=>f.Range(p)).FirstOrDefault();
+        if(u!=null){x=u.X;y=u.Y;kind=Struck.Shore;what=u;return true;}
+        int best=-1;double near=double.MaxValue;
+        for(int i=0;i<Sites.Count;i++){
+            var a=Sites[i];if(!Breakable(a))continue;
+            double d=f.Range(a.X,a.Y);if(InReach(d)&&d<near){near=d;best=i;}
+        }
+        if(best<0)return false;
+        x=Sites[best].X;y=Sites[best].Y;kind=Struck.Building;what=Sites[best];return true;
+    }
+    // Which guns of a broadside hit: two chosen to miss, and each of the rest with a chance that
+    // falls from 80% alongside to 40% at the edge of reach. The dice are the tick and the ship's place.
+    int Gunnery(Frigate f,double range){
+        uint seed=(uint)Tick*2654435761u^(uint)(f.X*977)*40503u^(uint)(f.Y*1489)*69069u;
+        Func<uint> next=()=>{seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return seed;};
+        next();
+        int a=(int)(next()%Guns),b=(a+1+(int)(next()%(Guns-1)))%Guns;
+        double chance=.8-.4*Math.Sqrt(range)/FrigateReach;int hits=0;
+        for(int g=0;g<Guns;g++)if(g!=a&&g!=b&&next()%1000<chance*1000)hits|=1<<g;
+        return hits;
+    }
+    static int Count(int bits){int n=0;for(;bits!=0;bits&=bits-1)n++;return n;}
+    // Broadsides. Each ship fires at its quarry once the guns are loaded and the quarry lies abeam.
+    // Ships and soldiers lose GunHit for every ball that strikes; a town at war loses a wall for
+    // every 24 balls in it; a building of ours takes an eighth of its strength for six hits.
+    void Broadsides(){
+        foreach(var f in Fleet.Concat(Corsairs)){
+            if(f.Reload>0)continue;
+            double x,y;Struck kind;object what;
+            if(!Quarry(f,out x,out y,out kind,out what)||!Abeam(f,x,y))continue;
+            int hits=Gunnery(f,f.Range(x,y)),n=Count(hits);
+            Shot(f,x,y,kind,hits);
+            var ship=what as Frigate;if(ship!=null){ship.HP-=n*GunHit;continue;}
+            var man=what as Villager;if(man!=null){man.Damage+=n*GunHit;continue;}
+            var fort=what as Town;
+            if(fort!=null){
+                fort.Shelled+=n;
+                if(fort.Shelled>=4*(Guns-Misses)){fort.Shelled-=4*(Guns-Misses);if(fort.Walls>0){fort.Walls--;Note("Гармати фрегата пробили мур — "+fort.Name);}}
+                continue;
             }
-            if(best<0)continue;
-            var b=Sites[best];string name=Names[b.K];Shot(c,b.X,b.Y,Struck.Building);
-            b.Harm+=(BuildWork(b.K)+7)/8;
-            if(b.Harm>=BuildWork(b.K)){Raze(best);Note("Ворожий фрегат зруйнував — "+name);}
+            var b=(Place)what;string name=Names[b.K];
+            b.Harm+=((BuildWork(b.K)+7)/8*n+Guns-Misses-1)/(Guns-Misses);
+            if(b.Harm>=BuildWork(b.K)){Raze(Sites.IndexOf(b));Note("Ворожий фрегат зруйнував — "+name);}
             else Notice="Ворожий фрегат обстрілює — "+name+". Полагодьте її робітниками (ПКМ)";
         }
     }
