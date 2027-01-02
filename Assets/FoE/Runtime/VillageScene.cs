@@ -195,7 +195,7 @@ namespace FoE {
     }
     // The camera over the camp.
     void Home(){center=new Vector3(s.Sites[0].X+3,0,-(s.Sites[0].Y+2));zoom=12.5f;yaw=0;}
-    void OnDestroy(){ReleaseAtmosphere();ReleasePointers();ReleasePhotos();Destroy(timber);Destroy(seal);Destroy(chart);if(rig!=null)rig.Free();if(spearRig!=null)spearRig.Free();if(swordRig!=null)swordRig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);if(coast!=null)Destroy(coast);if(coastSkin!=null)Destroy(coastSkin);Destroy(shadow);if(hillshade!=null)Destroy(hillshade);if(hillshadeSkin!=null)Destroy(hillshadeSkin);}
+    void OnDestroy(){ReleaseAtmosphere();ReleasePointers();ReleasePhotos();ReleaseRoundels();Destroy(timber);Destroy(seal);Destroy(chart);if(rig!=null)rig.Free();if(spearRig!=null)spearRig.Free();if(swordRig!=null)swordRig.Free();ReleaseModels();Destroy(ground);Destroy(landscape);if(coast!=null)Destroy(coast);if(coastSkin!=null)Destroy(coastSkin);Destroy(shadow);if(hillshade!=null)Destroy(hillshade);if(hillshadeSkin!=null)Destroy(hillshadeSkin);}
     void OnDisable(){keys.Clear();drag=false;}
     void OnApplicationFocus(bool focus){if(!focus)keys.Clear();}
     int Held(KeyCode k){return keys.Contains(k)?1:0;}
